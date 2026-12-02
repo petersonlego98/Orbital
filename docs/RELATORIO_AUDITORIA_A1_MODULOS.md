@@ -4,6 +4,8 @@
 **Data:** 2026-11-10 | **Método acordado:** apenas código-fonte (análise estática). Nada foi verificado in-game; toda afirmação deste relatório cita arquivo e linha. Confirmações que exigem jogo estão marcadas **[NÃO VERIFICADO IN-GAME]**.
 **Objetivo:** fechar as 9 lacunas da seção 5 de `estado-fork-baseline-sistemas-existentes.md` com evidência de código, consolidando os relatórios existentes (`RELATORIO_TORRES_COMO_MODULOS.md`, `RELATORIO_CORRESPONDENCIAS_ARMAS_MODULOS.md`) e verificando-os contra o código atual.
 
+> **Atualização em 2026-12-01:** os achados abaixo são o registro da auditoria de 10/11. Desde então, os tiers passaram a formar módulos combinados por tipo de tiro, surgiram níveis de módulo com custo de itens e tempo (`ModuleLevels`), a validação de encaixe passou a usar o grupo combinado, as balas dos módulos são copiadas como *air-capable* e parte dos blocos de suporte deixou de ser construível. As seções afetadas foram anotadas abaixo.
+
 ---
 
 ## 1. Resumo das 9 lacunas do baseline
@@ -12,9 +14,9 @@
 |---|---|---|
 | 1 | Nomes/IDs dos blocos convertidos | **Fechada** — catálogo completo com linha de código em §2 |
 | 2 | Slots por tipo de aeronave | **Fechada** — orçamento dorsal medido por casco, em §4 |
-| 3 | Tiers/fórmulas de dano atuais | **Fechada com achado** — tiers T1–T5 existem; **não há fórmula de dano por tier**, §5 |
-| 4 | Custos atuais de fabricação/desbloqueio | **Fechada com achado** — **não existe custo de módulo**; `cost` é espaço, não economia, §6 |
-| 5 | Regras de compatibilidade | **Fechada** — silhueta/orçamento implementadas; compatibilidade por tier **não existe**, §7 |
+| 3 | Tiers/fórmulas de dano atuais | **Fechada com achado** — tiers T1–T5 existem; não há fórmula de dano por tier, mas os tiers agrupam armas e os níveis escalam o módulo montado, §5 |
+| 4 | Custos atuais de fabricação/desbloqueio | **Fechada com achado** — não existe custo de instalação; `cost` é espaço, e a evolução de nível tem custo próprio, §6 |
+| 5 | Regras de compatibilidade | **Fechada** — silhueta/orçamento implementadas; continua sem gate por tier de casco, e a validação usa o grupo combinado, §7 |
 | 6 | Como o loadout é salvo hoje | **Fechada com achado** — **o loadout não é salvo em nenhum lugar**, §8 |
 | 7 | Torres convertidas ainda são blocos de base? | **Fechada com decisão** — ocultas de toda construção; continuam existindo como módulos (flag `moduleOnly`), §9 |
 | 8 | Módulo-de-torre × módulo-de-arma | **Fechada** — diferença documentada em nível de mecanismo, §10 |
@@ -84,7 +86,7 @@ Confirmação do baseline: os nomes eram *Overdrive Projector*, variante de domo
 
 | Nível | Conjunto | Evidência |
 |---|---|---|
-| **Aceito hoje pelo sistema** | Torreta: **`duo` apenas** (injetada em Mono, Flare e variantes `mono-duo`/`flare-duo`). Suporte: `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` | `TurretLoadouts.applyRemovableTurrets` (linhas 139–157); `SupportModuleCategory.of` |
+| **Aceito hoje pelo sistema** | Torreta: **`duo` apenas** (injetada em Mono e Flare). Suporte: `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` | `TurretLoadouts.applyRemovableTurrets` (linhas 139–157); `SupportModuleCategory.of` |
 | **Adaptável tecnicamente** | `ItemTurret` com munição e `PowerTurret` com `shootType` (inclui `LaserTurret` por herança; inclui `malign` por classe, barrado por dimensão) | `TurretWeapon.canAdapt`, linhas 107–111 |
 | **Somente catálogo** | `LiquidTurret`, `ContinuousLiquidTurret`, `PointDefenseTurret`, `TractorBeamTurret`, `ContinuousTurret`, `RepairTurret`, `BuildTurret` | Falham em `canAdapt` |
 
@@ -102,11 +104,12 @@ Módulos de arma do catálogo derivado (`WeaponModules`) são apresentados no di
 
 ## 5. Lacuna 3 — Tiers e fórmulas de dano (achado principal)
 
-1. **[FATO]** Tiers T1–T5 existem: mapa `unitTiers` em `WeaponModules.java` (linhas 103–119), derivado das linhas de pesquisa Serpulo/Erekir e dos níveis N0–N4 das aéreas (N0→T1 … N4→T5). Usado apenas para **sufixo de exibição** (`"Risso T1"`) e **ordenação dos grids** no diálogo (linha 131).
-2. **[ACHADO] Não existe fórmula de dano por tier.** O módulo herda o dano do projétil original sem qualquer escala: `TurretWeapon` copia o `bullet` do tipo de munição da torre (linhas 26–30, 140–144) e `WeaponModules.Definition.copy()` copia a arma inteira (linhas 61–89). O tier não altera reload, range, dano nem consumo — é só rótulo.
-3. **[FATO]** A única "normalização" de cadência implementada é a correção de armas espelhadas no catálogo de armas (`reload/2`, `WeaponModules.java` linhas 75–78) e o tratamento de arma única no adaptador de torre (`mirror = false`, `TurretWeapon` linha 38).
+1. **[FATO]** Tiers T1–T5 existem: mapa `unitTiers` em `WeaponModules.java` (linhas 103–119), derivado das linhas de pesquisa Serpulo/Erekir e dos níveis N0–N4 das aéreas (N0→T1 … N4→T5). Usado para **sufixo de exibição** (`"Risso T1"`), **ordenação dos grids** no diálogo e, hoje, para escolher qual arma do grupo combinado fica ativa.
+2. **[ACHADO, de 10/11] Não existe fórmula de dano por tier.** O módulo herda o dano do projétil original sem escala por tier: `TurretWeapon` copia o `bullet` do tipo de munição da torre (linhas 26–30, 140–144) e `WeaponModules.Definition.copy()` copia a arma inteira (linhas 61–89). O tier de origem não altera reload, range, dano nem consumo.
+   **Atualização:** o tier agora escolhe qual arma entra em `WeaponModules.Group` (uma por tipo de tiro, slot 2x2 com custo fixo); vários tiers ativos disparam juntos, e `ModuleLevels` escala dano e recarga da cópia montada. Isso não é uma fórmula de dano *por tier*, mas deixa de ser apenas rótulo.
+3. **[FATO]** A correção de armas espelhadas (`reload/2`, `WeaponModules.java` linhas 75–78) e o tratamento de arma única no adaptador de torre (`mirror = false`, `TurretWeapon` linha 38) continuam valendo; a escala de nível do módulo é aplicada nas cópias em runtime, nunca no conteúdo.
 
-**Consequência para A3/A5:** a "economia de tiers" do plano precisa ser construída do zero; não há nada para ajustar. A curva de balanceamento proposta (A5) partirá dos valores legados das torres/armas, sem escala por tier até decisão de design.
+**Consequência para A3/A5:** a "economia por tier de casco" segue sem implementação; desde a auditoria existe evolução de nível com custo de itens do núcleo e tempo (`ModuleLevels`), mas nenhum custo por T1–T5. A curva de balanceamento (A5) continua a medir DPS real por módulo.
 
 ---
 
@@ -114,14 +117,14 @@ Módulos de arma do catálogo derivado (`WeaponModules`) são apresentados no di
 
 1. **[ACHADO] Não existe custo de fabricação nem de instalação de módulo.** O campo `cost` que aparece na UI (`TurretLoadoutDialog` linha 580, `WeaponModules.Definition.cost`, `TurretWeapon.cost()`) é o **orçamento de espaço dorsal em px²** (`size × 32` ao quadrado) — não é economia. `TurretLoadoutDialog` não consulta inventário, itens ou desbloqueio: busca textual por `cost|requirement` só encontra o custo de pegada e munição.
 2. **[FATO]** Os blocos legados mantêm receitas de construção e nós de pesquisa da árvore herdada (`SerpuloTechTree.java`: nós `duo` linha 263, `mender` linha 220, `scatter` linha 299, `spectre` linha 304) — mas isso é o sistema vanilla de blocos, não do sistema de módulos.
-3. **[FATO]** Instalar/remover módulo é gratuito e instantâneo em runtime (montagem via `WeaponsComp.mountTurret`); não há despêndio de itens.
+3. **[FATO]** Instalar/remover módulo continua gratuito e instantâneo em runtime; não há despêndio de itens. A economia adicionada depois é a **evolução de nível** (`ModuleLevels`): itens do núcleo da equipe, tempo de upgrade e níveis persistidos, sem cobrar a montagem.
 
 ---
 
 ## 7. Lacuna 5 — Compatibilidade
 
-1. **[FATO]** Regras implementadas: pegada/silhueta (C ≤ 50%, L ≤ 70% — `UnitType.canMount`), orçamento dorsal somado só de módulos removíveis (`loadoutCost()`), tamanho máximo por slot (`TurretSlot.accepts`), um suporte por categoria e bloqueio de módulo equivalente a habilidade nativa (`SupportModuleCategory.ofAbility` → `repair`/`overdrive`/`force`).
-2. **[ACHADO] Não existe compatibilidade por tier.** Nada impede instalar um módulo T5 (ex.: arma de `eclipse`) num casco T1: o catálogo derivado não filtra por tier e o diálogo não tem gate. O gate por tier é **[PROPOSTA]** da etapa A4, não implementado.
+1. **[FATO]** Regras implementadas: pegada/silhueta (C ≤ 50%, L ≤ 70% — `UnitType.canMount`), orçamento dorsal somado só de módulos removíveis (`loadoutCost()`, hoje incluindo os grupos combinados), tamanho máximo por slot (`TurretSlot.accepts`), um suporte por categoria (exceto placas de armadura) e bloqueio de módulo equivalente a habilidade nativa (`SupportModuleCategory.ofAbility` → `repair`/`overdrive`/`force`).
+2. **[ACHADO] Não existe compatibilidade por tier de casco.** Nada impede instalar uma arma de hull T5 (ex.: `eclipse`) num casco T1: o catálogo derivado não filtra por tier e o diálogo não tem gate. O gate por tier é **[PROPOSTA]** da etapa A4, não implementado. **Atualização:** uma definição legada por tier é montada como o grupo combinado correspondente, e a validação de encaixe usa o footprint 2x2 do grupo (`canMountGroup`/`canMountGroupAt`), não o 1x1 da definição.
 3. **[FATO]** A categoria `field` proposta no relatório de correspondências (seção 7) **continua não implementada** — `SupportModuleCategory` não tem `field`; `ShieldRegenFieldAbility`, `EnergyFieldAbility` e `SuppressionFieldAbility` seguem sem categoria.
 
 ---
@@ -130,10 +133,9 @@ Módulos de arma do catálogo derivado (`WeaponModules`) são apresentados no di
 
 1. **[ACHADO] O loadout não é persistido em lugar nenhum.** Busca em `io/versions/` (Save* e Legacy*) não encontra serialização de `mount`, `weapon` ou loadout de unidade — os saves só serializam tiles. A única referência a "loadout" em `io/` é `JsonIO.java` linha 85, que é o `Rules.loadout` vanilla (loadout inicial de partida), **não** o loadout de módulos.
 2. **[FATO]** O `TurretLoadoutDialog` edita o loadout **de uma unidade selecionada em runtime** (cabeçalho do arquivo, linha 29) — nada disso sobrevive a save/load ou à morte da unidade.
-3. **[FATO]** O que persiste de forma implícita: as variantes de demonstração `mono-duo` e `flare-duo` têm o Duo **cozido na definição do `UnitType`** (`TurretLoadouts.applyRemovableTurrets`, linhas 142–157) — e, portanto, sobrevivem a save porque fazem parte do conteúdo.
-4. **[FATO]** Desbloqueio de conteúdo continua local (`UnlockableContent.java`, chave `name-unlocked` em `Core.settings`).
+3. **[FATO]** Desbloqueio de conteúdo continua local (`UnlockableContent.java`, chave `name-unlocked` em `Core.settings`).
 
-**Consequência para A2:** o formato versionado do Plano A é construção nova, sem legado a migrar além das duas variantes cozidas.
+**Consequência para A2:** o formato versionado do Plano A é construção nova, sem legado a migrar.
 
 ---
 
@@ -141,11 +143,11 @@ Módulos de arma do catálogo derivado (`WeaponModules`) são apresentados no di
 
 **Resposta atualizada em 2026-11-10 (decisão do Péterson, implementada nesta sessão): não — agora estão ocultas de qualquer construção.**
 
-1. **[FATO]** As 28 torres de combate + `repair-point` + `repair-turret` (30 blocos) são escondidas de todo menu de construção por `Blocks.hideModuleOnlyTurrets()` (`Blocks.java`, fim de `load()`): `buildVisibility = BuildVisibility.hidden`, `inEditor = false`. Não aparecem no menu de construção, no editor de mapas nem em sandbox.
+1. **[FATO]** As 28 torres de combate + `repair-point` + `repair-turret` da tabela §2.1 e, além delas, `regen-projector` e `shockwave-tower` são escondidas por `Blocks.hideModuleOnlyTurrets()`; `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` e `mass-driver` são escondidas por `Blocks.hideSupportModules()` (`Blocks.java`, fim de `load()`): `buildVisibility = BuildVisibility.hidden`, `inEditor = false`, `moduleOnly = true`. Não aparecem no menu de construção, no editor de mapas nem em sandbox.
 2. **[FATO]** Cada um desses blocos recebe `moduleOnly = true` — flag nova em `Block.java`. Ela existe porque o filtro do catálogo de módulos (`TurretLoadoutDialog.rebuildTurretGrid`) usa `isHidden()`, que deriva de `buildVisibility`: sem a flag, esconder do menu de construção tiraria as torres **também do catálogo de módulos**. O filtro passou a aceitar blocos ocultos que sejam `moduleOnly` (idem no espelho do filtro em `TurretLoadoutDialogTest`).
 3. **[FATO]** O teste `TurretLoadoutDialogTest.afterRemovingTheNativeDuoTheCatalogueStillOffersItsFootprint` pegou exatamente essa regressão na primeira implementação (catálogo fechado, `offer = 0`). Com a flag, as 6 classes de teste de módulos passam: 63 testes, 0 falhas.
 4. **[FATO]** Definições, sprites, receitas e nós de pesquisa permanecem intocados — o sistema de módulos lê os blocos normalmente (`TurretWeapon.of`, injeção do Duo, catálogo derivado).
-5. **[FATO]** Foram mantidos como blocos de base, por decisão: `build-tower` (instalação de mapa) e os 5 projetores de suporte (`mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector`) — que também continuam válidos como módulos dorsais.
+5. **[FATO, atualizado]** `build-tower` continua como bloco de mapa, mas os 5 projetores de suporte e o `mass-driver` também foram escondidos por `hideSupportModules()` e hoje só existem como módulos dorsais; `unit-repair-tower` segue colocável.
 6. **[MATIZ]** O método usa lista explícita de nomes (não classe), então torres de mods mantêm a própria decisão de visibilidade. Mapas/saves existentes com essas torres já colocadas continuam funcionando — `buildVisibility` só restringe construção nova.
 
 ---
@@ -170,15 +172,15 @@ Módulos de arma do catálogo derivado (`WeaponModules`) são apresentados no di
 
 ## 11. Lacuna 9 — Suporte em solo
 
-Mesma resposta da lacuna 7, com os 5 blocos de suporte: definições vivas em `Blocks.java` (§2.2), nós de pesquisa presentes (ex.: `mender`, `SerpuloTechTree.java` linha 220), campanha Serpulo/Erekir fora do jogo → **dormentes**. Os blocos de suporte continuam sendo blocos de base e **também** são módulos dorsais — as duas formas coexistem no catálogo, com a de módulo aceita apenas para os 5 IDs listados.
+Mesma resposta da lacuna 7, com os 5 blocos de suporte: definições vivas em `Blocks.java` (§2.2), nós de pesquisa presentes (ex.: `mender`, `SerpuloTechTree.java` linha 220), campanha Serpulo/Erekir fora do jogo → **dormentes**. As definições continuam no conteúdo e **também** são módulos dorsais, mas os projetores e o `mass-driver` deixaram de ser blocos colocáveis (`hideSupportModules()`); a lista atual de categorias e blocos aceitos está em `SupportModuleCategory.of()` (inclui tractor, pointDefense, unitRepair, liquid, transport, mining e armor).
 
 ---
 
 ## 12. Conclusões que alimentam as próximas etapas
 
-1. **Para A2:** loadout é edição runtime sem persistência — o formato versionado nasce do zero; única migração são as variantes `mono-duo`/`flare-duo`.
-2. **Para A3:** zero economia implementada; o campo `cost` existente é espaço, deve ser renomeado na UI em algum momento para não confundir jogador com "custo de compra".
-3. **Para A4:** falta gate por tier; a tabela proposta não colide com nada existente.
-4. **Para A5:** curva de balanceamento parte dos valores legados sem escala; a suíte precisa medir DPS real por módulo.
+1. **Para A2:** loadout é edição runtime sem persistência — o formato versionado nasce do zero, sem migração de legado.
+2. **Para A3:** continua sem custo de instalação — o campo `cost` é espaço e deve ser renomeado na UI; a evolução de nível (`ModuleLevels`) já cobra itens do núcleo e tempo, mas não por tier T1–T5.
+3. **Para A4:** falta gate por tier de casco; a tabela proposta não colide com nada existente, e a validação atual já usa o grupo combinado (2x2).
+4. **Para A5:** os níveis de módulo já escalam dano e recarga; a suíte ainda precisa medir DPS real por módulo.
 5. **Fato corrigido:** `malign` é `PowerTurret` e tecnicamente adaptável; a barreira é dimensão/orçamento, não classe.
 6. **Verificação pendente de jogo (fora do escopo acordado):** acessibilidade das torres/suportes no editor e sandbox; comportamento de alcance dos dois tipos de módulo em combate.

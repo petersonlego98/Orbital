@@ -97,7 +97,10 @@ public class HostDialog extends BaseDialog{
                 player.admin = true;
                 Events.fire(new HostEvent());
             }catch(Exception e){
-                ui.showException(e.getMessage() != null && e.getMessage().toLowerCase(Locale.ROOT).contains("address already in use") ? "@server.error.addressinuse" : "@server.error", e);
+                //Net already showed the localized "sign in to Play Games" message.
+                if(e.getMessage() == null || !e.getMessage().equals("play games login required")){
+                    ui.showException(e.getMessage() != null && e.getMessage().toLowerCase(Locale.ROOT).contains("address already in use") ? "@server.error.addressinuse" : "@server.error", e);
+                }
             }
             ui.loadfrag.hide();
             hide();

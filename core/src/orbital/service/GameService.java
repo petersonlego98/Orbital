@@ -75,6 +75,40 @@ public class GameService{
 
     }
 
+    /** @return whether the current platform has a native achievements overlay to open. */
+    public boolean hasAchievementsUI(){
+        return false;
+    }
+
+    /** @return whether the current platform has a native leaderboards overlay to open. */
+    public boolean hasLeaderboardsUI(){
+        return false;
+    }
+
+    /** Opens the platform's achievements overlay, when one exists. */
+    public void showAchievements(){
+
+    }
+
+    /** Opens the platform's leaderboards overlay, when one exists. */
+    public void showLeaderboards(){
+
+    }
+
+    /** @return whether the platform can start an interactive sign-in for the player. */
+    public boolean canSignIn(){
+        return false;
+    }
+
+    /**
+     * Starts an interactive sign-in on the platform.
+     *
+     * @param onSuccess called when the player is signed in (may run on a platform thread)
+     */
+    public void signIn(@Nullable Runnable onSuccess){
+
+    }
+
     private void checkAllBlocks(Achievement ach, Block[] blocks){
         if(!Structs.contains(blocks, t -> !blocksBuilt.contains(t.name))){
             ach.complete();
@@ -349,10 +383,6 @@ public class GameService{
             }
         });
 
-        Events.on(SchematicCreateEvent.class, e -> {
-            SStat.schematicsCreated.add();
-        });
-
         Events.on(BlockDestroyEvent.class, e -> {
             if(campaign() && e.tile.team() != player.team()){
                 SStat.blocksDestroyed.add();
@@ -493,6 +523,9 @@ public class GameService{
         Events.on(WinEvent.class, e -> {
             if(state.rules.pvp){
                 SStat.pvpsWon.add();
+                //only real matches: online PvP and the 8-human Battle Royale both set
+                //rules.pvp; the local 1-player + bots showcase does not
+                if(net.active()) SStat.onlineWins.add();
             }
         });
 

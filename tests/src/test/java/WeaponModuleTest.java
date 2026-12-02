@@ -2,6 +2,7 @@ import arc.Core;
 import orbital.content.*;
 import orbital.entities.bullet.BulletType;
 import orbital.game.*;
+import orbital.gen.Unit;
 import orbital.type.*;
 import orbital.type.weapons.*;
 import org.junit.jupiter.api.*;
@@ -302,6 +303,29 @@ public class WeaponModuleTest{
             }
             default -> "unknown";
         };
+    }
+
+    @Test
+    void installedModuleGetsItsOwnAirCapableBullet(){
+        //ground/naval weapons become modules on air hulls: their bullet must gain air targeting
+        //while the content definition they came from keeps its original ground-only filter
+        WeaponModules.Definition groundOnly = null;
+        for(WeaponModules.Definition module : WeaponModules.all()){
+            if(module.size <= 4 && module.weapon.bullet != null && !module.weapon.bullet.collidesAir){
+                groundOnly = module;
+                break;
+            }
+        }
+        assumeTrue(groundOnly != null, "the content set has no ground-only weapon module");
+
+        BulletType original = groundOnly.weapon.bullet;
+        Unit hull = UnitTypes.quad.create(Team.sharded);
+        Weapon installed = hull.mountWeaponModule(groundOnly);
+        assumeTrue(installed != null, "quad must accept the module");
+
+        assertNotSame(original, installed.bullet, "the module must not share the original bullet");
+        assertTrue(installed.bullet.collidesAir, "a dorsal module must be able to hit aircraft");
+        assertFalse(original.collidesAir, "the source weapon must stay ground-only");
     }
 
     @Test

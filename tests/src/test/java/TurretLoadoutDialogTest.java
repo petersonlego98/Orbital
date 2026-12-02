@@ -214,6 +214,18 @@ public class TurretLoadoutDialogTest{
     }
 
     @Test
+    void theSlotMenuHasNoBottomBackOrXButtons() throws Exception{
+        File dialog = source("core/src/orbital/ui/dialogs/TurretLoadoutDialog.java");
+        assumeTrue(dialog != null, "dialog source not reachable from this working directory");
+
+        String src = new String(Files.readAllBytes(dialog.toPath()), StandardCharsets.UTF_8);
+        assertFalse(src.contains("buttons.button(\"@back\""), "no Back button in the bottom row");
+        assertFalse(src.contains("buttons.button(Icon.cancel"), "no X button in the bottom row");
+        assertTrue(src.contains("header.button(Icon.cancel"), "close stays available in the header");
+        assertTrue(src.contains("addCloseListener()"), "the hardware/escape back key still closes it");
+    }
+
+    @Test
     void infoIconsOpenTheExistingDialogAndItHasAnXClose() throws Exception{
         File dialog = source("core/src/orbital/ui/dialogs/TurretLoadoutDialog.java");
         File info = source("core/src/orbital/ui/dialogs/ContentInfoDialog.java");

@@ -42,7 +42,7 @@ Rótulos: **[LIÇÃO VERIFICADA]** = princípio observado na pesquisa do concorr
 **[LIÇÃO VERIFICADA]** Um objetivo diário único + recompensa por participação sustenta o loop sem virar lista massiva de dailies.
 
 1. **[PROPOSTA]** Objetivo diário único rotativo (entregar carga, completar expedição, usar módulo X), 24h de validade, recompensa em moeda de progressão.
-2. **[PROPOSTA]** Barra de recompensa por participação no modo PvP curto (quando existir) — paga mesmo sem vitória.
+2. **[PROPOSTA]** Barra de recompensa por participação no modo PvP curto — o Battle Royale Multiplayer (1–8 jogadores) já existe; a barra, que paga mesmo sem vitória, ainda é proposta.
 3. **[PENDÊNCIA]** Textos de módulos e UI corretos desde o primeiro nível — a queixa nº 1 de onboarding do concorrente foi descrição enganosa de módulo inicial; a auditoria A1 cobre isso de graça.
 
 **Aceite:** objetivo rotativo com teste de renovação às 24h; nenhum texto de módulo divergente após auditoria A1.

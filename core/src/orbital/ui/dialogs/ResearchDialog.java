@@ -5,840 +5,619 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.math.*;
-import arc.math.geom.*;
 import arc.scene.*;
-import arc.scene.actions.*;
 import arc.scene.event.*;
 import arc.scene.style.*;
 import arc.scene.ui.*;
-import arc.scene.ui.TextButton.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.content.*;
-import orbital.content.TechTree.*;
 import orbital.core.*;
 import orbital.game.*;
-import orbital.game.EventType.*;
-import orbital.game.Objectives.*;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.input.*;
 import orbital.type.*;
 import orbital.ui.*;
-import orbital.ui.layout.*;
-import orbital.ui.layout.TreeLayout.*;
 import orbital.world.*;
-
-import java.util.*;
+import orbital.world.blocks.*;
+import orbital.world.blocks.defense.*;
+import orbital.world.blocks.defense.turrets.*;
+import orbital.world.blocks.production.Drill;
+import orbital.world.blocks.units.*;
+import orbital.world.meta.Stat;
 
 import static orbital.Vars.*;
 import static orbital.gen.Tex.*;
 
+/**
+ * Module upgrade screen. The old tech-tree view was replaced by four category sections:
+ * mining, weapon, hull and support. Every module has a persistent level, an item cost taken
+ * from the global inventory and a short timed upgrade.
+ */
 public class ResearchDialog extends BaseDialog{
-    public static boolean debugShowRequirements = false;
+    private static final Color cyan = Color.valueOf("8ddcff");
+    private static final Color badgeCyan = Color.valueOf("a8e6ff");
+    private static final Color panel = Color.valueOf("1b2b33ff");
+    private static final Color cardBg = Color.valueOf("27373dff");
 
-    public final float nodeSize = Scl.scl(60f);
-    public ObjectSet<TechTreeNode> nodes = new ObjectSet<>();
-    public TechTreeNode root = new TechTreeNode(TechTree.roots.first(), null);
-    public TechNode lastNode = root.node;
-    public Rect bounds = new Rect();
-    public ItemsDisplay itemDisplay;
-    public View view;
+    private enum Category{
+        mining(new Color(0xf2a541ff)),
+        weapon(new Color(0xe05252ff)),
+        hull(new Color(0x6fa8dcff)),
+        support(new Color(0x76c893ff));
 
-    public ItemSeq items;
+        final Color color;
 
-    private final Seq<Planet> rootPlanets = new Seq<>(false, 4);
-    private boolean showTechSelect;
-    private boolean needsRebuild;
+        Category(Color color){
+            this.color = color;
+        }
 
-    //Layout filters (adapted from the reference): only show unlocked content, and only show
-    //entries that still have something to research. Both default to off, matching the old list.
-    private boolean onlyUnlocked = false;
-    private boolean onlyResearchable = false;
+        String localized(){
+            return Core.bundle.get("research.modules.category." + name());
+        }
+    }
+
+    private static class Entry{
+        final String key;
+        final String name;
+        final TextureRegion icon;
+        final @Nullable Block block;
+        final Category category;
+
+        Entry(String key, String name, TextureRegion icon, @Nullable Block block, Category category){
+            this.key = key;
+            this.name = name;
+            this.icon = icon;
+            this.block = block;
+            this.category = category;
+        }
+    }
+
+    private final Seq<Entry> entries = new Seq<>();
+    private Table upgrades, sections;
+    private float rebuildClock, contentWidth;
+    private @Nullable Entry selected;
+    private boolean detailWasUpgrading;
+    private ScrollPane.ScrollPaneStyle paneStyle;
 
     public ResearchDialog(){
-        super("");
+        super("@research");
 
-        Events.on(ResetEvent.class, e -> {
-            hide();
+        //upgrades keep running while the player is looking at the screen
+        shouldPause = false;
+
+        contentWidth = Core.scene.getWidth() / Scl.scl(1f) - 60f;
+        paneStyle = new ScrollPane.ScrollPaneStyle(Styles.smallPane);
+        paneStyle.vScroll = Styles.none;
+        paneStyle.vScrollKnob = Styles.none;
+        paneStyle.hScroll = Styles.none;
+        paneStyle.hScrollKnob = Styles.none;
+
+        buildList();
+
+        //the top bar already has Back and Close; the generic bottom "Voltar" is redundant
+        keyDown(Binding.research.value.key, () -> {
+            if(selected != null) buildList();
+            else hide();
         });
-
-        Events.on(UnlockEvent.class, e -> {
-            if(net.client() && !needsRebuild){
-                needsRebuild = true;
-                Core.app.post(() -> {
-                    needsRebuild = false;
-
-                    checkNodes(root);
-                    view.hoverNode = null;
-                    treeLayout();
-                    view.rebuild();
-                    Core.scene.act();
-                });
+        shown(() -> rebuild());
+        update(() -> {
+            if(!isShown()) return;
+            if(selected != null){
+                boolean upgrading = ModuleLevels.upgrading(selected.key);
+                if(detailWasUpgrading && !upgrading) buildDetail(selected);
+                detailWasUpgrading = upgrading;
+                return;
+            }
+            rebuildClock += Time.delta;
+            if(rebuildClock >= 0.5f){
+                rebuildClock = 0f;
+                //only the small "upgrades in progress" strip changes; rebuilding the whole
+                //category grid here made every card blink and reset the scroll position
+                refreshActive();
             }
         });
 
-        titleTable.remove();
-        titleTable.clear();
-        titleTable.top();
-        titleTable.button(b -> {
-            //TODO custom icon here.
-            b.imageDraw(() -> root.node.icon()).padRight(8).size(iconMed);
-            b.add().growX();
-            b.label(() -> root.node.localizedName()).color(Pal.accent);
-            b.add().growX();
-            b.add().size(iconMed);
-        }, () -> {
-            new BaseDialog("@techtree.select"){{
-                cont.pane(t -> {
-                    t.table(Tex.button, in -> {
-                        in.defaults().width(300f).height(60f);
-                        for(TechNode node : TechTree.roots){
-                            if(node.requiresUnlock && !node.content.unlockedHost() && node != getPrefRoot()) continue;
+        collectEntries();
+    }
 
-                            //TODO toggle
-                            in.button(node.localizedName(), node.icon(), Styles.flatTogglet, iconMed, () -> {
-                                if(node == lastNode){
-                                    return;
-                                }
-
-                                rebuildTree(node);
-                                hide();
-                            }).marginLeft(12f).checked(node == lastNode).row();
-                        }
-                    });
-                });
-
-                addCloseButton();
-            }}.show();
-        }).visible(() -> showTechSelect = TechTree.roots.count(node -> !(node.requiresUnlock && !node.content.unlockedHost())) > 1).minWidth(300f);
-
-        margin(0f).marginBottom(8);
+    /** Rebuilds the category list; called when the dialog opens or the detail screen goes back. */
+    private void buildList(){
+        selected = null;
         cont.clear();
-        buildLayout();
-
-        shouldPause = true;
-
-        onResize(this::checkMargin);
-
-        shown(() -> {
-            checkMargin();
-            Core.app.post(this::checkMargin);
-
-            Planet currPlanet = ui.planet.isShown() ?
-                ui.planet.state.planet :
-                state.isCampaign() ? state.rules.sector.planet : null;
-
-            if(currPlanet != null && currPlanet.techTree != null){
-                switchTree(currPlanet.techTree);
-            }
-            rebuildItems();
-
-            checkNodes(root);
-            treeLayout();
-
-            view.hoverNode = null;
-            view.infoTable.remove();
-            view.infoTable.clear();
-            //items are ready now: rebuild the list so requirement counts and buttons are accurate
-            view.rebuildAll();
-            rebuildModules();
-        });
-
-        hidden(ui.planet::setup);
-
-        addCloseButton();
-
-        keyDown(key -> {
-            if(key == Binding.research.value.key){
-                Core.app.post(this::hide);
-            }
-        });
-
-        buttons.button("@database", Icon.book, () -> {
-            hide();
-            ui.database.show();
-        }).size(210f, 64f).name("database");
-
-        touchable = Touchable.enabled;
-    }
-
-    /**
-     * Research menu laid out like the module catalogue: a header, a live "evolutions in progress"
-     * strip, two filter switches, then two scrollable groups - the research tree and the real
-     * dorsal modules. All data comes from existing game state; no synthetic values are introduced.
-     */
-    private void buildLayout(){
-        //An opaque background is essential here: the old research list was drawn over the map,
-        //but this layout stacks cards and bars that become unreadable over terrain.
-        cont.background(Styles.black9);
-        //The dialog fills the stage; make the content fill it too so the groups use the whole
-        //window on Windows instead of hugging their preferred height.
-        cont.setFillParent(true);
+        cont.background(TurretLoadoutDialog.tinted(Tex.pane, panel));
         cont.top().left();
-        cont.defaults().left();
 
-        //header
-        cont.table(head -> {
-            head.add("@research.modules.title").style(Styles.outlineLabel).fontScale(1.4f).color(Pal.accent);
-            head.add().growX();
-        }).growX().pad(6f, 14f, 2f, 14f).row();
+        cont.pane(paneStyle, pane -> {
+            pane.top().left();
+            Table title = new Table();
+            title.left();
+            title.add("@research.modules.title").style(Styles.outlineLabel).color(cyan).left();
+            title.add().growX();
+            title.button(Icon.cancel, Styles.clearNonei, this::hide).size(40f).tooltip("@research.detail.close");
+            pane.add(title).growX().padBottom(8f).row();
 
-        //evolutions actually running on the map
-        cont.table(evo -> buildEvolutions(evo)).growX().pad(0f, 14f, 4f, 14f).row();
+            upgrades = new Table();
+            pane.add(upgrades).width(contentWidth).padBottom(10f).row();
 
-        //filters
-        cont.table(filters -> {
-            filters.defaults().left().padBottom(6f);
-            //larger hit area than the mouse cursor on desktop
-            filters.check("@research.modules.onlyunlocked", onlyUnlocked, v -> { onlyUnlocked = v; view.rebuildAll(); })
-                .padTop(4f).padBottom(4f).row();
-            filters.check("@research.modules.onlyresearchable", onlyResearchable, v -> { onlyResearchable = v; view.rebuildAll(); })
-                .padTop(4f).padBottom(4f).row();
-        }).growX().pad(0f, 14f, 6f, 14f).row();
+            sections = new Table();
+            pane.add(sections).width(contentWidth);
+        }).grow().with(pane -> pane.setScrollingDisabled(true, false));
 
-        //both groups scroll inside a bounded height so the dialog never outgrows the screen
-        //Use the full height available on desktop; leave a small reserve for the header,
-        //upgrades, filters and the bottom buttons.
-        float groupHeight = mobile
-            ? Math.max(130f, Math.min(260f, Core.graphics.getHeight() / Scl.scl(1f) * 0.25f))
-            : Math.max(240f, Core.graphics.getHeight() / Scl.scl(1f) * 0.38f);
-
-        //group 1: research, reusing the existing list logic
-        cont.table(g -> {
-            g.add("@research.modules.research").color(Pal.accent).row();
-            view = new View();
-            g.add(new ScrollPane(view, Styles.smallPane)).growX().height(groupHeight);
-        }).growX().pad(4f, 14f, 4f, 14f).row();
-
-        //group 2: real dorsal modules, grouped by type, each card backed by its block's tech node
-        cont.table(g -> {
-            g.add("@research.modules.modules").color(Pal.accent).row();
-            moduleGroup = new Table();
-            moduleGroup.top().left();
-            g.add(new ScrollPane(moduleGroup, Styles.smallPane)).growX().height(groupHeight);
-        }).growX().pad(4f, 14f, 4f, 14f).row();
-
-        //item counts, kept in the hierarchy so the existing rebuild calls still work
-        cont.add(itemDisplay = new ItemsDisplay()).growX().pad(4f, 14f, 10f, 14f).row();
-        itemDisplay.visible(() -> !net.client());
-        rebuildModules();
+        rebuild();
     }
 
-    /** Lists buildings on the current map that are evolving to a higher level, with a live bar. */
-    private void buildEvolutions(Table table){
-        table.top().left();
-        table.add("@research.modules.evolving").color(Pal.accent).row();
+    private void collectEntries(){
+        entries.clear();
 
-        boolean any = false;
-        if(state != null && state.isGame()){
-            for(Building build : Groups.build){
-                if(!build.evolving) continue;
-                any = true;
-                final Building b = build;
-                Table row = new Table();
-                row.left();
-                row.add(b.block.localizedName).color(Color.lightGray).padRight(8f);
-                row.add(new Bar(() -> Core.bundle.format("research.modules.evolving.to", b.evolveTarget),
-                    () -> Pal.accent, () -> Math.max(0f, b.evolutionProgress()))).growX().height(18f).padRight(8f);
-                table.add(row).growX().padBottom(3f).row();
-            }
-        }
-        if(!any) table.add("@research.modules.evolving.none").color(Color.gray).row();
-    }
-
-    /** Cards are built on show/rebuild because they depend on live unlock and item state. */
-    private @Nullable Table moduleGroup;
-
-    /** Rebuilds the module cards from real moduleOnly blocks, grouped by type. */
-    private void rebuildModules(){
-        if(moduleGroup == null) return;
-        moduleGroup.clearChildren();
-        moduleGroup.top().left();
-
-        //type -> blocks, only blocks that are real dorsal modules
-        ObjectMap<String, Seq<Block>> byType = new ObjectMap<>();
-        Seq<String> order = new Seq<>();
         for(Block block : content.blocks()){
-            if(block == null || !block.moduleOnly) continue;
-            String type = moduleType(block);
-            Seq<Block> list = byType.get(type);
-            if(list == null){ list = new Seq<>(); byType.put(type, list); order.add(type); }
-            list.add(block);
-        }
+            //moduleOnly blocks are deliberately hidden from the build menu, so isVisible() cannot filter here
+            if(!block.moduleOnly) continue;
 
-        for(String type : order){
-            Seq<Block> blocks = byType.get(type);
-            Table section = new Table();
-            section.background(Tex.button);
-            section.add(type).color(Pal.accent).padRight(8f);
-            section.add(blocks.size + "/" + blocks.size).color(Color.lightGray);
-            moduleGroup.add(section).growX().padBottom(4f).row();
-
-            Table grid = new Table();
-            grid.left();
-            int col = 0;
-            for(Block block : blocks){
-                if(onlyUnlocked && !block.unlockedHost()) continue;
-                TechNode node = block.techNode;
-                if(onlyResearchable && (node == null || !canSpendNode(node) || !locked(node))) continue;
-                //wider cards so the armour icons and long translated names always fit
-                grid.add(moduleCard(block, node)).size(mobile ? 220f : 300f, mobile ? 76f : 88f).pad(4f);
-                if(++col % (mobile ? 3 : 5) == 0) grid.row();
+            SupportModuleCategory support = SupportModuleCategory.of(block);
+            Category category;
+            if(support == SupportModuleCategory.mining){
+                category = Category.mining;
+            }else if(support == SupportModuleCategory.armor){
+                category = Category.hull;
+            }else if(block instanceof Turret || support == null){
+                category = Category.weapon;
+            }else{
+                category = Category.support;
             }
-            moduleGroup.add(grid).growX().row();
+
+            TextureRegion icon = block.uiIcon != null && block.uiIcon.found() ? block.uiIcon : Core.atlas.find("error");
+            entries.add(new Entry(block.name, block.localizedName, icon, block, category));
         }
-    }
 
-    /** @return the localized group name of a real module block. */
-    private String moduleType(Block block){
-        SupportModuleCategory support = SupportModuleCategory.of(block);
-        if(support != null) return Core.bundle.get("support.category." + support.name(), support.name());
-        if(block instanceof orbital.world.blocks.defense.turrets.Turret) return Core.bundle.get("research.modules.turrets");
-        return Core.bundle.get("research.modules.armor");
-    }
-
-    /** One module card: icon, name and the real resource icons/amounts of its tech node. */
-    private Table moduleCard(Block block, @Nullable TechNode node){
-        //A fixed outer table clips its children, so no label or icon can paint past the border.
-        //Its own background keeps the frame intact when the inner card is shorter than the cell.
-        Table outer = new Table(Tex.button);
-        outer.setClip(true);
-        Table card = new Table(Tex.button);
-        card.left();
-        card.top();
-        card.margin(4f);
-        outer.add(card).grow();
-
-        //icon + short name on one line; ellipsis keeps long translated names inside the card
-        card.table(head -> {
-            head.image(block.uiIcon).size(28f).padRight(6f).minWidth(28f);
-            Label name = head.add(block.localizedName).color(Color.lightGray).ellipsis(true).get();
-            name.setFontScale(0.85f);
-            if(block.unlockedHost()) head.add("✓").color(Color.lightGray);
-        }).growX().row();
-
-        //bottom band: real resources on the left, research button on the right, both on one line
-        card.table(bottom -> {
-            bottom.left();
-            if(node != null){
-                Table reqs = new Table();
-                reqs.left();
-                int shown = 0;
-                for(int i = 0; i < node.requirements.length && shown < 3; i++){
-                    ItemStack req = node.requirements[i];
-                    int need = Math.max(0, req.amount - node.finishedRequirements[i].amount);
-                    if(onlyResearchable && need == 0) continue;
-                    shown++;
-                    reqs.image(req.item.uiIcon).size(14f).padRight(2f);
-                    Label amount = reqs.add(UI.formatAmount(need)).color(need == 0 ? Color.lightGray : Color.scarlet).padRight(4f).get();
-                    amount.setFontScale(0.8f);
+        //native hull weapons are modules too, even though they have no block or tech node
+        for(WeaponModules.Group group : WeaponModules.groups()){
+            TextureRegion icon = null;
+            for(WeaponModules.Definition definition : group.tiers){
+                if(definition == null) continue;
+                if(definition.weapon.region != null && definition.weapon.region.found()){
+                    icon = definition.weapon.region;
+                }else if(definition.unit.uiIcon != null && definition.unit.uiIcon.found()){
+                    icon = definition.unit.uiIcon;
                 }
-                bottom.add(reqs).left();
+                if(icon != null) break;
             }
-            bottom.add().growX();
-            if(!net.client() && node != null){
-                //icon-only button with a tooltip, comfortably larger than the mouse pointer
-                bottom.button(Icon.ok, Styles.clearNonei, () -> { view.spend(node); rebuildModules(); })
-                    .disabled(b -> !canSpendNode(node) || !locked(node))
-                    .tooltip("@research")
-                    .size(mobile ? 54f : 64f, mobile ? 34f : 40f);
-            }
-        }).growX().padTop(2f);
-        return outer;
-    }
-
-    private boolean canSpendNode(TechNode node){
-        if(items == null || !selectable(node)) return false;
-        if(node.requirements.length == 0) return true;
-        for(int i = 0; i < node.requirements.length; i++){
-            if(node.finishedRequirements[i].amount < node.requirements[i].amount && items.has(node.requirements[i].item)) return true;
-        }
-        return node.content.locked();
-    }
-
-    void checkMargin(){
-        if(Core.graphics.isPortrait() && showTechSelect){
-            itemDisplay.marginTop(60f);
-        }else{
-            itemDisplay.marginTop(0f);
-        }
-        itemDisplay.invalidate();
-        itemDisplay.layout();
-    }
-
-    public void rebuildItems(){
-        items = new ItemSeq(){
-            //store sector item amounts for modifications
-            ObjectMap<Sector, ItemSeq> cache = new ObjectMap<>();
-
-            {
-                //first, find a planets associated with the current tech tree
-                rootPlanets.clear();
-                for(var planet : content.planets()){
-                    if(planet.techTree == lastNode || lastNode.planet == planet){
-                        rootPlanets.add(planet);
-                    }
-                }
-
-                //if there is no root, fall back to serpulo
-                if(rootPlanets.size == 0){
-                    rootPlanets.add(Planets.qatia);
-                }
-
-                //add global counts of each sector
-                for(Planet planet : rootPlanets){
-                    for(Sector sector : planet.sectors){
-                        if(sector.hasBase() && !sector.isFrozen()){
-                            ItemSeq cached = sector.items();
-                            cache.put(sector, cached);
-                            cached.each((item, amount) -> {
-                                values[item.id] += Math.max(amount, 0);
-                                total += Math.max(amount, 0);
-                            });
-                        }
-                    }
-                }
-            }
-
-            //this is the only method that actually modifies the sequence itself.
-            @Override
-            public void add(Item item, int amount){
-                //only have custom removal logic for when the sequence gets items taken out of it (e.g. research)
-                if(amount < 0){
-                    Sector curSector = state.isCampaign() ? state.rules.sector : null;
-                    //remove items from each sector's storage, one by one
-
-                    //negate amount since it's being *removed* - this makes it positive
-                    amount = -amount;
-
-                    //% that gets removed from each sector except the current one
-                    double percentage = (double)amount / Math.max(get(item) - (curSector != null && cache.get(curSector) != null ? cache.get(curSector).get(item) : 0), 1);
-                    int[] counter = {amount};
-
-                    cache.each((sector, seq) -> {
-                        if(counter[0] == 0 || sector == curSector) return;
-
-                        int available = seq.get(item);
-                        if(available <= 0) return;
-
-                        //amount that will be removed
-                        int toRemove = Math.min(counter[0], Math.min((int)Math.ceil(percentage * available), available));
-
-                        //actually remove it from the sector
-                        sector.removeItem(item, toRemove);
-                        seq.remove(item, toRemove);
-
-                        counter[0] -= toRemove;
-                    });
-
-                    //only consume from the active sector last
-                    if(counter[0] > 0 && curSector != null){
-                        var seq = cache.get(curSector);
-                        if(seq != null){
-                            int toRemove = Math.min(seq.get(item), counter[0]);
-
-                            curSector.removeItem(item, toRemove);
-                            seq.remove(item, toRemove);
-
-                            counter[0] -= toRemove;
-                        }
-                    }
-
-                    //negate again to display correct number
-                    amount = -amount;
-                }
-
-                super.add(item, amount);
-            }
-        };
-
-        itemDisplay.rebuild(items);
-    }
-
-    public @Nullable TechNode getPrefRoot(){
-        Planet currPlanet = ui.planet.isShown() ?
-            ui.planet.state.planet :
-            state.isCampaign() ? state.rules.sector.planet : null;
-        return currPlanet == null ? null : currPlanet.techTree;
-    }
-
-    public void switchTree(TechNode node){
-        if(lastNode == node || node == null) return;
-        nodes.clear();
-        root = new TechTreeNode(node, null);
-        lastNode = node;
-        view.rebuildAll();
-
-        rebuildItems();
-    }
-
-    public void rebuildTree(TechNode node){
-        switchTree(node);
-        view.panX = 0f;
-        view.panY = -200f;
-        view.setScale(1f);
-
-        view.hoverNode = null;
-        view.infoTable.remove();
-        view.infoTable.clear();
-
-        checkNodes(root);
-        treeLayout();
-    }
-
-    void treeLayout(){
-        //No-op: the research menu is now a vertical list, not a positioned node graph.
-        if(true) return;
-        float spacing = 20f;
-        LayoutNode node = new LayoutNode(root, null);
-        LayoutNode[] children = node.children;
-        LayoutNode[] leftHalf = Arrays.copyOfRange(node.children, 0, Mathf.ceil(node.children.length/2f));
-        LayoutNode[] rightHalf = Arrays.copyOfRange(node.children, Mathf.ceil(node.children.length/2f), node.children.length);
-
-        node.children = leftHalf;
-        new BranchTreeLayout(){{
-            gapBetweenLevels = gapBetweenNodes = spacing;
-            rootLocation = TreeLocation.top;
-        }}.layout(node);
-
-        float lastY = node.y;
-
-        if(rightHalf.length > 0){
-
-            node.children = rightHalf;
-            new BranchTreeLayout(){{
-                gapBetweenLevels = gapBetweenNodes = spacing;
-                rootLocation = TreeLocation.bottom;
-            }}.layout(node);
-
-            shift(leftHalf, node.y - lastY);
-        }
-
-        node.children = children;
-
-        float minx = 0f, miny = 0f, maxx = 0f, maxy = 0f;
-        copyInfo(node);
-
-        for(TechTreeNode n : nodes){
-            if(!n.visible) continue;
-            minx = Math.min(n.x - n.width/2f, minx);
-            maxx = Math.max(n.x + n.width/2f, maxx);
-            miny = Math.min(n.y - n.height/2f, miny);
-            maxy = Math.max(n.y + n.height/2f, maxy);
-        }
-        bounds = new Rect(minx, miny, maxx - minx, maxy - miny);
-        bounds.y += nodeSize*1.5f;
-    }
-
-    void shift(LayoutNode[] children, float amount){
-        for(LayoutNode node : children){
-            node.y += amount;
-            if(node.children != null && node.children.length > 0) shift(node.children, amount);
+            if(icon == null) icon = Core.atlas.find("error");
+            entries.add(new Entry("weapon-" + group.key, group.name, icon, null, Category.weapon));
         }
     }
 
-    void copyInfo(LayoutNode node){
-        node.node.x = node.x;
-        node.node.y = node.y;
-        if(node.children != null){
-            for(LayoutNode child : node.children){
-                copyInfo(child);
-            }
-        }
-    }
+    /** Rebuilds only the active-upgrade strip, leaving the module cards untouched. */
+    private void refreshActive(){
+        if(upgrades == null) return;
+        upgrades.clear();
 
-    void checkNodes(TechTreeNode node){
-        boolean locked = locked(node.node);
-        if(!locked && (node.parent == null || node.parent.visible)) node.visible = true;
-        node.selectable = selectable(node.node);
-        for(TechTreeNode l : node.children){
-            l.visible = !locked && l.parent.visible;
-            checkNodes(l);
+        Seq<String> active = ModuleLevels.upgrading();
+        if(active.isEmpty()){
+            upgrades.label(() -> Core.bundle.get("research.modules.none")).color(Color.lightGray).left();
+            return;
         }
 
-        itemDisplay.rebuild(items);
-    }
-
-    boolean selectable(TechNode node){
-        //there's a desync here as far as sectors go, since the client doesn't know about that, but I'm not too concerned
-        return node.content.unlockedHost() || !node.objectives.contains(i -> !i.complete());
-    }
-
-    boolean locked(TechNode node){
-        return !node.content.unlockedHost();
-    }
-
-    class LayoutNode extends TreeNode<LayoutNode>{
-        final TechTreeNode node;
-
-        LayoutNode(TechTreeNode node, LayoutNode parent){
-            this.node = node;
-            this.parent = parent;
-            this.width = this.height = nodeSize;
-            if(node.children != null){
-                children = Seq.with(node.children).map(t -> new LayoutNode(t, this)).toArray(LayoutNode.class);
-            }
-        }
-    }
-
-    public class TechTreeNode extends TreeNode<TechTreeNode>{
-        public final TechNode node;
-        public boolean visible = true, selectable = true;
-
-        public TechTreeNode(TechNode node, TechTreeNode parent){
-            this.node = node;
-            this.parent = parent;
-            this.width = this.height = nodeSize;
-            nodes.add(this);
-            children = new TechTreeNode[node.children.size];
-            for(int i = 0; i < children.length; i++){
-                children[i] = new TechTreeNode(node.children.get(i), this);
-            }
-        }
-    }
-
-    public class View extends Group{
-        public float panX = 0, panY = -200, lastZoom = -1;
-        public boolean moved = false;
-        public ImageButton hoverNode;
-        public Table infoTable = new Table();
-
-        /** Vertical list of research nodes; replaces the old draggable node graph. */
-        private final Table list = new Table();
-        private final ScrollPane listPane = new ScrollPane(list, Styles.smallPane);
-
-        {
-            rebuildAll();
-        }
-
-        @Override
-        protected void sizeChanged(){
-            super.sizeChanged();
-            //keep the scrollable list filling the dialog area
-            listPane.setSize(getWidth(), getHeight());
-            list.setWidth(Math.max(getWidth() - 20f, 100f));
-        }
-
-        public void rebuildAll(){
-            clear();
-            hoverNode = null;
-            infoTable.clear();
-            infoTable.touchable = Touchable.enabled;
-
-            //Grid of compact research cards: several per row so nothing is stretched thin.
-            list.clear();
-            list.top().left();
-            list.defaults().left().padBottom(4f).padLeft(4f).padTop(4f);
-
-            float cardWidth = mobile ? 200f : 240f;
-            //The View may still report its old (small) width during the first rebuild, so size the
-            //row count from the actual window width on desktop - otherwise only 3 cards fit and the
-            //rest of the full-screen dialog is left empty.
-            float available = mobile
-                ? Math.max(getWidth(), 400f)
-                : Core.graphics.getWidth() / Scl.scl(1f) - 60f;
-            int perRow = Math.max(1, (int)Math.floor(available / (cardWidth + 8f)));
-
-            int[] col = {0};
-            lastNode.each(tech -> {
-                TechTreeNode node = findNode(tech);
-                if(node == null || !node.visible) return;
-                list.add(buildListRow(node)).size(cardWidth, mobile ? 120f : 140f).pad(4f);
-                if(++col[0] % perRow == 0) list.row();
-            });
-
-            listPane.setScrollingDisabled(true, false);
-            listPane.setSize(getWidth(), getHeight());
-            list.setWidth(Math.max(getWidth() - 20f, 100f));
-            addChild(listPane);
-            listPane.invalidateHierarchy();
-        }
-
-        /** @return the wrapper node for a TechNode in the current tree, or null. */
-        private TechTreeNode findNode(TechNode tech){
-            for(TechTreeNode n : nodes){
-                if(n.node == tech) return n;
-            }
-            return null;
-        }
-
-        /** One compact research card, sized to sit in a grid beside its peers. */
-        private Table buildListRow(TechTreeNode node){
-            TechNode tech = node.node;
-            boolean isLocked = locked(tech);
-            boolean canSelect = selectable(tech);
+        int shown = 0;
+        for(String key : active){
+            if(shown++ >= 3) break;
+            Entry entry = entries.find(e -> e.key.equals(key));
+            if(entry == null) continue;
 
             Table card = new Table(Tex.button);
             card.left();
-            card.top();
-            card.margin(4f);
+            card.margin(6f);
+            card.add(new Image(new TextureRegionDrawable(entry.icon))).size(30f).padRight(8f);
+            card.label(() -> entry.name + " [lightgray]" + Core.bundle.get("research.modules.upgrading")).left().wrap().growX();
+            card.row();
+            card.add(new Bar(
+                () -> UI.formatTime(ModuleLevels.remaining(key) * 60f),
+                () -> cyan,
+                () -> ModuleLevels.progress(key)
+            )).colspan(2).height(18f).growX().padTop(4f);
+            upgrades.add(card).growX().padBottom(4f).row();
+        }
+    }
 
-            //icon + ellipsized name on the same line
-            card.table(head -> {
-                Drawable icon = canSelect ? new TextureRegionDrawable(tech.content.uiIcon) : Icon.lock;
-                head.image(icon).size(24f).padRight(4f);
-                Label name = head.add(canSelect ? tech.content.localizedName : "[accent]???")
-                    .color(canSelect ? Color.white : Pal.gray).ellipsis(true).get();
-                name.setFontScale(0.9f);
-                if(!isLocked) head.add("@completed").color(Color.lightGray);
-            }).growX().row();
+    private void rebuild(){
+        if(selected != null || upgrades == null || sections == null) return;
+        upgrades.clear();
+        sections.clear();
 
-            if(isLocked && !net.client()){
-                //real resources: icon + have/need, kept compact and aligned
-                card.table(reqs -> {
-                    reqs.left();
-                    boolean any = false;
-                    if(tech.requirements.length > 0){
-                        for(int i = 0; i < tech.requirements.length; i++){
-                            ItemStack req = tech.requirements[i], done = tech.finishedRequirements[i];
-                            if(req.amount <= done.amount && !debugShowRequirements) continue;
-                            any = true;
-                            int need = debugShowRequirements ? req.amount : req.amount - done.amount;
-                            reqs.image(req.item.uiIcon).size(18f).padRight(2f);
-                            Label amount = reqs.add(UI.formatAmount(Math.min(items == null ? 0 : items.get(req.item), need))
-                                + "/" + UI.formatAmount(need)).color(Color.lightGray).padRight(6f).get();
-                            amount.setFontScale(0.78f);
-                        }
-                    }else{
-                        for(Objective o : tech.objectives){
-                            if(o.complete()) continue;
-                            any = true;
-                            Label obj = reqs.add("> " + o.display()).color(Color.lightGray).get();
-                            obj.setFontScale(0.78f);
-                            break;
-                        }
+        refreshActive();
+
+        for(Category category : Category.values()){
+            Table block = new Table();
+            block.left();
+            //a drawn outline gives the frame visible sides and a thicker stroke than the nine-patch
+            block.background(new BaseDrawable(){
+                @Override
+                public void draw(float x, float y, float width, float height){
+                    Lines.stroke(3f, category.color);
+                    Lines.rect(x + 1f, y + 1f, width - 2f, height - 2f);
+                    Draw.reset();
+                }
+            });
+
+            Table header = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, category.color), category.color));
+            header.margin(6f);
+            header.add(category.localized()).style(Styles.outlineLabel).center();
+            block.add(header).growX().fillX().height(42f).padTop(8f).row();
+
+            Table grid = new Table();
+            grid.left();
+            int columns = 4;
+            float cardWidth = Math.max(60f, Math.min(150f, (contentWidth - (columns - 1) * 4f) / columns));
+            float cardHeight = mobile ? 112f : 112f;
+            int index = 0;
+            for(Entry entry : entries){
+                if(entry.category != category) continue;
+                grid.add(moduleCard(entry, category.color)).size(cardWidth, cardHeight).pad(4f).left();
+                if(++index % columns == 0) grid.row();
+            }
+            if(index % columns != 0) grid.row();
+            block.add(grid).left().growX();
+            sections.add(block).left().growX().fillX().row();
+        }
+    }
+
+    private Stack moduleCard(Entry entry, Color color){
+        Table card = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), color));
+        //the whole body must be touchable, not only its icon and bars
+        card.touchable = Touchable.enabled;
+        card.top().left();
+        card.defaults().left();
+        card.margin(5f);
+
+        Image icon = new Image(new TextureRegionDrawable(entry.icon));
+        icon.setScaling(Scaling.fit);
+        icon.touchable = Touchable.disabled;
+        card.add(icon).size(42f).padRight(4f);
+
+        Table badge = new Table(TurretLoadoutDialog.tinted(Tex.whiteui, badgeCyan));
+        badge.touchable = Touchable.disabled;
+        badge.margin(2f);
+        Label levelLabel = new Label(() -> Integer.toString(ModuleLevels.level(entry.key)));
+        levelLabel.setFontScale(0.9f);
+        badge.add(levelLabel).color(Color.valueOf("16242bff")).center();
+        card.add(badge).size(22f).right().top().row();
+
+        card.add(resourceMeter(entry)).colspan(2).height(22f).growX().padTop(6f).row();
+
+        //an invisible layer above the whole card catches every tap, including the gaps
+        card.touchable = Touchable.childrenOnly;
+        final boolean[] pressed = {false};
+        Element hit = new Element(){
+            @Override
+            public void draw(){
+                if(pressed[0]){
+                    Draw.color(cyan, 0.25f);
+                    Fill.rect(x, y, width, height);
+                    Draw.reset();
+                }
+            }
+        };
+        hit.touchable = Touchable.enabled;
+        hit.addListener(new ElementGestureListener(){
+            @Override
+            public void touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
+                pressed[0] = true;
+                super.touchDown(event, x, y, pointer, button);
+            }
+
+            @Override
+            public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
+                pressed[0] = false;
+                super.touchUp(event, x, y, pointer, button);
+            }
+
+            @Override
+            public void tap(InputEvent event, float x, float y, int count, KeyCode button){
+                buildDetail(entry);
+            }
+        });
+        Stack stack = new Stack();
+        stack.add(card);
+        stack.add(hit);
+        return stack;
+    }
+
+    /** Replaces the list with the module detail view. Top bar and upgrade footer are fixed. */
+    private void buildDetail(Entry entry){
+        selected = entry;
+        detailWasUpgrading = ModuleLevels.upgrading(entry.key);
+        cont.clear();
+        cont.background(TurretLoadoutDialog.tinted(Tex.pane, panel));
+        cont.top().left();
+
+        Table bar = new Table();
+        bar.left();
+        bar.button("@research.detail.back", Icon.left, this::buildList).left().pad(6f);
+        bar.add().growX();
+        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(6f);
+        cont.add(bar).growX().row();
+
+        cont.pane(paneStyle, pane -> {
+            pane.top().left();
+            pane.margin(8f);
+
+            Table head = new Table();
+            head.left();
+            Image icon = new Image(new TextureRegionDrawable(entry.icon));
+            icon.setScaling(Scaling.fit);
+            head.add(icon).size(72f).padRight(10f);
+            head.table(info -> {
+                info.left();
+                info.add(entry.name).style(Styles.outlineLabel).color(cyan).left().row();
+                info.add(Core.bundle.format("research.detail.level",
+                    ModuleLevels.level(entry.key), ModuleLevels.maxLevel)).color(Color.lightGray).left().row();
+
+                //the gain preview only exists while the player can actually pay the upgrade
+                if(ModuleLevels.affordability(cost(entry)) >= 1f){
+                    Color gainColor = Color.valueOf("8dff9bff");
+                    Label gain = new Label(() -> gainText(entry));
+                    gain.setFontScale(0.9f);
+                    //steady colour: pulsing alpha made the header flicker on every frame
+                    gain.setColor(ModuleLevels.upgrading(entry.key) ? gainColor.cpy().a(0.55f) : gainColor);
+                    info.add(gain).left().padTop(3f);
+                }
+            }).growX();
+            pane.add(head).width(contentWidth).row();
+
+            //exactly the same information the game shows when inspecting a block
+            Table infoBox = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), entry.category.color));
+            infoBox.left();
+            infoBox.margin(8f);
+            infoBox.setClip(true);
+            if(entry.block != null){
+                arc.func.Floatf<Item> mineral = null;
+                if(entry.block instanceof Drill drill){
+                    int level = ModuleLevels.level(entry.key);
+                    float gain = ModuleLevels.production(level + 1) / ModuleLevels.production(level) - 1f;
+                    mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
+                }
+                new ContentInfoDialog().buildInfo(infoBox, entry.block, contentWidth - 80f, false,
+                    mineral, statGains(entry), statScales(entry),
+                    ModuleLevels.combat(ModuleLevels.level(entry.key) + 1));
+            }else{
+                infoBox.add("@research.detail.description").style(Styles.outlineLabel).color(cyan).left().row();
+                infoBox.add(description(entry)).color(Color.lightGray).wrap().growX().row();
+                infoBox.add("@research.detail.stats").style(Styles.outlineLabel).color(cyan).left().row();
+                infoBox.add(stats(entry)).color(Color.lightGray).wrap().growX();
+            }
+            pane.add(infoBox).left().width(contentWidth).padTop(10f).row();
+        }).grow().with(pane -> pane.setScrollingDisabled(true, false)).row();
+
+        Table footer = new Table();
+        footer.margin(4f);
+        //one framed button holding the resource bar, required items and the upgrade action
+        Table upgrade = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), entry.category.color));
+        upgrade.left();
+        upgrade.defaults().left();
+        upgrade.margin(8f);
+        upgrade.add(resourceMeter(entry)).growX().height(18f).row();
+        addRequirements(upgrade, entry);
+
+        Label action = new Label(() ->
+            Core.bundle.get("research.modules.upgrade") + "\n"
+            + Core.bundle.format("research.detail.time", UI.formatTime(ModuleLevels.duration(entry.key) * 60f)));
+        action.setStyle(Styles.outlineLabel);
+        action.setAlignment(Align.center);
+        upgrade.add(action).center().growX().padTop(4f).row();
+
+        upgrade.update(() -> action.setColor(
+            ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel
+            || ModuleLevels.upgrading(entry.key)
+            || ModuleLevels.affordability(cost(entry)) < 1f ? Color.gray : Color.white));
+
+        Stack button = new Stack();
+        button.add(upgrade);
+        Element hit = new Element();
+        hit.touchable = Touchable.enabled;
+        hit.addListener(new ElementGestureListener(){
+            @Override
+            public void tap(InputEvent event, float x, float y, int count, KeyCode key){
+                if(ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel || ModuleLevels.upgrading(entry.key)) return;
+                if(ModuleLevels.pay(cost(entry))){
+                    ModuleLevels.start(entry.key);
+                    buildDetail(entry);
+                }
+            }
+        });
+        button.add(hit);
+        footer.add(button).growX().padTop(6f);
+        cont.add(footer).growX();
+    }
+
+    /** @return green absolute gains for the stats shown in the info panel. */
+    private arc.func.Floatf<Stat> statGains(Entry entry){
+        Block block = entry.block;
+        if(block == null) return null;
+        int level = ModuleLevels.level(entry.key);
+        int next = level + 1;
+        float combat = ModuleLevels.combat(next) - ModuleLevels.combat(level);
+        float capacity = ModuleLevels.capacity(next) - ModuleLevels.capacity(level);
+        float tempo = 1f - ModuleLevels.tempo(level) / ModuleLevels.tempo(next);
+
+        if(entry.category == Category.mining){
+            return stat -> stat == Stat.itemCapacity ? block.itemCapacity * capacity : 0f;
+        }
+        if(entry.category == Category.hull){
+            return stat -> switch(stat.name){
+                case "health" -> block.health * combat;
+                case "shieldHealth" -> block instanceof ForceProjector force ? force.shieldHealth * combat : 0f;
+                default -> 0f;
+            };
+        }
+        if(entry.category == Category.weapon){
+            final float weaponDamage;
+            if(block instanceof Turret){
+                float value = 0f;
+                try{ value = TurretWeapon.of(block).bullet.damage; }catch(Exception ignored){}
+                weaponDamage = value;
+            }else{
+                weaponDamage = 0f;
+            }
+            return stat -> switch(stat.name){
+                case "damage", "bulletDamage" -> weaponDamage * combat;
+                case "reload" -> {
+                    if(block instanceof ReloadTurret turret){
+                        //reload is displayed as shots/second; the level shortens reload time,
+                        //so the rate grows with the tempo factor
+                        float rate = 60f / turret.reload;
+                        yield rate * (ModuleLevels.tempo(next) - ModuleLevels.tempo(level));
                     }
-                    if(!any) reqs.add("@completed").color(Color.lightGray);
-                }).growX().row();
-            }
-
-            //actions: info + a large research button, aligned side by side
-            card.table(actions -> {
-                actions.left();
-                if(canSelect){
-                    actions.button(Icon.info, Styles.flati, () -> ui.content.show(tech.content))
-                        .size(mobile ? 40f : 52f).padRight(6f);
+                    yield 0f;
                 }
-                if(!net.client()){
-                    actions.button("@research", Icon.ok, new TextButtonStyle(){{
-                            disabled = Tex.button;
-                            font = Fonts.def;
-                            fontColor = Color.white;
-                            disabledFontColor = Color.gray;
-                            up = buttonOver;
-                            over = buttonDown;
-                        }}, () -> spend(tech))
-                        .disabled(b -> !canSpend(tech) || !locked(tech))
-                        .size(mobile ? 110f : 150f, mobile ? 40f : 50f);
-                }
-            }).growX().padTop(4f);
-
-            return card;
+                default -> 0f;
+            };
         }
+        return stat -> switch(stat.name){
+            case "damage", "bulletDamage" -> block instanceof ShockwaveTower shock ? shock.bulletDamage * combat
+                : block instanceof PointDefenseTurret point ? point.bulletDamage * combat
+                : block instanceof TractorBeamTurret tractor ? tractor.damage * combat : 0f;
+            case "repairSpeed" -> block instanceof RepairTower tower ? tower.healAmount * 60f * combat : 0f;
+            case "reload" -> block instanceof MendProjector mend ? mend.reload * tempo : 0f;
+            default -> 0f;
+        };
+    }
 
-        void clamp(){
-            float pad = nodeSize;
-
-            float ox = width/2f, oy = height/2f;
-            float rx = bounds.x + panX + ox, ry = panY + oy + bounds.y;
-            float rw = bounds.width, rh = bounds.height;
-            rx = Mathf.clamp(rx, -rw + pad, Core.graphics.getWidth() - pad);
-            ry = Mathf.clamp(ry, -rh + pad, Core.graphics.getHeight() - pad);
-            panX = rx - bounds.x - ox;
-            panY = ry - bounds.y - oy;
+    /** @return current-level multipliers applied to the displayed stat values. */
+    private arc.func.Floatf<Stat> statScales(Entry entry){
+        int level = ModuleLevels.level(entry.key);
+        float production = ModuleLevels.production(level);
+        float combat = ModuleLevels.combat(level);
+        float capacity = ModuleLevels.capacity(level);
+        if(entry.category == Category.mining){
+            return stat -> switch(stat.name){
+                case "drillSpeed" -> production;
+                case "itemCapacity", "liquidCapacity" -> capacity;
+                default -> 1f;
+            };
         }
+        if(entry.category == Category.hull){
+            return stat -> switch(stat.name){
+                case "health", "shieldHealth", "lightningDamage" -> combat;
+                default -> 1f;
+            };
+        }
+        if(entry.category == Category.weapon){
+            return stat -> switch(stat.name){
+                case "damage", "bulletDamage" -> combat;
+                case "reload" -> ModuleLevels.tempo(level);
+                case "itemCapacity", "ammoCapacity", "liquidCapacity" -> capacity;
+                default -> 1f;
+            };
+        }
+        return stat -> switch(stat.name){
+            case "damage", "bulletDamage", "repairSpeed", "shieldHealth", "health" -> combat;
+            case "itemCapacity", "ammoCapacity", "liquidCapacity" -> capacity;
+            case "reload" -> ModuleLevels.tempo(level);
+            default -> 1f;
+        };
+    }
 
-        boolean canSpend(TechNode node){
-            if(!selectable(node) || net.client() || items == null) return false;
+    private String description(Entry entry){
+        String text = entry.block == null ? null : entry.block.description;
+        return text == null || text.isEmpty() ? Core.bundle.get("research.detail.none") : text;
+    }
 
-            if(node.requirements.length == 0) return true;
+    /** @return the next-level gain of the module's main attribute. */
+    private static String gainText(Entry entry){
+        int level = ModuleLevels.level(entry.key);
+        int next = level + 1;
+        float factor;
+        String attribute;
+        switch(entry.category){
+            case mining -> { factor = ModuleLevels.production(next) / ModuleLevels.production(level); attribute = "Mineração"; }
+            case weapon -> { factor = ModuleLevels.combat(next) / ModuleLevels.combat(level); attribute = "Dano"; }
+            case hull -> { factor = ModuleLevels.combat(next) / ModuleLevels.combat(level); attribute = "Vida"; }
+            default -> { factor = ModuleLevels.combat(next) / ModuleLevels.combat(level); attribute = "Suporte"; }
+        }
+        return "+" + Mathf.round((factor - 1f) * 100f) + "% " + attribute;
+    }
 
-            //can spend when there's at least 1 item that can be spent (non complete)
-            for(int i = 0; i < node.requirements.length; i++){
-                if(node.finishedRequirements[i].amount < node.requirements[i].amount && items.has(node.requirements[i].item)){
-                    return true;
+    /** @return the full amount with a dot every three digits: 70.200. */
+    private static String full(int amount){
+        String digits = String.valueOf(Math.abs(amount));
+        StringBuilder out = new StringBuilder();
+        for(int i = 0; i < digits.length(); i++){
+            if(i > 0 && (digits.length() - i) % 3 == 0) out.append('.');
+            out.append(digits.charAt(i));
+        }
+        return out.toString();
+    }
+
+    /** Adds the required items directly inside the upgrade box, without a second frame. */
+    private void addRequirements(Table table, Entry entry){
+        table.add("@research.detail.requirements").style(Styles.outlineLabel).color(cyan).left().row();
+        ItemSeq cost = cost(entry);
+        if(cost.total == 0){
+            table.add("@research.detail.none").color(Color.lightGray).left().row();
+            return;
+        }
+        for(ItemStack stack : cost){
+            //one left-aligned label keeps the icon and value together at the start of the row
+            Label name = new Label(stack.item.emoji() + " " + stack.item.localizedName + " x" + full(stack.amount));
+            name.setFontScale(0.85f);
+            name.setAlignment(Align.left);
+            name.setWrap(true);
+            name.setWidth(Math.min(180f, contentWidth - 40f));
+            table.add(name).color(Color.lightGray).left().growX().row();
+        }
+    }
+
+    private String stats(Entry entry){
+        if(entry.block == null){
+            for(WeaponModules.Group group : WeaponModules.groups()){
+                for(WeaponModules.Definition definition : group.tiers){
+                    if(definition == null) continue;
+                    return "Reload " + Mathf.round(definition.weapon.reload * 10f) / 10f + "s"
+                        + " · Range " + Mathf.round(definition.weapon.range() / tilesize);
                 }
             }
-
-            //can always spend when locked
-            return node.content.locked();
+            return Core.bundle.get("research.detail.none");
         }
+        Block block = entry.block;
+        return block.size + "x" + block.size
+            + " · " + UI.formatTime(block.buildTime)
+            + " · HP " + Mathf.round(block.health);
+    }
 
-        void spend(TechNode node){
-            if(net.client()) return;
+    /** Shared bar/percentage block: the label is centred over the fill in every card. */
+    private Stack resourceMeter(Entry entry){
+        Stack meter = new Stack();
+        meter.touchable = Touchable.disabled;
+        meter.add(new Bar(
+            () -> "",
+            () -> cyan,
+            () -> ModuleLevels.affordability(cost(entry))
+        ));
+        Label percent = new Label(() -> Mathf.round(ModuleLevels.affordability(cost(entry)) * 100f) + "%");
+        percent.setStyle(Styles.outlineLabel);
+        percent.setAlignment(Align.center);
+        percent.setFontScale(0.8f);
+        percent.setColor(Color.white);
+        meter.add(percent);
+        return meter;
+    }
 
-            boolean complete = true;
-
-            boolean[] shine = new boolean[node.requirements.length];
-            boolean[] usedShine = new boolean[content.items().size];
-
-            for(int i = 0; i < node.requirements.length; i++){
-                ItemStack req = node.requirements[i];
-                ItemStack completed = node.finishedRequirements[i];
-
-                //amount actually taken from inventory
-                int used = Math.max(Math.min(req.amount - completed.amount, items.get(req.item)), 0);
-                items.remove(req.item, used);
-                completed.amount += used;
-
-                if(used > 0){
-                    shine[i] = true;
-                    usedShine[req.item.id] = true;
-                }
-
-                //disable completion if the completed amount has not reached requirements
-                if(completed.amount < req.amount){
-                    complete = false;
-                }
+    /** @return a background with a thick rectangular outline in the given colour. */
+    private static Drawable framed(Drawable base, Color color){
+        return new BaseDrawable(){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                base.draw(x, y, width, height);
+                Lines.stroke(3f, color);
+                Lines.rect(x + 1f, y + 1f, width - 2f, height - 2f);
+                Draw.reset();
             }
+        };
+    }
 
-            if(complete){
-                unlock(node);
-            }
-
-            node.save();
-
-            //??????
-            Core.scene.act();
-            rebuild(shine);
-            itemDisplay.rebuild(items, usedShine);
-            checkMargin();
-        }
-
-        void unlock(TechNode node){
-            node.content.unlock();
-
-            //unlock parent nodes in multiplayer.
-            TechNode parent = node.parent;
-            while(parent != null){
-                parent.content.unlock();
-                parent = parent.parent;
-            }
-
-            checkNodes(root);
-            hoverNode = null;
-            treeLayout();
-            rebuild();
-            Core.scene.act();
-            Sounds.uiUnlock.play();
-            Events.fire(new ResearchEvent(node.content));
-        }
-
-        void rebuild(){
-            rebuildAll();
-        }
-
-        //the shine highlight is no longer shown; just rebuild the list
-        void rebuild(@Nullable boolean[] shine){
-            rebuildAll();
-        }
-
-        @Override
-        public void drawChildren(){
-            //the list is drawn by the ScrollPane child; no node graph lines to draw
-            super.drawChildren();
-        }
+    private ItemSeq cost(Entry entry){
+        return ModuleLevels.cost(entry.block, ModuleLevels.level(entry.key) + 1);
     }
 }

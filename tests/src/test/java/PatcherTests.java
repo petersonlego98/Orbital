@@ -454,26 +454,26 @@ public class PatcherTests{
     void singleValue() throws Exception{
         apply("""
         block: {
-         graphite-press.craftTime: 1
+         cryofluid-mixer.craftTime: 1
         }
         """);
 
         assertNoWarnings();
-        assertEquals(1f, ((GenericCrafter)Blocks.graphitePress).craftTime);
+        assertEquals(1f, ((GenericCrafter)Blocks.cryofluidMixer).craftTime);
     }
 
     @Test
     void singleValue2() throws Exception{
         apply("""
         block: {
-         graphite-press: {
+         cryofluid-mixer: {
             craftTime: 1
          }
         }
         """);
 
         assertNoWarnings();
-        assertEquals(1f, ((GenericCrafter)Blocks.graphitePress).craftTime);
+        assertEquals(1f, ((GenericCrafter)Blocks.cryofluidMixer).craftTime);
     }
 
     @Test
@@ -657,7 +657,7 @@ public class PatcherTests{
         	}
         }
         block: {
-        	pulverizer: {
+        	cryofluid-mixer: {
         	    localizedName: Duo Factory
         		consumes: {
         			remove: all

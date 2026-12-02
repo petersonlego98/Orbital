@@ -17,7 +17,11 @@ import arc.struct.*;
 import arc.util.*;
 import dalvik.system.*;
 import orbital.*;
+import orbital.game.BattleRoyaleMode;
 import orbital.game.EventType.*;
+import orbital.net.*;
+import orbital.net.Net.*;
+import orbital.service.ServiceFlags;
 import orbital.ui.*;
 import orbital.ui.FileChooser.*;
 import orbital.ui.dialogs.*;
@@ -34,6 +38,13 @@ public class AndroidLauncher extends AndroidApplication{
     FileChooserDialog chooser;
     Runnable permCallback;
 
+    /** Native orientation of the active layout: landscape on x86/x64, portrait on ARM. */
+    private int defaultOrientation(){
+        return Vars.desktopUI
+            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState){
         UncaughtExceptionHandler handler = Thread.getDefaultUncaughtExceptionHandler();
@@ -49,13 +60,93 @@ public class AndroidLauncher extends AndroidApplication{
         });
 
         super.onCreate(savedInstanceState);
-        boolean tablet = doubleScaleTablets && isTablet(this);
+
+        //x86/x64 Android devices (Chromebooks, x86 handhelds, emulators) are desktop-class:
+        //use the desktop UI layout that already lives in core/ and keep the touch UI on ARM.
+        //This must run before initialize(): Vars reads the flag while loading settings and
+        //building the interface.
+        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
+        Vars.desktopUI = abi != null && abi.contains("x86");
+        if(Vars.desktopUI){
+            Log.info("[Android] x86 ABI (@): using desktop UI layout", abi);
+        }
+
+        //Optional external services are opt-in from local.properties (gitignored). A fresh
+        //build has all three flags false and no endpoint, so no request leaves the device.
+        System.setProperty("orbital.service.cloudflare", Boolean.toString(BuildConfig.SERVICE_CLOUDFLARE));
+        System.setProperty("orbital.service.supabase", Boolean.toString(BuildConfig.SERVICE_SUPABASE));
+        System.setProperty("orbital.service.eos", Boolean.toString(BuildConfig.SERVICE_EOS));
+        if(ServiceFlags.cloudflare()){
+            Vars.cloudSync.primaryUrl = getString(R.string.cloudflare_api_url);
+            Vars.cloudSync.remoteConfigUrl = getString(R.string.cloud_config_url);
+        }
+        if(ServiceFlags.supabase()){
+            Vars.cloudSync.fallbackUrl = getString(R.string.supabase_api_url);
+            Vars.cloudSync.remoteConfigUrl = getString(R.string.cloud_config_url);
+        }
+        Vars.cloudSync.requireAuth = true;
+
+        //Epic Online Services is opt-in. While it is off we do not load the proprietary SDK and
+        //the identity bridge stays unconfigured, so no auth code is exchanged on the Worker.
+        if(ServiceFlags.eos()){
+            try{
+                System.loadLibrary("EOSSDK");
+                //Reflection keeps the build compilable when the proprietary SDK (and its AAR)
+                //is not provisioned. R8 keeps EOSSDK when the AAR is present.
+                Class<?> eosSdk = Class.forName("com.epicgames.mobile.eossdk.EOSSDK");
+                eosSdk.getMethod("init", Activity.class).invoke(null, this);
+            }catch(Throwable e){
+                Log.warn("[EOS] Failed to init EOSSDK Android layer: @", e.getMessage());
+            }
+
+            EosIdentityBridge.productId = getString(R.string.eos_product_id);
+            EosIdentityBridge.sandboxId = getString(R.string.eos_sandbox_id);
+            EosIdentityBridge.deploymentId = getString(R.string.eos_deployment_id);
+            EosIdentityBridge.clientId = getString(R.string.eos_client_id);
+            EosIdentityBridge.tokenExchangeUrl = getString(R.string.eos_token_exchange_url);
+            EosIdentityBridge.googleWebClientId = getString(R.string.gpgs_web_client_id);
+        }else{
+            EosIdentityBridge.productId = "";
+            EosIdentityBridge.sandboxId = "";
+            EosIdentityBridge.deploymentId = "";
+            EosIdentityBridge.clientId = "";
+            EosIdentityBridge.tokenExchangeUrl = "";
+            EosIdentityBridge.googleWebClientId = "";
+        }
+        //The EOS client secret is server-side only: it is never shipped in the APK.
+        EosIdentityBridge.clientSecret = "";
+
+        //Initialize Google Play Games Services and wire it into the game's service layer.
+        //This must happen before initialize() so that Vars.service is ready when
+        //GameService.init() registers its event listeners on ClientLoadEvent.
+        PlayGamesService gpgsService = new PlayGamesService(this);
+        Vars.service = gpgsService;
+        //arc dispatches activity results by request code; route the GPGS overlays through it
+        gpgsService.setUiLauncher(intent -> addResultListener(
+            code -> startActivityForResult(intent, code), (code, result) -> {}));
+        //Play Games only returns a one-time auth code; the bridge exchanges it on the Worker
+        //for a Google ID token and logs the player into EOS Connect.
+        gpgsService.setAuthCodeListener(code -> {
+            String displayName = Core.settings.getString("name", "Orbital");
+            if(displayName == null || displayName.trim().isEmpty()) displayName = "Orbital";
+            EosIdentityBridge.signInWithGoogle(displayName, code, null,
+                e -> Log.warn("[EOS] Play Games to EOS login failed: @", e.getMessage()));
+        });
+        //without this, GameService never registers the achievement events on Android
+        Vars.service.init();
+        //the touch layout is portrait except the 8x8 squad match; the desktop layout used on
+        //x86/x64 ABIs is landscape by default. The manifest no longer locks the orientation.
+        setRequestedOrientation(defaultOrientation());
+        boolean tablet = !Vars.desktopUI && doubleScaleTablets && isTablet(this);
         if(tablet){
             Scl.setAddition(0.5f);
         }
 
         //Must run before initialize(): Vars reads the DPI recommendation while loading settings.
-        AndroidDpiSupport.install(this, tablet);
+        //The desktop layout uses the 100% fallback, so no mobile DPI provider is installed there.
+        if(!Vars.desktopUI){
+            AndroidDpiSupport.install(this, tablet);
+        }
 
         initialize(new ClientLauncher(){
 
@@ -98,8 +189,27 @@ public class AndroidLauncher extends AndroidApplication{
             }
 
             @Override
+            public NetProvider getNet(){
+                //With EOS off, real-player matches use the plain TCP/LAN provider.
+                return ServiceFlags.eos() ? new EosNetProvider(new ArcNetProvider()) : new ArcNetProvider();
+            }
+
+            @Override
             public void hide(){
                 moveTaskToBack(true);
+            }
+
+            @Override
+            public boolean requireMultiplayerLogin(){
+                //Only Android: joining or hosting a match with real players needs Play Games.
+                return true;
+            }
+
+            @Override
+            public void requestCloudAuth(){
+                //A 401 means the ID token expired. Play Games can hand us a fresh auth code
+                //without any prompt while the account is still authenticated.
+                gpgsService.refreshAuthCode();
             }
 
             @Override
@@ -240,9 +350,17 @@ public class AndroidLauncher extends AndroidApplication{
 
             @Override
             public void endForceLandscape(){
-                //The app is landscape-only (see AndroidManifest), so restoring "user" here
-                //would wrongly allow the UI to rotate to portrait.
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                //restore the layout-owned orientation instead of forcing landscape forever
+                setRequestedOrientation(Vars.desktopUI || BattleRoyaleMode.active()
+                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+            }
+
+            @Override
+            public void setGameOrientation(boolean landscape){
+                setRequestedOrientation(landscape || Vars.desktopUI
+                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
             }
 
         }, new AndroidApplicationConfiguration(){{
@@ -281,7 +399,21 @@ public class AndroidLauncher extends AndroidApplication{
         }
 
         var intent = getIntent();
-        Events.on(ClientLoadEvent.class, u -> handleIntent(intent));
+        Events.on(ClientLoadEvent.class, u -> {
+            //Google may open an account resolution overlay; do it after the loading screen so
+            //it cannot hold the game's render loop for tens of seconds.
+            gpgsService.startSilentSignIn();
+
+            //Play Games cloud save. Only the "Novidades" session configuration is synchronized:
+            //the campaign saves stay local. The event fires after the configuration file is
+            //complete on disk, so the snapshot never carries a half-written file.
+            Events.on(NovidadesSavedEvent.class, e -> {
+                if(!gpgsService.isAuthenticated()) return;
+                Core.app.post(gpgsService::uploadCloudSave);
+            });
+
+            handleIntent(intent);
+        });
     }
 
     @Override
@@ -304,6 +436,20 @@ public class AndroidLauncher extends AndroidApplication{
     protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         handleIntent(intent);
+    }
+
+    @Override
+    protected void onDestroy(){
+        //EOS is single threaded: release the native platform on the game thread, not here.
+        //EosNetProvider notices EosBridge.generation() and re-creates it if the app resumes.
+        Core.app.post(() -> {
+            try{
+                EosBridge.shutdown();
+            }catch(Throwable t){
+                Log.warn("[EOS] shutdown failed: @", t.getMessage());
+            }
+        });
+        super.onDestroy();
     }
 
     private void handleIntent(Intent intent){
@@ -329,8 +475,9 @@ public class AndroidLauncher extends AndroidApplication{
                                 () -> ui.join.connect(host, port != -1 ? port : 6567));
                         });
                     }
-                }else{
-                    // Import save / schematic / mod file from content or file URI
+                }else if("content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme)){
+                    // Import save / schematic / mod file. Other schemes (notably the EOS
+                    // redirect) belong to their own activities and are not files.
                     Fi file = Core.files.cache("imported");
                     file.write(getContentResolver().openInputStream(uri), false);
                     ClientLauncher.handleFileImport(file);

@@ -37,11 +37,11 @@ public enum SupportModuleCategory{
         if(block == null || block.name == null) return null;
 
         return switch(block.name){
-            case "mender", "mend-projector" -> repair;
+            case "mender", "mend-projector", "regen-projector" -> repair;
             case "overdrive-projector", "overdrive-dome" -> overdrive;
             case "force-projector" -> force;
             case "parallax" -> tractor;
-            case "segment" -> pointDefense;
+            case "segment", "shockwave-tower" -> pointDefense;
             case "repair-point", "repair-turret", "unit-repair-tower" -> unitRepair;
             case "wave", "tsunami" -> liquid;
             case "mass-driver" -> transport;

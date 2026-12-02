@@ -9,6 +9,31 @@ apply plugin: "com.android.application"
 
 configurations{ natives }
 
+//The Epic SDK is proprietary and is not versioned here. When it is absent the build
+//falls back to the no-op JNI bridge and the game keeps its normal multiplayer path.
+//See docs/PROVISIONAMENTO_EOS_SDK.md for the expected layout.
+def eosAar = file('jni/eos-sdk/SDK/Bin/Android/static-stdc++/aar/eossdk-StaticSTDC-release.aar')
+def eosSdkAvailable = eosAar.isFile()
+
+//Optional service configuration is read from local.properties, which is gitignored.
+//Every value defaults to empty/false, so a fresh clone has Cloudflare, Supabase and EOS
+//disabled and no endpoint or credential ever lands in git. The Epic client secret is
+//server-side only and is deliberately NOT injected into a resource or into the APK.
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if(localPropsFile.exists()){
+    localPropsFile.withInputStream{ stream -> localProps.load(stream) }
+}
+//local.properties is a Java properties file: backslashes are escapes. The Groovy Properties
+//reader already unescapes them, so values here are ready to use.
+def localValue = { key -> localProps.getProperty(key, "").trim() }
+def localFlag = { key -> Boolean.toString(localValue(key).equalsIgnoreCase("true")) }
+//resValue takes the raw string; AGP writes it into the generated XML. Quoting here would
+//leave literal quote characters inside getString().
+def serviceValue = { service, key, fallback ->
+    Boolean.parseBoolean(localFlag("orbital.service." + service)) ? localValue(key) : fallback
+}
+
 repositories{
     mavenCentral()
     maven{ url = "https://maven.google.com" }
@@ -19,6 +44,19 @@ android{
     namespace = "orbital.android"
     buildToolsVersion = '35.0.0'
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
+
+    //Needed for the generated service opt-in flags (BuildConfig.SERVICE_*).
+    buildFeatures{
+        buildConfig = true
+    }
+
+    externalNativeBuild{
+        cmake{
+            path "jni/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
 
     sourceSets{
         main{
@@ -52,17 +90,43 @@ android{
         applicationId "com.orbital.peterson"
         minSdkVersion 24          // Android 7.0 Nougat (mínimo exigido pela Proteção Automática do Play)
         targetSdkVersion 36
-        //Same release number as the Windows build (v1.3, see README and
-        //docs/RELEASE_NOTES_v1.3.md). versionCode is the numeric encoding
-        //major*100 + minor*10 + patch so it keeps growing on every release.
-        versionCode 130
-        versionName "1.3"
+        //Version code is the numeric encoding major*100 + minor*10 + patch
+        //so it keeps growing on every release (1.4.4 -> 144).
+        versionCode 145
+        versionName "1.4.5"
         multiDexEnabled = true
+
+        //External services are opt-in from local.properties (gitignored). Empty values keep
+        //them disabled and keep the endpoints out of the repository and out of the APK.
+        buildConfigField "boolean", "SERVICE_CLOUDFLARE", localFlag("orbital.service.cloudflare")
+        buildConfigField "boolean", "SERVICE_SUPABASE", localFlag("orbital.service.supabase")
+        buildConfigField "boolean", "SERVICE_EOS", localFlag("orbital.service.eos")
+
+        resValue "string", "cloudflare_api_url", serviceValue("cloudflare", "orbital.cloudflare.url", "")
+        resValue "string", "supabase_api_url", serviceValue("supabase", "orbital.supabase.url", "")
+        resValue "string", "cloud_config_url", serviceValue("cloudflare", "orbital.cloudconfig.url", "")
+        resValue "string", "eos_product_id", serviceValue("eos", "orbital.eos.productId", "")
+        resValue "string", "eos_sandbox_id", serviceValue("eos", "orbital.eos.sandboxId", "")
+        resValue "string", "eos_deployment_id", serviceValue("eos", "orbital.eos.deploymentId", "")
+        resValue "string", "eos_client_id", serviceValue("eos", "orbital.eos.clientId", "")
+        resValue "string", "eos_token_exchange_url", serviceValue("eos", "orbital.eos.tokenExchangeUrl", "")
+        //The manifest needs a non-empty host for the intent-filter even while EOS is off.
+        resValue "string", "eos_login_protocol_scheme", serviceValue("eos", "orbital.eos.loginScheme", "eos.orbital")
+        resValue "string", "gpgs_web_client_id", serviceValue("eos", "orbital.gpgs.webClientId", "")
+
+        //Keep every ABI supported by the engine. The EOS SDK only ships 64-bit libraries,
+        //so its JNI bridge compiles as a no-op on 32-bit ABIs instead of excluding devices.
+        externalNativeBuild{
+            cmake{
+                arguments "-DANDROID_STL=c++_shared"
+            }
+        }
     }
 
     compileOptions{
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
     }
 
     // O workflow de release cria keystore.properties na raiz com storeFile/storePassword/
@@ -141,7 +205,30 @@ dependencies{
 
     // lz4 (save-file compression)
     implementation "at.yawk.lz4:lz4-java:1.12.0"
+
+    // Google Play Games Services v2 (achievements, leaderboards, sign-in)
+    implementation "com.google.android.gms:play-services-games-v2:22.1.0"
+
+    // Epic Online Services (EOS) SDK for Android — optional, see docs/PROVISIONAMENTO_EOS_SDK.md.
+    if(eosSdkAvailable){
+        implementation files(eosAar)
+    }else{
+        println("WARNING: EOS SDK AAR not found (${eosAar}). Using the no-op JNI bridge; EOS multiplayer is disabled.")
+    }
+    // EOSSDK.init() uses androidx.browser CustomTabs; without it the Java layer fails to load.
+    implementation "androidx.browser:browser:1.8.0"
+    // EOSSDK Java layer also resolves androidx.security.crypto.MasterKeys.
+    implementation "androidx.security:security-crypto:1.0.0"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
 }
+
+tasks.register('unzipEosAar', Copy){
+    onlyIf{ eosSdkAvailable }
+    from{ eosSdkAvailable ? zipTree(eosAar) : [] }
+    into file("${buildDir}/unpacked/eossdk-StaticSTDC-release")
+}
+
+preBuild.dependsOn unzipEosAar
 
 // Extracts native .so files from the Arc JAR into android/libs/ so AGP can package them.
 // Run this once before assembleDebug if not using localArc.
@@ -172,8 +259,10 @@ tasks.whenTaskAdded{ task ->
 
 // ADB shortcut to launch the app after install
 task run(type: Exec){
+    //The component's package is the applicationId, not the Java namespace; debug adds a suffix.
+    def debugAppId = android.defaultConfig.applicationId + android.buildTypes.debug.applicationIdSuffix
     commandLine "${findSdkDir()}/platform-tools/adb", 'shell', 'am', 'start',
-        '-n', 'orbital.android/orbital.android.AndroidLauncher'
+        '-n', "${debugAppId}/orbital.android.AndroidLauncher"
 }
 
 // Deploy task: copies the signed/unsigned release APK to deploy/android/

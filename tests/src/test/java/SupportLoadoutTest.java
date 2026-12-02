@@ -37,8 +37,7 @@ public class SupportLoadoutTest{
             UnitTypes.mono, UnitTypes.flare, UnitTypes.poly, UnitTypes.mega, UnitTypes.horizon,
             UnitTypes.zenith, UnitTypes.antumbra, UnitTypes.eclipse, UnitTypes.quad, UnitTypes.oct,
             UnitTypes.avert, UnitTypes.obviate, UnitTypes.quell, UnitTypes.disrupt, UnitTypes.alpha,
-            UnitTypes.beta, UnitTypes.gamma, UnitTypes.evoke, UnitTypes.incite, UnitTypes.emanate,
-            UnitTypes.monoDuo, UnitTypes.flareDuo
+            UnitTypes.beta, UnitTypes.gamma, UnitTypes.evoke, UnitTypes.incite, UnitTypes.emanate
         };
     }
 
@@ -51,11 +50,13 @@ public class SupportLoadoutTest{
     void categoriesAreIdentifiedByBlockName(){
         assertEquals(SupportModuleCategory.repair, SupportModuleCategory.of(Blocks.mender));
         assertEquals(SupportModuleCategory.repair, SupportModuleCategory.of(Blocks.mendProjector));
+        assertEquals(SupportModuleCategory.repair, SupportModuleCategory.of(Blocks.regenProjector));
         assertEquals(SupportModuleCategory.overdrive, SupportModuleCategory.of(Blocks.overdriveProjector));
         assertEquals(SupportModuleCategory.overdrive, SupportModuleCategory.of(Blocks.overdriveDome));
         assertEquals(SupportModuleCategory.force, SupportModuleCategory.of(Blocks.forceProjector));
         assertEquals(SupportModuleCategory.tractor, SupportModuleCategory.of(Blocks.parallax));
         assertEquals(SupportModuleCategory.pointDefense, SupportModuleCategory.of(Blocks.segment));
+        assertEquals(SupportModuleCategory.pointDefense, SupportModuleCategory.of(Blocks.shockwaveTower));
         assertEquals(SupportModuleCategory.unitRepair, SupportModuleCategory.of(Blocks.repairPoint));
         assertEquals(SupportModuleCategory.unitRepair, SupportModuleCategory.of(Blocks.repairTurret));
         assertEquals(SupportModuleCategory.unitRepair, SupportModuleCategory.of(Blocks.unitRepairTower));
@@ -66,6 +67,12 @@ public class SupportLoadoutTest{
         //so class identity cannot be used to tell categories apart.
         assertNull(SupportModuleCategory.of(Blocks.duo));
         assertNull(SupportModuleCategory.of(null));
+
+        //both blocks leave the build menu and produce a working dorsal effect
+        assertTrue(Blocks.regenProjector.moduleOnly);
+        assertTrue(Blocks.shockwaveTower.moduleOnly);
+        assertNotNull(new SupportMount(Blocks.regenProjector, SupportModuleCategory.repair, 0, 0f, 0f).ability);
+        assertTrue(new SupportMount(Blocks.shockwaveTower, SupportModuleCategory.pointDefense, 0, 0f, 0f).ability instanceof ShockwaveAbility);
     }
 
     @Test
@@ -161,7 +168,7 @@ public class SupportLoadoutTest{
     /**
      * Phase 6: every dorsal position was recalibrated onto the hull's real sprite, and the
      * module-vs-module separation now uses the drawn size. Two modules must therefore never
-     * overlap once drawn, on any of the 22 hulls.
+     * overlap once drawn, on any of the 20 hulls.
      */
     @Test
     void noTwoDorsalModulesOverlapOnceDrawn(){
@@ -811,8 +818,7 @@ public class SupportLoadoutTest{
             "quad:repair|overdrive|force|tractor|pointDefense|unitRepair|liquid|transport|mining",
             "oct:overdrive|tractor|pointDefense|unitRepair|liquid|transport|mining", "avert:", "obviate:repair|pointDefense",
             "quell:repair|overdrive|mining", "disrupt:repair|overdrive|force|tractor|pointDefense|unitRepair|liquid|transport|mining",
-            "alpha:", "beta:", "gamma:", "evoke:", "incite:", "emanate:repair",
-            "mono-duo:", "flare-duo:"
+            "alpha:", "beta:", "gamma:", "evoke:", "incite:", "emanate:repair"
         };
 
         UnitType[] hulls = air();

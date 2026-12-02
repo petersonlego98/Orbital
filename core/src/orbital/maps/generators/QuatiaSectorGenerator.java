@@ -72,7 +72,13 @@ public class QuatiaSectorGenerator implements WorldGenerator{
     private void squadLayout(){
         int quarter = size / 2;
         Team[] teams = orbital.net.online.SquadSectorGenerator.teams();
-        Block[] deposits = {Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium};
+        Block[] deposits = {
+            Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium,
+            Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+            Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+            Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+        };
 
         for(int i = 0; i < 4; i++){
             int cx = (i % 2 == 0) ? quarter / 2 : quarter + quarter / 2;
@@ -191,13 +197,22 @@ public class QuatiaSectorGenerator implements WorldGenerator{
 
     /** Scattered deposits so every sector can bootstrap a base. */
     private void ores(){
-        Block[] deposits = {Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium};
-        float[] scales = {30f, 34f, 38f, 44f, 52f};
+        Block[] deposits = {
+            Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium,
+            Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+            Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+            Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+        };
+        float[] scales = {30f, 34f, 38f, 44f, 52f, 56f, 60f, 64f, 68f, 72f, 76f, 80f, 84f, 88f, 92f, 96f, 100f, 104f, 108f, 112f, 116f, 120f, 124f, 128f};
         for(int i = 0; i < deposits.length; i++){
+            //rarity controls how often a deposit survives the noise test
+            ItemRarity rarity = ItemRarity.of(deposits[i]);
+            float threshold = rarity.generationThreshold(), chance = rarity.generationChance();
             for(Tile tile : tiles){
                 if(tile.floor().isLiquid || tile.floor() == Blocks.snow) continue;
                 float n = Simplex.noise2d(seed + 100 + i * 17, 2, 0.7, 1f / scales[i], tile.x, tile.y);
-                if(n > 0.78f && rand.chance(0.55f)){
+                if(n > threshold && rand.chance(chance)){
                     tile.setOverlay(deposits[i]);
                 }
             }

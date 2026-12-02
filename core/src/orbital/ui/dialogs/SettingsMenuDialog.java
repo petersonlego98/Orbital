@@ -471,9 +471,9 @@ public class SettingsMenuDialog extends BaseDialog{
             }
         });
 
-        int[] lastUiScale = {settings.getInt("uiscale", android ? 125 : 100)};
+        int[] lastUiScale = {settings.getInt("uiscale", android && !desktopUI ? 125 : 100)};
 
-        graphics.sliderPref("uiscale", android ? 125 : 100, 25, 300, 5, s -> {
+        graphics.sliderPref("uiscale", android && !desktopUI ? 125 : 100, 25, 300, 5, s -> {
             //if the user changed their UI scale, but then put it back, don't consider it 'changed'
             boolean modified = s != lastUiScale[0];
             Core.settings.put("uiscalechanged", modified);
@@ -740,7 +740,6 @@ public class SettingsMenuDialog extends BaseDialog{
         files.addAll(customMapDirectory.list());
         files.addAll(saveDirectory.list());
         files.addAll(modDirectory.list());
-        files.addAll(schematicDirectory.list());
         files.addAll(assetCacheDirectory.list()); //important for saves
         String base = Core.settings.getDataDirectory().path();
 

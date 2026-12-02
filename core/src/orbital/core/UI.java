@@ -55,6 +55,7 @@ public class UI implements ApplicationListener, Loadable{
     public AboutDialog about;
     public PrivacyPolicyDialog privacy;
     public PetronioDialog petronio;
+    public MineralsDialog minerals;
     public GameOverDialog restart;
     public CustomGameDialog custom;
     public EditorMapsDialog maps;
@@ -75,7 +76,6 @@ public class UI implements ApplicationListener, Loadable{
     public PlanetDialog planet;
     public ExpeditionDialog expedition;
     public ResearchDialog research;
-    public SchematicsDialog schematics;
     public ModsDialog mods;
     public ColorPicker picker;
     public EffectsDialog effects;
@@ -222,6 +222,7 @@ public class UI implements ApplicationListener, Loadable{
         about = new AboutDialog();
         privacy = new PrivacyPolicyDialog();
         petronio = new PetronioDialog();
+        minerals = new MineralsDialog();
         bans = new BansDialog();
         admins = new AdminsDialog();
         traces = new TraceDialog();
@@ -231,7 +232,6 @@ public class UI implements ApplicationListener, Loadable{
         expedition = new ExpeditionDialog();
         research = new ResearchDialog();
         mods = new ModsDialog();
-        schematics = new SchematicsDialog();
         logic = new LogicDialog();
         fullText = new FullTextDialog();
         campaignComplete = new CampaignCompleteDialog();
@@ -383,11 +383,12 @@ public class UI implements ApplicationListener, Loadable{
     }
 
     public void showInfoFade(String info, float duration){
+        if(orbital.ui.fragments.HudFragment.compactHudActive()) return;
         var cinfo = Core.scene.find("coreinfo");
         Table table = new Table();
         table.touchable = Touchable.disabled;
         table.setFillParent(true);
-        if(cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
+        if(cinfo != null && cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
         table.actions(Actions.fadeOut(duration, Interp.fade), Actions.remove());
         table.top().add(info).style(Styles.outlineLabel).padTop(10);
         Core.scene.add(table);
@@ -413,11 +414,12 @@ public class UI implements ApplicationListener, Loadable{
 
     /** Shows a fading label at the top of the screen. */
     public void showInfoToast(String info, float duration){
+        if(orbital.ui.fragments.HudFragment.compactHudActive()) return;
         var cinfo = Core.scene.find("coreinfo");
         Table table = new Table();
         table.touchable = Touchable.disabled;
         table.setFillParent(true);
-        if(cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
+        if(cinfo != null && cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
         table.visible(() -> {
             if(state.isMenu()) table.remove();
             return ui.hudfrag.shown;
@@ -644,6 +646,7 @@ public class UI implements ApplicationListener, Loadable{
 
     /** Display text in the middle of the screen, then fade out. */
     public void announce(String text, float duration){
+        if(orbital.ui.fragments.HudFragment.compactHudActive()) return;
         Table t = new Table(Styles.black3);
         t.touchable = Touchable.disabled;
         t.margin(8f).add(text).style(Styles.outlineLabel).labelAlign(Align.center);

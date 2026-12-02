@@ -57,6 +57,7 @@ public class TestModeBuildTest{
 
     @AfterEach
     void cleanup(){
+        TestNewFeaturesMode.disarmStructureTools();
         state.rules.modeName = previousMode;
         state.rules.infiniteResources = false;
         Vars.player = previousPlayer;
@@ -92,6 +93,48 @@ public class TestModeBuildTest{
         mono.addBuild(new BuildPlan(10, 10, 0, Blocks.conveyor));
 
         assertEquals(1, mono.plans.size, "the manually placed plan stays on the player's unit");
+    }
+
+    @Test
+    void testToolsPlaceVisibleStructuresForThePlayerByHand(){
+        Unit mono = pilotMono();
+        Block block = Blocks.vault;
+
+        assertTrue(TestNewFeaturesMode.enemyBlocks().contains(block), "only visible, buildable blocks are offered");
+        TestNewFeaturesMode.armPlayerBuildBlock(block);
+        assertTrue(TestNewFeaturesMode.playerBuildToolArmed());
+
+        assertTrue(TestNewFeaturesMode.queuePlayerBuild(block, 12, 12, 0, null));
+        assertEquals(1, mono.plans.size, "the player places the plan on his own unit");
+        assertEquals(0, Team.sharded.data().plans.size, "no automatic builder queue is filled");
+        assertFalse(TestNewFeaturesMode.playerBuildToolArmed(), "placing once clears the selection");
+
+        TestNewFeaturesMode.disarmStructureTools();
+        assertFalse(TestNewFeaturesMode.playerBuildToolArmed());
+    }
+
+    @Test
+    void clickingTheSameCatalogBlockTwiceClearsIt(){
+        TestNewFeaturesMode.togglePlayerBuildBlock(Blocks.vault);
+        assertTrue(TestNewFeaturesMode.playerBuildToolArmed());
+        assertEquals(Blocks.vault, TestNewFeaturesMode.playerBuildBlock);
+
+        TestNewFeaturesMode.togglePlayerBuildBlock(Blocks.vault);
+        assertFalse(TestNewFeaturesMode.playerBuildToolArmed(), "second click deselects");
+        assertNull(TestNewFeaturesMode.playerBuildBlock);
+    }
+
+    @Test
+    void testToolsIgnoreProgressionPlacementRules(){
+        Unit mono = pilotMono();
+
+        //an enemy core makes ordinary placement illegal within its protection radius
+        world.tile(14, 14).setBlock(Blocks.coreShard, Team.crux);
+        assertFalse(orbital.world.Build.validPlaceIgnoreUnits(Blocks.vault, Team.sharded, 18, 14, 0, true, true));
+
+        //the showcase ignores that rule, while still checking floor and overlap
+        assertTrue(TestNewFeaturesMode.queuePlayerBuild(Blocks.vault, 18, 14, 0, null));
+        assertEquals(1, mono.plans.size);
     }
 
     @Test

@@ -10,6 +10,7 @@ import arc.graphics.Texture.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.util.*;
+import arc.util.serialization.*;
 import orbital.ai.*;
 import orbital.audio.*;
 import orbital.content.*;
@@ -41,6 +42,8 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     private long beginTime;
     private long lastTargetFps = -1;
     private boolean finished = false;
+    /** Tracks 8x8 entry/exit so the Android activity can follow the mode's orientation. */
+    private boolean lastBattleRoyale;
     /** True for Intel iGPUs and software renderers (Mesa llvmpipe, SwiftShader). */
     private boolean weakGPU = false;
     private LoadRenderer loader;
@@ -243,7 +246,6 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         });
         assets.loadRun("baseparts", BaseRegistry.class, () -> {}, () -> bases.load());
 
-        Core.assets.load("sprites/schematic-background.png", Texture.class).loaded = t -> t.setWrap(TextureWrap.repeat);
     }
 
     @Override
@@ -270,6 +272,14 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     @Override
     public void update(){
         PerfCounter.update.begin();
+
+        ModuleLevels.update();
+
+        boolean battleRoyale = BattleRoyaleMode.active();
+        if(battleRoyale != lastBattleRoyale){
+            lastBattleRoyale = battleRoyale;
+            platform.setGameOrientation(battleRoyale);
+        }
 
         //Never throttle the loading loop: assets.update() drains queued work in time slices, so a
         //60 fps cap here makes the progress bar crawl right before it completes on slow GPUs.
@@ -478,6 +488,48 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             Log.info(EngineValidation.run().summary());
         }
         setup();
+
+        //Cloud profile sync requires the Google ID token obtained by the Play Games login.
+        //The token is also the bearer credential; the backends verify it and derive the player id.
+        EosIdentityBridge.setIdTokenListener(token -> {
+            String subject = EosIdentityBridge.jwtSubject(token);
+            if(subject == null || subject.isEmpty()){
+                Log.warn("[CloudSync] ID token has no subject; cloud sync stays disabled");
+                return;
+            }
+            cloudSync.setAuth(token, subject);
+            bootstrapCloudSync();
+        });
+        cloudSync.onUnauthorized = () -> platform.requestCloudAuth();
+        Events.on(SaveWriteEvent.class, e -> updateCloudState());
+    }
+
+    /** Loads the remote player state once the client is ready, with Cloudflare -> Supabase failover. */
+    private void bootstrapCloudSync(){
+        if(cloudSync == null || platform == null) return;
+        if(cloudSync.remoteConfigUrl.isEmpty() && !cloudSync.isConfigured()) return;
+
+        String id = cloudSync.hasAuth() ? cloudSync.playerId : platform.getUUID();
+        if(id == null || id.isEmpty()) return;
+
+        cloudSync.bootstrap(id,
+            state -> Log.info("[CloudSync] remote state loaded (fallback=@)", cloudSync.isUsingFallback()),
+            err -> Log.warn("[CloudSync] bootstrap failed: @", err.getMessage()));
+    }
+
+    /**
+     * Marks the cloud state as changed after a save so {@link #pause()} pushes it on the next
+     * frame. Keep this payload small: it travels on every sync and the free tier has an egress cap.
+     */
+    private void updateCloudState(){
+        if(cloudSync == null) return;
+
+        Jval state = Jval.newObject();
+        state.put("name", player != null ? player.name : settings.getString("name", "Orbital"));
+        state.put("color", player != null ? player.color.rgba() : 0);
+        state.put("build", Version.buildString());
+        state.put("savedAt", Time.millis());
+        cloudSync.updateLocalState(state);
     }
 
     @Override
@@ -494,6 +546,9 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         if(mobile){
             Vars.finishLaunch();
         }
+        if(Vars.cloudSync != null){
+            Vars.cloudSync.syncIfNeeded();
+        }
         if(finished){
             super.pause();
         }
@@ -503,9 +558,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void fileDropped(Fi file){
         if(OS.isIos || OS.isAndroid) return;
 
-        if(file.extEquals(saveExtension) || file.extEquals(schematicExtension)){
-            handleFileImport(file);
-        }
+        handleFileImport(file);
     }
 
     public static void runOnClientLoad(Runnable run){
@@ -520,30 +573,15 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public static void handleFileImport(Fi file){
         Core.app.post(() -> {
             try{
-                if(Schematics.isSchematic(file)){
-                    ui.schematics.show();
-                    ui.schematics.importAndShow(file);
-                }else{
-                    SaveMeta meta = SaveIO.getMeta(file);
-                    if(!meta.isMap()){ //open save
-                        if(meta.rules.sector == null){
-                            //not sure if this is a great idea, but leaving the editor open would lead to catastrophic bugs
-                            if(ui.editor.isShown()) ui.editor.hide();
-                            if(ui.maps.isShown()) ui.maps.hide();
-
-                            SaveSlot slot = control.saves.importSave(file);
-                            ui.load.runLoadSave(slot);
-                        }else{
-                            ui.showErrorMessage("@save.nocampaign");
-                        }
-                    }else{ //open map
-                        if(!ui.maps.isShown()) ui.maps.show();
-                        ui.maps.tryImportMap(file, result -> ui.maps.showMap(result));
-                    }
+                //save and schematic file imports are gone; only map files can still be opened
+                SaveMeta meta = SaveIO.getMeta(file);
+                if(meta.isMap()){
+                    if(!ui.maps.isShown()) ui.maps.show();
+                    ui.maps.tryImportMap(file, result -> ui.maps.showMap(result));
                 }
             }catch(Throwable e){
                 Log.err("Failed to import file", e);
-                ui.showException("@save.import.invalid", e);
+                ui.showException("Invalid file", e);
             }
         });
     }

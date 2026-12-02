@@ -156,7 +156,10 @@ public class StatValues{
 
     public static StatValue items(float timePeriod, ItemStack... stacks){
         return table -> {
-            for(ItemStack stack : stacks){
+            //one item per row so the speed boxes stay narrow and read vertically
+            for(int i = 0; i < stacks.length; i++){
+                if(i > 0) table.row();
+                ItemStack stack = stacks[i];
                 table.add(displayItem(stack.item, stack.amount, timePeriod, true)).padRight(5);
             }
         };
@@ -184,6 +187,7 @@ public class StatValues{
 
     public static Table displayLiquid(Liquid liquid, float amount, boolean perSecond){
         Table t = new Table();
+        t.left();
 
         t.add(new Stack(){{
             add(new Image(liquid.uiIcon).setScaling(Scaling.fit));
@@ -199,7 +203,7 @@ public class StatValues{
             t.add(StatUnit.perSecond.localized()).padLeft(2).padRight(5).color(Color.lightGray).style(Styles.outlineLabel);
         }
 
-        t.add(liquid.localizedName);
+        t.add(liquid.localizedName).left();
 
         return t;
     }
@@ -507,11 +511,19 @@ public class StatValues{
         return content(list.as(), t -> true, "@none");
     }
 
+    /** Optional per-mineral speed gain, set while building the module upgrade preview. */
+    public static @Nullable arc.func.Floatf<Item> drillGain;
+    /** Optional absolute gain appended to each stat row, in green, during the upgrade preview. */
+    public static @Nullable arc.func.Floatf<Stat> statGain;
+    /** Optional multiplier applied to the displayed stat value for the module's current level. */
+    public static @Nullable arc.func.Floatf<Stat> statScale;
+    /** Current/next-level multipliers for drill rates and bullet damage, set by the module preview. */
+    public static float drillScale = 1f, bulletScale = 1f, bulletNextScale = 1f;
+
     public static StatValue drillables(float drillTime, float drillMultiplier, float size, ObjectFloatMap<Item> multipliers, Boolf<Block> filter){
         return table -> {
             table.row();
             table.table(c -> {
-                int i = 0;
                 for(Block block : content.blocks()){
                     if(!filter.get(block)) continue;
 
@@ -519,15 +531,24 @@ public class StatValues{
                         b.image(block.uiIcon).size(40).pad(10f).left().scaling(Scaling.fit);
                         b.table(info -> {
                             info.left();
-                            info.add(block.localizedName).left().row();
+                            info.add(block.localizedName).left().growX().row();
                             info.add(block.itemDrop.emoji()).with(l -> withTooltip(l, block.itemDrop)).left();
                         }).grow();
                         if(multipliers != null){
-                            b.add(Strings.autoFixed(60f / (Math.max(drillTime + drillMultiplier * block.itemDrop.hardness, drillTime) / multipliers.get(block.itemDrop, 1f)) * size, 2) + StatUnit.perSecond.localized())
+                            float rate = 60f / (Math.max(drillTime + drillMultiplier * block.itemDrop.hardness, drillTime) / multipliers.get(block.itemDrop, 1f)) * size * drillScale;
+                            b.add(Strings.autoFixed(rate, 2) + StatUnit.perSecond.localized())
                             .right().pad(10f).padRight(15f).color(Color.lightGray);
                         }
+                        if(drillGain != null){
+                            float gain = drillGain.get(block.itemDrop);
+                            if(gain > 0f){
+                                b.add("+" + Strings.autoFixed(gain, 2) + "/s").right().padRight(12f)
+                                    .color(Color.valueOf("8dff9bff"));
+                            }
+                        }
                     }).growX().pad(5);
-                    if(++i % 2 == 0) c.row();
+                    //one drill/speed box per row
+                    c.row();
                 }
             }).growX().colspan(table.getColumns());
         };
@@ -543,7 +564,7 @@ public class StatValues{
                     c.table(Styles.grayPanel, b -> {
                         b.image(liquid.uiIcon).size(40).pad(10f).left().scaling(Scaling.fit).with(i -> withTooltip(i, liquid, false));;
                         b.table(info -> {
-                            info.add(liquid.localizedName).left().row();
+                            info.add(liquid.localizedName).left().growX().row();
                             info.add(Strings.autoFixed(maxUsed * 60f, 2) + StatUnit.perSecond.localized()).left().color(Color.lightGray);
                         });
 
@@ -610,7 +631,7 @@ public class StatValues{
                     c.table(Styles.grayPanel, b -> {
                         b.image(liquid.uiIcon).size(40).pad(10f).left().scaling(Scaling.fit).with(i -> withTooltip(i, liquid, false));
                         b.table(info -> {
-                            info.add(liquid.localizedName).left().row();
+                            info.add(liquid.localizedName).left().growX().row();
                             info.add(Strings.autoFixed(amount * 60f, 2) + StatUnit.perSecond.localized()).left().color(Color.lightGray);
                         });
 
@@ -758,7 +779,12 @@ public class StatValues{
                     }
 
                     if(type.damage > 0 && (type.collides || type.splashDamage <= 0)){
-                        bt.add(Core.bundle.format("bullet.damage", type.damage) + (type.continuousDamage() > 0 ?
+                        float damage = type.damage * bulletScale;
+                        //gain is derived from this bullet's own damage, so multi-ammo turrets
+                        //show the correct increase on every card instead of one shared number
+                        float gain = bulletNextScale > bulletScale ? type.damage * (bulletNextScale - bulletScale) : 0f;
+                        bt.add(Core.bundle.format("bullet.damage", damage)
+                        + (gain > 0f ? " [lime]+" + Strings.autoFixed(gain, 0) : "") + (type.continuousDamage() > 0 ?
                         "[lightgray] ~ [stat]" + Core.bundle.format("bullet.damage", type.continuousDamage()) + StatUnit.perSecond.localized() : ""));
                     }
 

@@ -218,4 +218,5 @@ Todas as unidades navais usam `faceTarget = false`: o casco não gira para o alv
 - **Latum e Renale não têm tier de pesquisa.** São unidades ocultas de neoplasma, sem arma e sem linha de refabricação. Funcionam como especiais de campanha.
 - **Não há armas navais fora das 10 unidades listadas.** Toda a artilharia, míssil, railgun, reparo e EMP naval está concentrada nelas.
 - **Os números de cura e status são os declarados no código.** Eles não consideram sinergias de time, overdrive de bloco, escudos de constructores ou modificadores de dificuldade.
+- **Como módulo dorsal, a limitação anti-ar muda:** `WeaponsComp.addWeapon()` usa `BulletType.copyForAirModules()` para dar `collidesAir = true` à cópia do projétil (e aos aninhados) quando a arma terrestre/naval é montada num casco aéreo; a unidade original mantém o filtro do conteúdo.
 - **A análise é estática.** Não foi executada uma simulação de combate; alcance e DPS efetivos podem variar com aceleração, arrasto, precisão, tamanho do alvo e interceptação.

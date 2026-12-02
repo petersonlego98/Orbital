@@ -11,6 +11,8 @@ import orbital.entities.*;
 import orbital.entities.units.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
+import orbital.input.FixedCameraControl;
+import orbital.input.TestFeaturesMoveControl;
 import orbital.maps.*;
 import orbital.type.*;
 import orbital.type.unit.ErekirUnitType;
@@ -30,12 +32,15 @@ public final class TestNewFeaturesMode{
     /** Purpose-built 4-player sector: 256 tiles, one quadrant (128x128) per player. */
     public static final int mapSize = 256;
     /** Fixed seed for the showcase terrain, so every visit shows the same planet. */
-    private static final int showcaseSeed = 20261113;
+    private static final int showcaseSeed = 20261125;
     /** Ground ores shared by the permanent and rotating layers, in generation order. */
     private static final Block[] groundOres = {
         Blocks.oreCopper, Blocks.oreLead, Blocks.oreScrap, Blocks.oreCoal,
         Blocks.oreTitanium, Blocks.oreThorium, Blocks.oreCrystalThorium,
-        Blocks.oreBeryllium, Blocks.oreTungsten
+        Blocks.oreBeryllium, Blocks.oreTungsten,
+        Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+        Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+        Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio
     };
     /** Wall ores shared by the permanent and rotating layers, in generation order. */
     private static final Block[] wallOres = {
@@ -79,6 +84,7 @@ public final class TestNewFeaturesMode{
     private static Map testMap;
     private static boolean initializeMono;
     private static boolean listenerInstalled;
+    private static boolean saveListenerInstalled;
     private static @Nullable ModuleTestSetupDialog setupDialog;
 
     /** Air unit chosen in the setup menu, or null before a choice is made. */
@@ -94,6 +100,8 @@ public final class TestNewFeaturesMode{
     public static @Nullable Block enemyBlock;
     /** When true, the enemy-building tool removes whatever is under the cursor instead of placing. */
     public static boolean enemyRemoving;
+    /** Structure chosen in the test tools for the player to place by hand. */
+    public static @Nullable Block playerBuildBlock;
 
     private TestNewFeaturesMode(){
     }
@@ -188,17 +196,42 @@ public final class TestNewFeaturesMode{
         //unit creation is free, but the normal unit cap still applies
         rules.disableUnitCap = false;
 
-        selectedType = null;
-        setupOpen = true;
-        wavesStarted = false;
-        enemyBlock = null;
-        enemyRemoving = false;
+        //A saved configuration resumes its setup; a fresh visit starts at the wizard again.
+        boolean restoring = NovidadesSave.exists();
+
+        //the fixed-camera tools stay hidden here; drop any pending order from a previous session
+        FixedCameraControl.clear();
+        TestFeaturesMoveControl.clear();
+        if(!restoring){
+            selectedType = null;
+            setupOpen = true;
+            wavesStarted = false;
+            enemyBlock = null;
+            enemyRemoving = false;
+            playerBuildBlock = null;
+        }else{
+            //the saved values are applied by NovidadesSave.apply() once the world exists, so the
+            //transient state of the previous session must not leak into the restored one.
+            setupOpen = false;
+            wavesStarted = false;
+            enemyBlock = null;
+            enemyRemoving = false;
+            playerBuildBlock = null;
+        }
         //a stress battle from a previous session must never leak into a fresh one
         TestEnginePhase.reset();
 
         //the tutorial belongs to this round, not to the save: replay the four hints on every
         //fresh visit so a player testing a different combination sees the explanations again
-        if(ui != null && ui.hints != null) ui.hints.resetModuleHints();
+        if(!restoring && ui != null && ui.hints != null) ui.hints.resetModuleHints();
+
+        //Persist the configuration whenever the player leaves the mode for the menu.
+        if(!saveListenerInstalled){
+            saveListenerInstalled = true;
+            Events.on(StateChangeEvent.class, e -> {
+                if(e.to == orbital.core.GameState.State.menu && active()) NovidadesSave.save();
+            });
+        }
 
         //The engine self-test is a multi-second benchmark that drives all 7 workers at once. Even
         //off the render thread it starves the game and feels like a freeze on entry, so it is now
@@ -508,7 +541,8 @@ public final class TestNewFeaturesMode{
     /** Places an organic cluster of every permanent ground ore from both planets. */
     private static void placeOreFields(Tiles tiles, Rand rand){
         for(int i = 0; i < groundOres.length; i++){
-            for(int cluster = 0; cluster < 6; cluster++){
+            int clusters = ItemRarity.of(groundOres[i]).showcaseClusters(false);
+            for(int cluster = 0; cluster < clusters; cluster++){
                 int cx = rand.random(0, tiles.width - 1), cy = rand.random(0, tiles.height - 1);
                 int radius = rand.random(8, 22);
                 if(isProtected(cx, cy, radius)) continue;
@@ -521,7 +555,8 @@ public final class TestNewFeaturesMode{
     private static void placeDailyOreFields(Tiles tiles, int seed){
         for(int i = 0; i < groundOres.length; i++){
             Rand rand = new Rand(seed + 1000 + i * 31);
-            for(int cluster = 0; cluster < 5; cluster++){
+            int clusters = ItemRarity.of(groundOres[i]).showcaseClusters(true);
+            for(int cluster = 0; cluster < clusters; cluster++){
                 int cx = rand.random(0, tiles.width - 1), cy = rand.random(0, tiles.height - 1);
                 int radius = rand.random(7, 17);
                 if(isProtected(cx, cy, radius)) continue;
@@ -791,6 +826,26 @@ public final class TestNewFeaturesMode{
         if(!initializeMono || !active()) return;
         initializeMono = false;
 
+        //A restored session supplies its own hull; do not overwrite it with a fresh Mono.
+        if(NovidadesSave.exists()){
+            Core.app.post(() -> {
+                if(NovidadesSave.apply()) return;
+                //the stored configuration cannot be used (it points to a hull that no longer
+                //exists, or the file is broken): fall back to a fresh session instead of
+                //leaving the player without a ship.
+                selectedType = null;
+                setupOpen = true;
+                wavesStarted = false;
+                spawnMono();
+            });
+            return;
+        }
+
+        spawnMono();
+    }
+
+    /** Spawns the default Mono hull and opens the setup menu. */
+    private static void spawnMono(){
         player.team(Team.sharded);
         //The player owns the top-left quadrant; spawn on its core, not on the boundary between
         //the four territories.
@@ -885,6 +940,8 @@ public final class TestNewFeaturesMode{
         Unit unit = type.spawn(Team.sharded, x, y);
         player.unit(unit);
         player.set(unit);
+        //a walk ordered for the previous hull must not pull the replacement across the map
+        TestFeaturesMoveControl.clear();
         if(previous != null && previous != unit) previous.remove();
         Core.camera.position.set(unit);
 
@@ -909,6 +966,7 @@ public final class TestNewFeaturesMode{
         selectedType = playerUnit().type;
         setupOpen = false;
         wavesStarted = true;
+        NovidadesSave.save();
         return true;
     }
 
@@ -1014,6 +1072,54 @@ public final class TestNewFeaturesMode{
         return result;
     }
 
+    /** @return whether the player is currently placing a structure by hand. */
+    public static boolean playerBuildToolArmed(){
+        return active() && playerBuildBlock != null;
+    }
+
+    /** Arms a visible structure for manual placement by the player; never queues anything. */
+    public static void armPlayerBuildBlock(Block block){
+        if(!active() || block == null) return;
+        playerBuildBlock = block;
+        enemyBlock = null;
+        enemyRemoving = false;
+    }
+
+    /** Clicking the same structure again clears the selection instead of re-arming it. */
+    public static void togglePlayerBuildBlock(Block block){
+        if(!active() || block == null) return;
+        if(playerBuildBlock == block){
+            playerBuildBlock = null;
+        }else{
+            armPlayerBuildBlock(block);
+        }
+    }
+
+    /**
+     * Places one player structure through the normal build queue. This is strictly manual: the
+     * player picks the tile, and no routes or supply chains are generated.
+     */
+    public static boolean queuePlayerBuild(Block block, int x, int y, int rotation, @Nullable Object config){
+        if(!active() || block == null) return false;
+
+        Unit unit = playerUnit();
+        if(unit == null) return false;
+
+        //multiblocks are anchored at their center tile, so pull the cursor back into the map
+        if(block.isMultiblock()){
+            x = Mathf.clamp(x, (block.size - 1) / 2, world.width() - block.size / 2 - 1);
+            y = Mathf.clamp(y, (block.size - 1) / 2, world.height() - block.size / 2 - 1);
+        }
+
+        //progression checks (planet, visibility, core radius) are off in the showcase;
+        //floor and overlap rules are still enforced so the ghost matches what gets built
+        if(!Build.validPlaceIgnoreUnits(block, player.team(), x, y, rotation, false, false)) return false;
+        unit.addBuild(new BuildPlan(x, y, rotation, block, config));
+        //one click places one structure; the tool is cleared until the player picks again
+        playerBuildBlock = null;
+        return true;
+    }
+
     /** @return whether the enemy-building tools are enabled in settings. */
     public static boolean enemyBuildMenuEnabled(){
         return Core.settings.getBool(enemyBuildMenuKey, false);
@@ -1030,10 +1136,11 @@ public final class TestNewFeaturesMode{
         enemyRemoving = false;
     }
 
-    /** Disarms the enemy structure tool of the test panel. */
+    /** Disarms every structure tool of the test panel. */
     public static void disarmStructureTools(){
         enemyBlock = null;
         enemyRemoving = false;
+        playerBuildBlock = null;
     }
 
     /**

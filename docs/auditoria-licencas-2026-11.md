@@ -179,9 +179,8 @@ itens marcados como `REVISAR`.
 - A licença GPLv3 cobre o código e os assets originais do projeto.
 - Materiais de terceiros mantêm as suas licenças; a distribuição é feita como
   obra agregada.
-- A fonte `tech.ttf` (CC BY-SA 3.0) é distribuída como obra separada; para
-  eliminar totalmente o share-alike, a alternativa é substituí-la por uma fonte
-  OFL/MIT.
+- A fonte `tech.ttf` foi substituída por Cozette Vector (MIT), eliminando o
+  share-alike incompatível; o texto `MIT-Cozette.txt` acompanha o projeto.
 - A fonte de ícones Fontello é o ponto de maior complexidade por reunir vários
   conjuntos; a documentação por conjunto é a mitigação adotada.
 

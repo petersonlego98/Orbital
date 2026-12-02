@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Required by the Epic Online Services SDK resources when AppCompat is not a dependency -->
+    <attr name="colorControlNormal" format="color|reference"/>
+</resources>

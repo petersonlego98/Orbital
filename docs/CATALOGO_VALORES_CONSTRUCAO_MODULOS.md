@@ -55,9 +55,9 @@
 
 ---
 
-## 3. Módulos de torre (30 blocos, hoje ocultos do menu de construção)
+## 3. Módulos de torre (30 na tabela; 32 blocos hoje ocultos do menu de construção)
 
-**[FATO]** Os 28 blocos de combate e as duas torres de reparo estão marcados como **somente módulo** (`moduleOnly`) e escondidos de toda construção: `Block.buildVisibility = hidden`, `inEditor = false` em `Blocks.hideModuleOnlyTurrets()` (`core/src/orbital/content/Blocks.java`, linhas 7044–7078). As receitas continuam declaradas porque o catálogo de loadout as lê.
+**[FATO]** Os 28 blocos de combate e as duas torres de reparo da tabela estão marcados como **somente módulo** (`moduleOnly`) e escondidos de toda construção por `Blocks.hideModuleOnlyTurrets()` (`core/src/orbital/content/Blocks.java`, fim de `load()`). A mesma lista inclui `regen-projector` e `shockwave-tower`, que não tinham receita catalogada nesta sessão; as receitas continuam declaradas porque o catálogo de loadout as lê.
 
 **Colunas:** `Base` = tempo derivado da fórmula da seção 1 antes do multiplicador; `Final` = `Base × buildCostMultiplier` do bloco.
 
@@ -100,28 +100,28 @@
 
 ## 4. Módulos de suporte (13 blocos catalogados)
 
-**[FATO]** As categorias e os blocos aceitos estão em `SupportModuleCategory.of()` (`core/src/orbital/type/SupportModuleCategory.java`, linhas 28–38). A conversão cria habilidades em `SupportMount.ability()` (`SupportMount.java`, linhas 145–180).
+**[FATO]** As categorias e os blocos aceitos estão em `SupportModuleCategory.of()` (`core/src/orbital/type/SupportModuleCategory.java`), hoje com repair, overdrive, force, tractor, pointDefense, unitRepair, liquid, transport, mining e armor. A conversão cria habilidades em `SupportMount.createAbility()` (`SupportMount.java`). A tabela abaixo cobre apenas os blocos que tinham receita catalogada nesta sessão; `regen-projector`, `shockwave-tower`, as brocas e as muralhas 2×2 também são módulos hoje.
 
 | Categoria | Módulo | ID | Classe | Tamanho | Requisitos (itens) | Final (ticks) | Segundos | Bloco base colocável? | Linha (`Blocks.java`) |
 |---|---|---|---|---:|---|---:|---:|---|---:|
-| `repair` | Mender | `mender` | `MendProjector` | 1×1 | chumbo 30, cobre 25 | 33,5 | 0,56 | Sim | 1922 |
-| `repair` | Mend Projector | `mend-projector` | `MendProjector` | 2×2 | chumbo 100, titânio 25, silício 40, cobre 50 | 152,0 | 2,53 | Sim | 1935 |
-| `overdrive` | Overdrive Projector | `overdrive-projector` | `OverdriveProjector` | 2×2 | chumbo 100, titânio 75, silício 75, plastânio 30 | 244,0 | 4,07 | Sim | 1947 |
-| `overdrive` | Overdrive Dome | `overdrive-dome` | `OverdriveProjector` | 3×3 | chumbo 200, titânio 130, silício 130, plastânio 80, liga de surto 120 | 622,0 | 10,37 | Sim | 1955 |
-| `force` | Force Projector | `force-projector` | `ForceProjector` | 3×3 | chumbo 100, titânio 75, silício 125 | 245,0 | 4,08 | Sim | 1967 |
-| `tractor` | Parallax | `parallax` | `TractorBeamTurret` | 2×2 | silício 160, titânio 110, grafite 50 | 288,0 | 4,80 | Sim | 3668 |
-| `pointDefense` | Segment | `segment` | `PointDefenseTurret` | 2×2 | silício 130, tório 80, tecido de fase 40, titânio 40 | 284,0 | 4,73 | Sim | 3864 |
+| `repair` | Mender | `mender` | `MendProjector` | 1×1 | chumbo 30, cobre 25 | 33,5 | 0,56 | Não (somente módulo) | 1922 |
+| `repair` | Mend Projector | `mend-projector` | `MendProjector` | 2×2 | chumbo 100, titânio 25, silício 40, cobre 50 | 152,0 | 2,53 | Não (somente módulo) | 1935 |
+| `overdrive` | Overdrive Projector | `overdrive-projector` | `OverdriveProjector` | 2×2 | chumbo 100, titânio 75, silício 75, plastânio 30 | 244,0 | 4,07 | Não (somente módulo) | 1947 |
+| `overdrive` | Overdrive Dome | `overdrive-dome` | `OverdriveProjector` | 3×3 | chumbo 200, titânio 130, silício 130, plastânio 80, liga de surto 120 | 622,0 | 10,37 | Não (somente módulo) | 1955 |
+| `force` | Force Projector | `force-projector` | `ForceProjector` | 3×3 | chumbo 100, titânio 75, silício 125 | 245,0 | 4,08 | Não (somente módulo) | 1967 |
+| `tractor` | Parallax | `parallax` | `TractorBeamTurret` | 2×2 | silício 160, titânio 110, grafite 50 | 288,0 | 4,80 | Não (somente módulo) | 3668 |
+| `pointDefense` | Segment | `segment` | `PointDefenseTurret` | 2×2 | silício 130, tório 80, tecido de fase 40, titânio 40 | 284,0 | 4,73 | Não (somente módulo) | 3864 |
 | `unitRepair` | Repair Point | `repair-point` | `RepairTurret` | 1×1 | chumbo 30, cobre 30, silício 20 | 52,0 | 0,87 | Não (somente módulo) | 6428 |
 | `unitRepair` | Repair Turret | `repair-turret` | `RepairTurret` | 2×2 | silício 90, tório 80, plastânio 60 | 238,0 | 3,97 | Não (somente módulo) | 6438 |
 | `unitRepair` | Repair Tower | `unit-repair-tower` | `RepairTower` | 2×2 | grafite 90, silício 90, tungstênio 80 | 282,0 | 4,70 | Sim | 6620 |
-| `liquid` | Wave | `wave` | `LiquidTurret` | 2×2 | metavido 45, chumbo 75, cobre 25 | 132,5 | 2,21 | Sim | 3553 |
-| `liquid` | Tsunami | `tsunami` | `LiquidTurret` | 3×3 | metavido 100, chumbo 400, titânio 250, tório 100 | 790,0 | 13,17 | Sim | 3878 |
-| `transport` | Mass Driver | `mass-driver` | `MassDriver` | 3×3 | titânio 125, silício 75, chumbo 125, tório 50 | 327,5 | 5,46 | Sim | 2169 |
+| `liquid` | Wave | `wave` | `LiquidTurret` | 2×2 | metavido 45, chumbo 75, cobre 25 | 132,5 | 2,21 | Não (somente módulo) | 3553 |
+| `liquid` | Tsunami | `tsunami` | `LiquidTurret` | 3×3 | metavido 100, chumbo 400, titânio 250, tório 100 | 790,0 | 13,17 | Não (somente módulo) | 3878 |
+| `transport` | Mass Driver | `mass-driver` | `MassDriver` | 3×3 | titânio 125, silício 75, chumbo 125, tório 50 | 327,5 | 5,46 | Não (somente módulo) | 2169 |
 
 **Observações de sobreposição:**
 
-- `parallax`, `segment`, `wave` e `tsunami` **continuam colocáveis como blocos de base** (a lista `moduleOnly` cobre só as 28 torres de combate e `repair-point`/`repair-turret`), apesar de também serem aceitos como módulos de suporte — fonte: `Blocks.hideModuleOnlyTurrets()`, linhas 7061–7077.
-- `build-tower` (`BuildTurret`, 3×3: silício 150, óxido 40, tório 60; 234 ticks / 3,90 s; linha 2000) **não tem categoria de suporte** e hoje não é módulo — apenas bloco de construção.
+- `parallax`, `segment`, `wave` e `tsunami` **não são mais colocáveis**: entram na lista de `Blocks.hideModuleOnlyTurrets()` e também são aceitos como módulos de suporte. `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` e `mass-driver` foram escondidos por `Blocks.hideSupportModules()`. `unit-repair-tower` continua sendo bloco de base **e** módulo.
+- `build-tower` (`BuildTurret`, 3×3: silício 150, óxido 40, tório 60; 234 ticks / 3,90 s; linha 2000) **não tem categoria de suporte** e hoje não é módulo — apenas bloco de construção. A categoria `build` segue como proposta em `PROPOSTA_BUILD_SPEED_E_BUILD_TOWER.md`.
 
 ---
 
@@ -130,7 +130,7 @@
 **[FATO]** O catálogo `WeaponModules` (`core/src/orbital/content/WeaponModules.java`) não define receita: `Definition` guarda `size`, `cost` (pegada dorsal em px²), `name`, `ship`, `shot` e `tier`, e `copy()` apenas duplica a arma da unidade (linhas 61–89). **Não existe item de construção nem tempo associado.**
 
 - **[FATO]** O campo `cost` exibido na UI é **espaço dorsal** (`size × 32 ao quadrado`, `TurretSlot.pxTile = 32`), não economia — mesma correção registrada em `docs/RELATORIO_AUDITORIA_A1_MODULOS.md`, seção 6.
-- **[PROPOSTA — depende da etapa A3]** Se esses módulos passarem a ser construídos, o valor de partida precisa vir de uma tabela nova (por tier T1–T5, com curva ~quadrática conforme `PLANO_ETAPAS_MODULOS.md`, etapa A3). Nada disso está implementado; qualquer número seria invenção, por isso está fora das tabelas acima.
+- **[PROPOSTA — depende da etapa A3]** Se esses módulos passarem a ser construídos, o valor de partida precisa vir de uma tabela nova (por tier T1–T5, com curva ~quadrática conforme `PLANO_ETAPAS_MODULOS.md`, etapa A3). Continua sem custo de construção ou instalação; o que existe hoje é a evolução de nível (`ModuleLevels`), com itens do núcleo, tempo e níveis persistidos — não um custo por tier. Qualquer número para a tabela A3 seria invenção, por isso está fora das tabelas acima.
 
 ---
 

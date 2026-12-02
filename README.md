@@ -12,17 +12,18 @@ expedições de combate e mineração em tempo real.
 O projeto preserva a base de automação, construção, mapas, mods e multiplayer
 herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias.
 
-> **Estado atual:** protótipo jogável em desenvolvimento, com a **versão
-> instalável v1.1.0 para Windows** já publicada e o **APK Android 1.1.0**
-> compilado a partir do mesmo código. Mecânicas, conteúdo e balanceamento podem
-> mudar sem aviso, e a build **pode conter bugs**.
+> **Estado atual:** protótipo jogável em desenvolvimento. No Windows, a última
+> versão instalável publicada é a **v1.1.0**; no Android, a build atual é a
+> **v1.4.5** (`versionCode` 145), gerada pelo módulo `android`. Mecânicas,
+> conteúdo e balanceamento podem mudar sem aviso, e a build **pode conter bugs**.
 
 ---
 
 ## Versões instaláveis
 
-Ambas as plataformas são geradas a partir do mesmo código-fonte e usam a
-mesma numeração de release (**v1.1.0**).
+Ambas as plataformas são geradas a partir do mesmo código-fonte, mas a
+numeração de release evolui de forma independente: a build Android atual é a
+**v1.4.5**; o instalador Windows publicado mais recente é a **v1.1.0**.
 
 ### Windows — `Orbital-1.1.0-win64-usuario.zip`
 
@@ -41,9 +42,10 @@ de Trabalho e registra o desinstalador em *Aplicativos e recursos*. O
 `Uninstall.exe` também funciona com duplo clique. Detalhes, limitações e
 validação em [docs/INSTALADOR_SEM_ADMIN.md](docs/INSTALADOR_SEM_ADMIN.md).
 
-### Android — `orbital.android` (`versionName` 1.1.0, `versionCode` 110)
+### Android — `com.orbital.peterson` (`versionName` 1.4.5, `versionCode` 145)
 
-O APK é gerado pelo módulo `android` com o mesmo número de release do Windows:
+O APK é gerado pelo módulo `android`; os detalhes da release estão em
+[docs/RELEASE_NOTES_v1.4.5.md](docs/RELEASE_NOTES_v1.4.5.md):
 
 ```powershell
 .\gradlew.bat :android:assembleDebug
@@ -51,11 +53,27 @@ O APK é gerado pelo módulo `android` com o mesmo número de release do Windows
 adb install -r "android\build\outputs\apk\debug\android-debug.apk"
 ```
 
-O APK de depuração instala como `orbital.android.debug`; o de release usa o
-id `orbital.android`. A tela é travada em paisagem e a interface móvel tem
-escala própria, ajustável em *Settings → Graphics → UI Scaling* (padrão 125% no
-Android, 100% no desktop). O build de release ainda depende de keystore, que
-**não** está no repositório.
+O APK de depuração instala como `com.orbital.peterson.debug`; o de release usa
+`com.orbital.peterson` (`orbital.android` é apenas o namespace Java). Em ARM, a
+tela fica em retrato por padrão e muda para paisagem apenas na Batalha Real; a
+interface móvel usa escala automática por DPI, ajustável em *Settings → Graphics
+→ UI Scaling*. Sem keystore configurado, o build de release gera um
+AAB/APK **sem assinatura**, para ser assinado antes da publicação. O SDK EOS é
+opcional e não é versionado; veja
+[docs/PROVISIONAMENTO_EOS_SDK.md](docs/PROVISIONAMENTO_EOS_SDK.md).
+
+> **Serviços externos desativados por padrão:** Cloudflare, Supabase e Epic Online Services
+> só ligam com os flags `orbital.service.cloudflare`, `orbital.service.supabase` e
+> `orbital.service.eos` em `local.properties` (gitignored). Sem eles, o jogo roda sem
+> requisições a esses serviços e o multiplayer usa TCP/LAN. O Play Games continua ativo para
+> conquistas e para o save do modo Novidades. Veja
+> [docs/PLAY_GAMES_CLOUD_SAVE.md](docs/PLAY_GAMES_CLOUD_SAVE.md).
+
+> Em dispositivos Android **x86/x64** (Chromebook, handhelds x86, emulador), o APK
+> detecta a ABI na inicialização e ativa automaticamente o **layout desktop** já
+> implementado no `core/`: paisagem, mouse/teclado e escala de interface 100%. Em
+> ARM, o layout touch/retrato continua sendo o padrão. Não há build Windows
+> embutido — as duas plataformas compartilham o mesmo código de interface.
 
 ---
 
@@ -64,9 +82,7 @@ Android, 100% no desktop). O build de release ainda depende de keystore, que
 | Plataforma | Sistema operacional | Observações |
 |---|---|---|
 | **Windows** | Windows 10 ou 11, **64 bits (x64)** | O release embute o JRE 21, então **não precisa de Java instalado**. Requer o Universal CRT, presente nesses sistemas. |
-| **Android** | Android 5.0 (API 21) ou superior | ```
-minSdkVersion 21
-``` com `targetSdkVersion 36`. |
+| **Android** | Android 7.0 (API 24) ou superior | `minSdkVersion 24` com `targetSdkVersion 36`. |
 | **Compilação** | Windows, Linux ou macOS com **JDK 17+** | Gradle Wrapper incluído; precisa de internet na primeira compilação. |
 
 Detalhes do Android por ABI: o APK traz bibliotecas nativas para `arm64-v8a`,
@@ -244,6 +260,8 @@ Os documentos de design ficam em:
 - [Unidades de Orbital](docs/RELATORIO_UNIDADES_ORBITAL.md)
 - [Licenciamento de assets](docs/LICENCIAMENTO_ASSETS.md)
 - [Guia de compilação do executável](docs/BUILD_EXECUTAVEL.md)
+- [SDK EOS no Android](docs/PROVISIONAMENTO_EOS_SDK.md)
+- [Layout vertical dos menus do HUD compacto](docs/LAYOUT_VERTICAL_MENUS.md)
 - [Auditoria de licenças (novembro de 2026)](docs/auditoria-licencas-2026-11.md)
 - [Substituição de assets incompatíveis por MIT](docs/SUBSTITUICAO_ASSETS_MIT.md)
 - [Migração dos efeitos sonoros para MIT](docs/PROPOSTA_MIT_ASSETS.md)

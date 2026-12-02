@@ -201,7 +201,6 @@ const MenuBuilderOptionChooseEvent = Packages.orbital.game.EventType.MenuBuilder
 const MenuOptionChooseEvent = Packages.orbital.game.EventType.MenuOptionChooseEvent
 const ClientServerConnectEvent = Packages.orbital.game.EventType.ClientServerConnectEvent
 const ClientPreConnectEvent = Packages.orbital.game.EventType.ClientPreConnectEvent
-const SchematicCreateEvent = Packages.orbital.game.EventType.SchematicCreateEvent
 const SectorLaunchLoadoutEvent = Packages.orbital.game.EventType.SectorLaunchLoadoutEvent
 const SectorLaunchEvent = Packages.orbital.game.EventType.SectorLaunchEvent
 const LaunchItemEvent = Packages.orbital.game.EventType.LaunchItemEvent

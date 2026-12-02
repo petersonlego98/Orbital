@@ -33,14 +33,17 @@ public class Items{
         }};
 
         metaglass = new Item("metaglass", Color.valueOf("ebeef5")){{
+            hardness = 2;
             cost = 1.5f;
         }};
 
         graphite = new Item("graphite", Color.valueOf("b2c6d2")){{
+            hardness = 2;
             cost = 1f;
         }};
 
         sand = new Item("sand", Color.valueOf("f7cba4")){{
+            hardness = 1;
             lowPriority = true;
             buildable = false;
             //needed to show up as requirement
@@ -72,10 +75,12 @@ public class Items{
         }};
 
         silicon = new Item("silicon", Color.valueOf("53565c")){{
+            hardness = 2;
             cost = 0.8f;
         }};
 
         plastanium = new Item("plastanium", Color.valueOf("cbd97f")){{
+            hardness = 3;
             flammability = 0.1f;
             explosiveness = 0.2f;
             cost = 1.3f;
@@ -83,29 +88,34 @@ public class Items{
         }};
 
         phaseFabric = new Item("phase-fabric", Color.valueOf("f4ba6e")){{
+            hardness = 4;
             cost = 1.3f;
             radioactivity = 0.6f;
             healthScaling = 0.25f;
         }};
 
         surgeAlloy = new Item("surge-alloy", Color.valueOf("f3e979")){{
+            hardness = 5;
             cost = 1.2f;
             charge = 0.75f;
             healthScaling = 0.25f;
         }};
 
         sporePod = new Item("spore-pod", Color.valueOf("7457ce")){{
+            hardness = 1;
             flammability = 1.15f;
             buildable = false;
         }};
 
         blastCompound = new Item("blast-compound", Color.valueOf("ff795e")){{
+            hardness = 3;
             flammability = 0.4f;
             explosiveness = 1.2f;
             buildable = false;
         }};
 
         pyratite = new Item("pyratite", Color.valueOf("ffaa5f")){{
+            hardness = 3;
             flammability = 1.4f;
             explosiveness = 0.4f;
             buildable = false;
@@ -124,11 +134,13 @@ public class Items{
         }};
 
         oxide = new Item("oxide", Color.valueOf("e4ffd6")){{
+            hardness = 3;
             cost = 1.2f;
             healthScaling = 0.5f;
         }};
 
         carbide = new Item("carbide", Color.valueOf("89769a")){{
+            hardness = 5;
             cost = 1.4f;
             healthScaling = 1.1f;
         }};

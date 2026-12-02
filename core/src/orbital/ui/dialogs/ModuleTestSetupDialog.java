@@ -208,7 +208,10 @@ public class ModuleTestSetupDialog extends BaseDialog{
         if(loadout == null){
             loadout = new TurretLoadoutDialog();
         }
-        loadout.show(unit, this::rebuild);
+        loadout.show(unit, () -> {
+            rebuild();
+            NovidadesSave.save();
+        });
     }
 
     private static int supportCount(Unit unit){

@@ -16,7 +16,7 @@ O Orbital herdou do Mindustry um catálogo de **62 definições de unidade**. El
 A situação atual já aponta para o caminho oposto:
 
 - **Quatia** é uma colônia pacífica, sem ondas de combate.
-- **Gier** é a única frente de combate ativa e suas ondas são **exclusivamente aéreas**.
+- **Gier** e o **Battle Royale Multiplayer** (1 a 8 jogadores) são as frentes de combate ativas; as ondas de Gier são **exclusivamente aéreas** e o Battle Royale usa cascos aéreos.
 - **Serpulo e Erekir** continuam no mapa como corpos visuais; suas campanhas foram desativadas.
 - As **38 unidades terrestres e navais** continuam carregadas no motor, mas não têm uso na experiência atual.
 
@@ -34,14 +34,12 @@ Em outras palavras: o chão e o mar não desaparecem. Eles viram equipamento.
 - evita mapas navais, pathfinding terrestre e conteúdo que não será usado;
 - aproveita habilidades que já existem no motor e são genéricas o bastante para qualquer unidade.
 
-**O que ainda falta:**
+**O que já existe e o que ainda falta:**
 
-- um sistema de **encaixes de módulo** por unidade;
-- custo, peso e limite de módulos;
-- tela de preparação da nave;
-- persistência da configuração;
-- regras de balanceamento e contrapartidas;
-- limpeza das referências antigas a unidades terrestres e navais.
+- **Já implementado:** encaixes de módulo por unidade, orçamento dorsal, tela de preparação (`TurretLoadoutDialog`) e configuração lida/gravada na unidade; placas de muralha 2x2 ocupam slots de torreta;
+- **Ainda falta:** custo, peso e limite de módulos completos;
+- **Ainda falta:** regras de balanceamento e contrapartidas;
+- **Ainda falta:** limpeza das referências antigas a unidades terrestres e navais.
 
 **Recomendação em cinco fases:**
 
@@ -176,12 +174,12 @@ A distinção é importante para a proposta:
 | **Erekir** | Campanha desativada, corpo visual | Unidades carregadas, sem uso |
 | **Notva, Verilus, Tantros** | Corpos visuais ou inacessíveis | Nenhuma |
 
-**O dado mais importante:** Gier já chama o gerador de ondas com a opção “apenas aéreas”. As ondas podem sortear **Flare, Horizon, Zenith, Antumbra, Eclipse e Quad** — todas aéreas. Ou seja, a única frente de combate do jogo já é aérea.
+**O dado mais importante:** Gier já chama o gerador de ondas com a opção “apenas aéreas”. As ondas podem sortear **Flare, Horizon, Zenith, Antumbra, Eclipse e Quad** — todas aéreas. Ou seja, as frentes de combate do jogo já são aéreas.
 
 Isso significa que:
 
 - a ideia não começa do zero;
-- o jogador já enfrenta um roster aéreo;
+- o jogador já enfrenta um roster aéreo, também no Battle Royale;
 - as 38 unidades terrestres e navais estão dormentes;
 - transformá-las em módulos dá função a conteúdo que hoje não aparece.
 
@@ -614,7 +612,7 @@ Sem esses limites, escudo + reparo + supressão vira uma combinação quase inve
 | Performance | Muitos drones/mísseis | Tetos e otimização |
 | Clareza | Módulos parecem “power-ups” genéricos | Origem, ícone e efeito visível |
 | Narrativa | “Por que um tanque virou módulo?” | Lore de projetos antigos |
-| Multiplayer | Sincronização de módulos | Decidir cedo se é prioridade |
+| Multiplayer | Loot autoritativo no Battle Royale; módulos sincronizados do host | Decidir cedo se é prioridade em expedições/cooperação |
 | Localização | Nomes em inglês | Padronizar PT/EN desde o início |
 
 ### 11.5 O risco maior
@@ -667,7 +665,7 @@ Testar em Gier, que já é uma frente aérea. O objetivo não é balancear o jog
 - Não criar 38 módulos.
 - Não remodelar todas as unidades.
 - Não remover as unidades terrestres antes de limpar waves, fábricas e tech tree.
-- Não tentar balancear PvP antes de decidir se o jogo é single-player.
+- Não tentar balancear cooperação em expedições antes de decidir seu escopo (o PvP já existe no Battle Royale).
 - Não criar uma árvore de pesquisa nova antes de validar o encaixe.
 
 ---
@@ -682,7 +680,7 @@ Testar em Gier, que já é uma frente aérea. O objetivo não é balancear o jog
 6. **As naves de apoio são unidades separadas ou módulos de drone?** A visão pede naves menores com função econômica.
 7. **A altitude vira mecânica?** `lowAltitude` já existe; pode virar camada orbital.
 8. **Como o jogador entende a origem dos módulos?** Nome, ícone, lore ou os três?
-9. **O jogo será single-player?** Módulos e supressão mudam muito o balanceamento PvP.
+9. **As expedições terão cooperação?** Módulos e supressão mudam muito o balanceamento do Battle Royale/PvP.
 10. **O que acontece com Serpulo e Erekir?** Continuam como corpos visuais ou saem do mapa?
 11. **Qual é o papel do inventário global?** Só construção ou também fabricação de módulos?
 12. **Quantos módulos existem no lançamento?** 6, 12 ou 20?

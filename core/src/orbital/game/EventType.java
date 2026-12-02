@@ -32,7 +32,6 @@ public class EventType{
         thoriumReactorOverheat,
         neoplasmReact,
         fireExtinguish,
-        acceleratorUse,
         newGame,
         tutorialComplete,
         flameAmmo,
@@ -72,6 +71,8 @@ public class EventType{
     public static class MapMakeEvent{}
     public static class MapPublishEvent{}
     public static class SaveWriteEvent{}
+    /** Fired after the Novidades session configuration is written to disk. */
+    public static class NovidadesSavedEvent{}
     public static class ClientCreateEvent{}
     public static class ServerLoadEvent{}
     public static class DisposeEvent{}
@@ -178,14 +179,6 @@ public class EventType{
             this.sector = sector;
             this.from = from;
             this.loadout = loadout;
-        }
-    }
-
-    public static class SchematicCreateEvent{
-        public final Schematic schematic;
-
-        public SchematicCreateEvent(Schematic schematic){
-            this.schematic = schematic;
         }
     }
 

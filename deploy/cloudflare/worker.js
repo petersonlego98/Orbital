@@ -6,8 +6,17 @@
  * open one long-lived SSE stream (GET /events) and post commands (POST /event).
  * One SSE connection is one Worker request, so daily request usage stays tiny.
  *
+ * Also hosts POST /token: exchanges a Play Games server auth code for a Google
+ * ID token using the GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET Worker secrets.
+ * That token is what EosIdentityBridge passes to EOS_Connect_Login.
+ *
  * Trade-off: if the Worker is evicted, in-memory events are lost and clients
  * reconnect from their last applied seq (the game can request a keyframe).
+ *
+ * Public routes are protected by the Workers Rate Limiting API bindings declared in
+ * wrangler.toml: authenticated CloudSync calls are keyed by the verified Google sub,
+ * while the unauthenticated relay/token routes are keyed by the edge IP. Limits are
+ * approximate and apply per Cloudflare location.
  */
 
 const OP_JOIN = 1;
@@ -19,6 +28,188 @@ const OP_ACK = 4;
 const MAX_EVENTS = 1000;
 /** How often the SSE loop checks for new events (ms). */
 const POLL_MS = 200;
+
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
+
+// Google JWKS cache. The same helper is used by both /api routes to authenticate CloudSync.
+let jwksCache = null, jwksFetchedAt = 0;
+
+function b64urlBytes(value){
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = base64.length % 4 ? '='.repeat(4 - base64.length % 4) : '';
+  const binary = atob(base64 + pad);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+
+async function googleJwks(){
+  if(jwksCache && Date.now() - jwksFetchedAt < 3600_000) return jwksCache;
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if(!res.ok) throw new Error('jwks_fetch_failed');
+  jwksCache = await res.json();
+  jwksFetchedAt = Date.now();
+  return jwksCache;
+}
+
+/**
+ * Verifies the Google ID token with RS256 against Google's public keys. The CloudSync endpoints
+ * accept no anonymous requests: the player id comes from the verified `sub` claim.
+ */
+async function authenticate(request, env){
+  const header = request.headers.get('Authorization') || '';
+  if(!header.startsWith('Bearer ')) return null;
+  try{
+    const token = header.slice(7);
+    const parts = token.split('.');
+    if(parts.length !== 3) return null;
+    const jose = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])));
+    const claims = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])));
+    if(jose.alg !== 'RS256') return null;
+    if(!GOOGLE_ISSUERS.includes(claims.iss)) return null;
+    if(!env.GOOGLE_CLIENT_ID || claims.aud !== env.GOOGLE_CLIENT_ID) return null;
+    if(!claims.exp || claims.exp * 1000 < Date.now()) return null;
+    if(!claims.sub) return null;
+
+    const jwk = (await googleJwks()).keys.find(k => k.kid === jose.kid);
+    if(!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk,
+      {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['verify']);
+    const ok = await crypto.subtle.verify(
+      {name: 'RSASSA-PKCS1-v1_5'}, key, b64urlBytes(parts[2]),
+      new TextEncoder().encode(parts[0] + '.' + parts[1]));
+    return ok ? claims : null;
+  }catch(e){
+    return null;
+  }
+}
+
+function jsonResponse(obj, status = 200, headers = {}){
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {'Content-Type': 'application/json', ...headers}
+  });
+}
+
+function tooManyRequests(){
+  return jsonResponse({error: 'rate_limited'}, 429, {'Retry-After': '60'});
+}
+
+function clientIp(request){
+  //Unauthenticated routes have no stable user id, so the edge IP is the only usable key.
+  return request.headers.get('cf-connecting-ip') || 'unknown';
+}
+
+/** Bindings are optional so `wrangler dev` keeps working without them. */
+async function overLimit(env, binding, key, delta = 1){
+  const limiter = env[binding];
+  if(!limiter) return false;
+  try{
+    const result = await limiter.limit({key, delta});
+    return !result.success;
+  }catch(e){
+    //Availability first: a misconfigured limiter must not take the game offline.
+    return false;
+  }
+}
+
+/**
+ * Player profile state for GET /api/bootstrap and POST /api/sync. A KV binding named
+ * PLAYER_STATE makes it durable; without one the map is volatile (Worker memory only).
+ * The same endpoints are implemented by the Supabase Edge Functions used as fallback.
+ */
+const PLAYER_STATES = new Map();
+
+async function readPlayerState(env, id){
+  if(env.PLAYER_STATE) return await env.PLAYER_STATE.get('player:' + id, 'json');
+  return PLAYER_STATES.get(id) ?? null;
+}
+
+async function writePlayerState(env, id, state){
+  if(env.PLAYER_STATE) await env.PLAYER_STATE.put('player:' + id, JSON.stringify(state));
+  else PLAYER_STATES.set(id, state);
+}
+
+/** @return decoded JWT claims, or null when the id token is malformed. */
+function jwtClaims(jwt){
+  const part = typeof jwt === 'string' ? jwt.split('.')[1] : null;
+  if(!part) return null;
+  const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = base64.length % 4 ? '='.repeat(4 - base64.length % 4) : '';
+  try{
+    return JSON.parse(atob(base64 + pad));
+  }catch(e){
+    return null;
+  }
+}
+
+/**
+ * Play Games hands the app a one-time server auth code. Exchange it here so the
+ * Google web client secret never ships inside the APK. The returned id_token is
+ * consumed by EOS Connect as EOS_ECT_GOOGLE_ID_TOKEN.
+ */
+async function exchangeAuthCode(request, env){
+  if(request.method !== 'POST'){
+    return jsonResponse({error: 'method_not_allowed'}, 405);
+  }
+
+  let body;
+  try{
+    body = await request.json();
+  }catch(e){
+    return jsonResponse({error: 'invalid_json'}, 400);
+  }
+
+  const code = typeof body?.authCode === 'string' ? body.authCode.trim() : '';
+  if(!code){
+    return jsonResponse({error: 'missing_authCode'}, 400);
+  }
+
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const clientSecret = env.GOOGLE_CLIENT_SECRET;
+  if(!clientId || !clientSecret){
+    return jsonResponse({error: 'token_exchange_not_configured'}, 503);
+  }
+
+  const form = new URLSearchParams();
+  form.set('client_id', clientId);
+  form.set('client_secret', clientSecret);
+  form.set('code', code);
+  form.set('grant_type', 'authorization_code');
+  //requestServerSideAccess() does not use a redirect URI; Google expects it empty.
+  form.set('redirect_uri', '');
+
+  let tokenResponse, token;
+  try{
+    tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: form.toString()
+    });
+    token = await tokenResponse.json();
+  }catch(e){
+    return jsonResponse({error: 'google_token_request_failed'}, 502);
+  }
+
+  if(!tokenResponse.ok || !token.id_token){
+    return jsonResponse({
+      error: 'token_exchange_failed',
+      detail: token.error || 'no_id_token'
+    }, 401);
+  }
+
+  const claims = jwtClaims(token.id_token);
+  const audience = claims?.aud;
+  const audienceOk = audience === clientId
+    || (Array.isArray(audience) && audience.includes(clientId));
+  const issuerOk = claims?.iss === 'https://accounts.google.com'
+    || claims?.iss === 'accounts.google.com';
+  if(!audienceOk || !issuerOk){
+    return jsonResponse({error: 'invalid_id_token'}, 401);
+  }
+
+  return jsonResponse({idToken: token.id_token});
+}
 
 /** room name -> { seq, tick, events: [], clients: Set<function> } */
 const rooms = new Map();
@@ -69,13 +260,62 @@ function eventFrame(event){
 }
 
 export default{
-  async fetch(request){
+  async fetch(request, env){
     const url = new URL(request.url);
     const name = url.searchParams.get('room') || 'default';
 
-    if(url.pathname === '/health') return new Response('ok');
+    if(url.pathname === '/api/bootstrap'){
+      const claims = await authenticate(request, env);
+      if(!claims) return jsonResponse({error: 'unauthorized'}, 401);
+      //Key by the verified Google subject, never by a caller-supplied id.
+      if(await overLimit(env, 'CLOUD_API_LIMITER', 'bootstrap:' + claims.sub)){
+        return tooManyRequests();
+      }
+      const state = await readPlayerState(env, claims.sub);
+      return jsonResponse(state ?? {});
+    }
+
+    if(url.pathname === '/api/sync' && request.method === 'POST'){
+      const claims = await authenticate(request, env);
+      if(!claims) return jsonResponse({error: 'unauthorized'}, 401);
+      if(await overLimit(env, 'CLOUD_API_LIMITER', 'sync:' + claims.sub)){
+        return tooManyRequests();
+      }
+      let body;
+      try{
+        body = await request.json();
+      }catch(e){
+        return jsonResponse({error: 'invalid_json'}, 400);
+      }
+      const state = body && body.state;
+      if(state == null) return jsonResponse({error: 'invalid_payload'}, 400);
+      //The id comes from the token, never from the request body.
+      await writePlayerState(env, claims.sub, state);
+      return jsonResponse({ok: true});
+    }
+
+    if(url.pathname === '/token'){
+      //The official client is native and sends no Origin header: reject browser-origin calls.
+      if(request.headers.get('Origin')) return jsonResponse({error: 'origin_not_allowed'}, 403);
+      //Each call performs a Google token exchange, so keep this route on a tight budget.
+      if(await overLimit(env, 'TOKEN_LIMITER', 'token:' + clientIp(request))){
+        return tooManyRequests();
+      }
+      return exchangeAuthCode(request, env);
+    }
+
+    if(url.pathname === '/health'){
+      if(await overLimit(env, 'PUBLIC_LIMITER', 'health:' + clientIp(request))){
+        return tooManyRequests();
+      }
+      return new Response('ok');
+    }
 
     if(url.pathname === '/events'){
+      //One SSE connection is a long-lived request: charge it 10 units of the relay budget.
+      if(await overLimit(env, 'RELAY_LIMITER', 'events:' + name + ':' + clientIp(request), 10)){
+        return tooManyRequests();
+      }
       //Long-lived Server-Sent Events stream: one request per client, no polling
       //requests from the client and no paid Durable Object.
       const room = getRoom(name);
@@ -136,37 +376,53 @@ export default{
     }
 
     if(url.pathname === '/event' && request.method === 'POST'){
+      if(await overLimit(env, 'RELAY_LIMITER', 'event:' + name + ':' + clientIp(request))){
+        return tooManyRequests();
+      }
       const room = getRoom(name);
       const bytes = new Uint8Array(await request.arrayBuffer());
+      if(bytes.byteLength === 0) return new Response('empty payload', {status: 400});
+      if(bytes.byteLength > 4096) return new Response('payload too large', {status: 413});
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const state = {offset: 0};
-      const op = view.getUint8(state.offset++);
 
-      if(op === OP_JOIN || op === OP_ACK){
-        //Join cursor is carried by /events?after=; ACK is only a pruning hint.
-        return new Response('ok');
-      }
+      try{
+        const op = view.getUint8(state.offset++);
 
-      if(op === OP_EVENT){
-        const typeId = Number(readVarint(view, state));
-        const length = Number(readVarint(view, state));
-        const payload = bytes.slice(state.offset, state.offset + length);
+        if(op === OP_JOIN || op === OP_ACK){
+          //Join cursor is carried by /events?after=; ACK is only a pruning hint.
+          return new Response('ok');
+        }
 
-        //Authoritative sequencing: server assigns seq/tick, never the client.
-        room.seq++;
-        room.tick++;
-        const event = {seq: room.seq, tick: room.tick, typeId, payload};
-        room.events.push(event);
-        if(room.events.length > MAX_EVENTS) room.events.shift();
+        if(op === OP_EVENT){
+          const typeId = Number(readVarint(view, state));
+          const length = Number(readVarint(view, state));
+          if(length < 0 || state.offset + length > bytes.length){
+            return new Response('bad payload', {status: 400});
+          }
+          const payload = bytes.slice(state.offset, state.offset + length);
 
-        const frame = eventFrame(event);
-        for(const client of room.clients) client(frame);
-        return new Response('ok');
+          //Authoritative sequencing: server assigns seq/tick, never the client.
+          room.seq++;
+          room.tick++;
+          const event = {seq: room.seq, tick: room.tick, typeId, payload};
+          room.events.push(event);
+          if(room.events.length > MAX_EVENTS) room.events.shift();
+
+          const frame = eventFrame(event);
+          for(const client of room.clients) client(frame);
+          return new Response('ok');
+        }
+      }catch(e){
+        return new Response('bad frame', {status: 400});
       }
 
       return new Response('bad op', {status: 400});
     }
 
+    if(await overLimit(env, 'PUBLIC_LIMITER', 'root:' + clientIp(request))){
+      return tooManyRequests();
+    }
     return new Response('Orbital online relay (free tier, SSE)', {status: 200});
   }
 };

@@ -270,17 +270,6 @@ public class Saves{
         return slot;
     }
 
-    public SaveSlot importSave(Fi file) throws IOException{
-        SaveSlot slot = new SaveSlot(getNextSlotFile());
-        slot.importFile(file);
-        slot.setName(file.nameWithoutExtension());
-
-        saves.add(slot);
-        slot.meta = SaveIO.getMeta(slot.file);
-        current = slot;
-        return slot;
-    }
-
     public Fi getNextSlotFile(){
         int i = 0;
         Fi file;
@@ -456,32 +445,6 @@ public class Saves{
 
         public boolean hasExternalAssets(){
             return meta.tags.getBool("hasExternalAssets");
-        }
-
-        public void importFile(Fi from) throws IOException{
-            try{
-                from.copyTo(file);
-                if(previewFile().exists()){
-                    requestedPreview = false;
-                    previewFile().delete();
-                }
-            }catch(Exception e){
-                throw new IOException(e);
-            }
-        }
-
-        public void exportFile(Fi to) throws IOException{
-            try{
-                if(isBeingPlayed() && hasExternalAssets()){
-                    SaveIO.write(to, new SaveOptions(){{
-                        embedAssets = true;
-                    }});
-                }else{
-                    file.copyTo(to);
-                }
-            }catch(Exception e){
-                throw new IOException(e);
-            }
         }
 
         public void delete(){

@@ -8,7 +8,7 @@
 
 <h1>Política de Privacidade do Orbital</h1>
 
-<p><strong>Versão 1.0</strong> — Última atualização: 22 de novembro de 2026.</p>
+<p><strong>Versão 1.1</strong> — Última atualização: 1º de dezembro de 2026.</p>
 
 <p>O Orbital é um jogo gratuito e de código aberto, distribuído sob a licença GNU General Public License v3.0 (GPLv3). Não há publicidade, não há vendas de dados, não há rastreamento de comportamento e não existe telemetria no jogo. Esta política descreve, de forma exaustiva, quais dados o jogo processa, onde eles ficam e o que você pode fazer com eles.</p>
 
@@ -16,11 +16,11 @@
 
 <p>O responsável pelo tratamento dos dados pessoais relacionados ao Orbital é <strong>Péterson (petersonlego98)</strong>, mantenedor do projeto, com o seguinte canal de contato: <a href="mailto:petersonlego3133@gmail.com">petersonlego3133@gmail.com</a>.</p>
 
-<p>O jogo não possui servidor próprio de contas. Não existem cadastro, login, e-mail cadastrado, senha, token de usuário ou perfil de jogador. A identificação no multiplayer é feita por um apelido escolhido por você e por identificadores gerados aleatoriamente no seu dispositivo.</p>
+<p>O jogo não possui servidor próprio de contas: não há cadastro, e-mail cadastrado ou senha criados pelo Orbital. A identificação no multiplayer é feita por um apelido escolhido por você e por identificadores gerados aleatoriamente no seu dispositivo. No Android, você pode usar opcionalmente o login do Google Play Games para entrar em lobbies do Epic Online Services (EOS); nesse caso a identidade vem da sua conta Google e da conta EOS conectada a ela, não de um cadastro no projeto. O segredo do cliente EOS não é distribuído no APK.</p>
 
 <h2>2. Resumo</h2>
 
-<p>O jogo não coleta dados de forma remota por conta própria. Os únicos dados que saem do seu dispositivo são enviados ao servidor de multiplayer <strong>ao qual você se conecta</strong>, e esse servidor é hospedado por um terceiro, não pelo projeto. Os dados de diagnóstico e os relatórios de erro ficam gravados apenas no seu computador ou celular.</p>
+<p>Não há telemetria nem coleta remota de dados de uso. Dados saem do seu dispositivo apenas para: (1) o servidor de multiplayer <strong>ao qual você se conecta</strong>, que pode ser hospedado por um terceiro; (2) o Cloudflare Worker do projeto, somente se você usar o login com Google Play Games, para trocar um código de autorização por um token de identidade; (3) a Epic Online Services, somente se você usar lobbies/P2P pelo EOS; e (4) os endpoints opcionais de sincronização de estado em nuvem, se estiverem configurados — na build atual eles não estão, portanto essa sincronização não envia dados. Os dados de diagnóstico e os relatórios de erro ficam gravados apenas no seu computador ou celular.</p>
 
 <h2>3. O que o jogo não faz</h2>
 
@@ -28,7 +28,7 @@
 <li><strong>Não há telemetria, análise de comportamento ou medição de uso.</strong> O jogo não mede quanto tempo você joga, em que mapas ou com que frequência, e não envia essas informações a lugar nenhum.</li>
 <li><strong>Não há envio remoto de relatórios de erro.</strong> Quando o jogo falha, o relatório de erro é gravado num arquivo local. Ele só sai do dispositivo se você mesmo o exportar.</li>
 <li><strong>Não há identificação do hardware.</strong> O jogo não coleta identificador de dispositivo Android, IMEI, número de telefone, endereço MAC, número de série nem lista de aplicativos instalados.</li>
-<li><strong>Não há conta de usuário</strong>, e portanto não há e-mail, senha, foto de perfil ou rastreamento de sessão.</li>
+<li><strong>Não há conta própria do Orbital.</strong> O jogo não cria e-mail, senha, foto de perfil nem rastreamento de sessão. O uso do Google Play Games e do EOS é opcional e segue as políticas dessas plataformas.</li>
 <li><strong>Não há acesso a câmera, microfone nem localização geográfica.</strong></li>
 <li><strong>Não há cookies de rastreamento</strong> nem qualquer mecanismo de rastreamento entre instalações ou entre sessões.</li>
 <li><strong>Não há publicidade</strong> e os seus dados não são vendidos, alugados ou cedidos para fins de marketing.</li>
@@ -36,7 +36,7 @@
 
 <h2>4. Dados gravados no seu dispositivo</h2>
 
-<p>Os dados abaixo ficam apenas na pasta de dados do jogo, no seu computador ou celular. Nada disso é transmitido automaticamente.</p>
+<p>Os dados abaixo ficam apenas na pasta de dados do jogo, no seu computador ou celular. Com a configuração atual, nada disso é transmitido automaticamente; a sincronização em nuvem descrita na seção 7, se habilitada, envia apenas o estado do jogador.</p>
 
 <ul>
 <li><strong>Progresso do jogo (arquivos de save).</strong> Cada partida salva registra versão do jogo, build, data e hora, tempo jogado, mapa, onda, regras aplicadas, etiquetas e a lista de mods em uso. O seu apelido <strong>não</strong> é gravado dentro do arquivo de save.</li>
@@ -48,9 +48,15 @@
 
 <h2>5. Dados enviados ao conectar em um servidor de multiplayer</h2>
 
+<p><strong>Estado atual:</strong> Cloudflare, Supabase e Epic Online Services estão desativados por padrão. O parágrafo a seguir descreve o fluxo quando eles são ativados explicitamente na configuração local; com os serviços desligados, nenhum código de autorização é enviado ao Worker, nenhuma requisição é feita ao Cloudflare ou ao Supabase e o jogo usa apenas o multiplayer TCP/LAN comum. O Play Games permanece disponível para conquistas e para o save do modo Novidades.</p>
+
 <p>Ao entrar em um servidor, o jogo envia ao servidor os seguintes dados: o seu <strong>apelido</strong>; o <strong>idioma do sistema</strong> (por exemplo, pt-BR); o <strong>identificador aleatório do jogador (uuid)</strong>, gerado no seu dispositivo com 8 bytes aleatórios e não derivado de nenhum identificador de hardware; o <strong>identificador aleatório por servidor (usid)</strong>, sorteado separadamente para cada endereço de servidor acessado; a informação de <strong>se você está em um dispositivo móvel</strong>; a <strong>cor do jogador</strong>; e a <strong>lista de mods instalados</strong>.</p>
 
 <p>O identificador aleatório serve apenas para distinguir jogadores dentro de uma sessão e para permitir reconexão ao mesmo esquadrão. Ele não permite reconstruir sua identidade fora daquele servidor.</p>
+
+<p><strong>Login no Android.</strong> O botão de entrar com o Google Play Games continua disponível para conquistas e para o save do modo Novidades. <strong>Quando os serviços externos estão desativados — que é o padrão desta versão —</strong> nenhum código de autorização é enviado ao Cloudflare Worker, nenhum token é entregue ao EOS e o multiplayer com outras pessoas usa a conexão TCP/LAN comum, sem exigir login. O parágrafo a seguir descreve o fluxo <em>quando</em> Cloudflare, Supabase e Epic Online Services são ativados explicitamente na configuração local do jogo.</p>
+
+<p><strong>Fluxo com os serviços ativados.</strong> Ao usar o botão de entrar com o Google Play Games, o jogo obtém da Google um código de autorização de uso único e o envia por HTTPS ao Cloudflare Worker do projeto (<code>POST /token</code>). O Worker troca esse código junto à Google usando o segredo do cliente web (que fica no Worker, nunca no APK), valida o token recebido e devolve ao jogo apenas um token de identidade. Esse token é entregue ao SDK EOS para autenticar sua conta no EOS Connect; o jogo não armazena o token, não lê sua senha nem guarda seu e-mail. O apelido usado no perfil do jogo é enviado ao EOS como nome a ser exibido, e o EOS devolve um identificador de produto (PUID) usado para criar/entrar em lobbies e para o P2P da Batalha Real. O mesmo token também é enviado como credencial ao serviço de sincronização de estado em nuvem, para que ele identifique o jogador pelo identificador da sua conta Google; sem login, essa sincronização não é feita. Nesse modo, entrar ou criar uma partida com outras pessoas exige o login; o jogo single-player com bots continua disponível sem ele.</p>
 
 <p>Se você usa o Discord, o indicador de atividade no Discord exibe o modo de jogo, o mapa, a onda, o número de jogadores e o estado da interface. No computador, o identificador uuid é derivado da sua conta Steam quando o jogo é iniciado pelo Steam, e o Steam exibe o seu estado no jogo. Ambas as integrações podem ser desativadas. Elas estão detalhadas na seção 8.</p>
 
@@ -60,7 +66,7 @@
 
 <p>Quando você hospeda um servidor, o seu apelido é anunciado aos outros computadores da sua <strong>rede local</strong>, por meio de um mecanismo de multicast. Essa informação não sai da sua rede.</p>
 
-<p>O jogo também pode ser usado com um <strong>relay em nuvem opcional</strong>, hospedado como uma função serverless. Nesse relay, os eventos de jogo são mantidos apenas em memória, com um limite de mil eventos por sala. O relay <strong>não registra</strong> endereço IP, uuid ou apelido, e não utiliza banco de dados persistente.</p>
+<p>O jogo também pode ser usado com um <strong>relay em nuvem opcional</strong>, hospedado como uma função serverless. Nesse relay, os eventos de jogo são mantidos apenas em memória, com um limite de mil eventos por sala. O relay <strong>não registra</strong> endereço IP, uuid ou apelido, e não utiliza banco de dados persistente; o IP é usado apenas como chave temporária dos limites de requisição. O mesmo Worker hospeda o endpoint <code>/token</code> descrito na seção 5: ele processa a troca do código do Google e devolve o token de identidade, sem armazenar o código, o token nem registros de acesso. Quando você usa lobbies EOS, a lista de participantes e o identificador do lobby ficam com a Epic Online Services conforme a política da Epic; o projeto não guarda esses dados.</p>
 
 <h2>7. Consultas externas feitas pelo jogo</h2>
 
@@ -68,13 +74,18 @@
 <li><strong>Lista de servidores comunitários.</strong> O jogo busca uma lista pública de servidores por requisição anônima a um serviço de distribuição de código. Nenhum dado do jogador é enviado nessa requisição; o resultado é apenas cacheado localmente.</li>
 <li><strong>Verificação de atualizações (computador).</strong> O jogo consulta periodicamente a API pública do repositório de builds para saber se existe uma versão mais recente. Nenhum dado do jogador é enviado.</li>
 <li><strong>Lista de banimentos do Steam (computador).</strong> Quando o jogo é executado pelo Steam, o Steam fornece a lista de contas banidas. Nenhum dado do jogador é enviado ao jogo por essa consulta.</li>
+<li><strong>Troca de token (Android).</strong> Após o login com o Google Play Games, o código de autorização único é enviado ao Worker do projeto para obtenção do token de identidade usado no EOS e na sincronização. Nada é enviado sem essa ação.</li>
+<li><strong>Sincronização de estado em nuvem (Android, após login).</strong> O jogo possui um serviço de sincronização do estado do jogador com endpoints HTTP configuráveis, com substituição automática para o projeto Supabase do jogo em caso de falha. O provedor principal é o Worker do projeto. São enviados apenas nome, cor, versão do build e data do último save — nunca credenciais de login.</li>
+<li><strong>Saved Games do Play Games (Android, após login).</strong> Com o serviço habilitado no Play Console, a configuração da sessão do modo Novidades (casco, módulos, torres, tinta, fase das ondas e time inimigo) é enviada ao serviço Saved Games da Google quando você sai do modo, e é restaurada na abertura do jogo quando a versão da nuvem é mais recente. Os saves de campanha (<code>.msav</code>) não são enviados: continuam apenas no aparelho. Esse conteúdo fica associado à sua conta Google; o projeto não o envia aos seus próprios servidores. O progresso salvo apenas nas configurações do app (como desbloqueios) não entra nesse backup.</li>
 </ul>
 
-<h2>8. Integrações com terceiros (somente no computador)</h2>
+<h2>8. Integrações com terceiros</h2>
 
 <ul>
 <li><strong>Discord.</strong> Por meio do recurso de presença enriquecida, o jogo informa ao Discord o modo de jogo, o mapa, a onda, o número de jogadores e o estado da interface. A integração pode ser desligada pela opção de inicialização que desativa o Discord; nesse caso, nada é enviado ao Discord. O Discord trata os dados recebidos conforme a política de privacidade do próprio Discord.</li>
 <li><strong>Steam.</strong> O jogo pode ser iniciado pelo Steam, o que permite exibir o estado no jogo na Steam e permite o compartilhamento de mapas, esquemas e mods pela Workspace do Steam. Nesse caso, o identificador uuid do jogador é derivado do seu identificador Steam, e o Steam passa a tratar o seu identificador de conta conforme a política de privacidade do próprio Steam. Nada disso ocorre se você não usar o Steam.</li>
+<li><strong>Google Play Games (Android).</strong> Usado para entrar com sua conta Google e obter o código de autorização descrito na seção 5; é necessário para partidas com outros jogadores e para as duas formas de sincronização em nuvem (estado do perfil nos servidores do projeto e Saved Games na conta Google). A Google trata esses dados conforme a política de privacidade da própria Google. Sem login, o jogo não interage com o Play Games e permanece no modo single-player com saves apenas locais.</li>
+<li><strong>Epic Online Services (Android, opcional).</strong> Usado para autenticar o jogador via EOS Connect, criar/entrar em lobbies e transportar pacotes P2P da Batalha Real. A Epic trata a identidade, os lobbies e o tráfego da sessão conforme a política de privacidade da própria Epic. O SDK é opcional: sem ele, o jogo usa uma ponte sem operação e mantém o multiplayer comum.</li>
 </ul>
 
 <h2>9. Mods: atenção</h2>
@@ -97,11 +108,11 @@
 
 <h2>11. Fundamento legal</h2>
 
-<p>Os dados processados localmente, como o progresso do jogo e as preferências, têm como fundamento a execução do contrato na forma do art. 7º, inciso V, da Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais). Os dados enviados a um servidor de multiplayer têm como fundamento a sua solicitação expressa ao conectar-se a ele, e, quando aplicável, o legítimo interesse do administrador daquele servidor em manter o serviço disponível e livre de abuso. Os dados das integrações opcionais com Discord e Steam seguem os fundamentos definidos por essas plataformas.</p>
+<p>Os dados processados localmente, como o progresso do jogo e as preferências, têm como fundamento a execução do contrato na forma do art. 7º, inciso V, da Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais). Os dados enviados a um servidor de multiplayer têm como fundamento a sua solicitação expressa ao conectar-se a ele, e, quando aplicável, o legítimo interesse do administrador daquele servidor em manter o serviço disponível e livre de abuso. O login opcional com Google Play Games/EOS e a troca de token no Worker têm como fundamento seu consentimento, manifestado ao iniciar o login; o tráfego de lobby/P2P é necessário para a partida que você escolheu. Os dados das integrações opcionais com Discord, Steam, Google e Epic seguem os fundamentos definidos por essas plataformas.</p>
 
 <h2>12. Compartilhamento</h2>
 
-<p>O projeto não compartilha dados com terceiros por conta própria, não os vende e não os utiliza para publicidade. Os dados de multiplayer são compartilhados apenas com o servidor ao qual você se conecta e, se você ativar a integração correspondente, com o Discord ou com o Steam. Os dados de diagnóstico locais nunca são compartilhados.</p>
+<p>O projeto não vende dados nem os utiliza para publicidade. Os dados de multiplayer são compartilhados com o servidor ao qual você se conecta e, se você ativar a integração correspondente, com o Discord, o Steam, a Google (via Play Games), o Cloudflare Worker do projeto (somente para a troca de token) e a Epic Online Services (lobbies e P2P). Os dados de diagnóstico locais nunca são compartilhados automaticamente.</p>
 
 <h2>13. Retenção e eliminação</h2>
 
@@ -113,7 +124,7 @@
 
 <h2>14. Segurança</h2>
 
-<p>As sessões de multiplayer diretas, em que você informa o endereço de um servidor, não são criptografadas de ponta a ponta. Trate o apelido como a única informação pública sobre você dentro de uma partida. O relay em nuvem opcional, quando utilizado, estabelece conexão por HTTPS, com criptografia de transporte. O jogo não armazena senhas, porque não existem contas, e todo o progresso local pode ser apagado a qualquer momento por meio da opção Limpar todos os dados.</p>
+<p>As sessões de multiplayer diretas, em que você informa o endereço de um servidor, não são criptografadas de ponta a ponta. Trate o apelido como a única informação pública sobre você dentro de uma partida. O relay em nuvem opcional e a troca de token usam HTTPS, com criptografia de transporte; o P2P do EOS é criptografado pela Epic. O jogo não armazena senhas — nem do projeto, que não tem contas próprias, nem da Google/Epic — e todo o progresso local pode ser apagado a qualquer momento por meio da opção Limpar todos os dados.</p>
 
 <h2>15. Menores de idade</h2>
 
@@ -123,7 +134,7 @@
 
 <p>Nos termos do art. 18 da Lei nº 13.709/2018, você pode, a qualquer momento, solicitar a confirmação da existência de tratamento, o acesso aos seus dados, a correção de dados incompletos ou desatualizados, a anonimização, o bloqueio ou a eliminação de dados desnecessários, a portabilidade dos dados, a informação sobre as entidades com as quais compartilhamos dados, a revogação do consentimento e a eliminação dos dados tratados com consentimento.</p>
 
-<p>Para exercer qualquer desses direitos, escreva para <a href="mailto:petersonlego3133@gmail.com">petersonlego3133@gmail.com</a>, informando o seu apelido e o identificador aleatório do jogador, exibidos na tela de informações do jogo. Os dados mantidos por servidores de terceiros dependem do administrador de cada servidor e precisam ser solicitados diretamente a ele.</p>
+<p>Para exercer qualquer desses direitos sobre dados tratados pelo projeto, escreva para <a href="mailto:petersonlego3133@gmail.com">petersonlego3133@gmail.com</a>, informando o seu apelido e o identificador aleatório do jogador, exibidos na tela de informações do jogo. Os dados mantidos por servidores de terceiros dependem do administrador de cada servidor e precisam ser solicitados diretamente a ele; os dados de conta do Google Play Games e da Epic Online Services devem ser solicitados diretamente a essas plataformas.</p>
 
 <h2>17. Alterações desta política</h2>
 

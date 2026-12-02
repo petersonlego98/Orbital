@@ -9,9 +9,10 @@
 - Módulos de suporte existem como runtime-only: `core/src/orbital/entities/units/SupportMount.java` (efeito recreado por frame, nunca serializado; toggle pelo HUD), com categorias (`SupportModuleCategory`), âncoras (`SupportAnchor`) e efeitos (`SupportEffects.java`).
 - Loadout inicial das 20 aéreas configurado: `core/src/orbital/content/TurretLoadouts.java` (slots + suportes por casco, com separação por footprint desenhado em `DorsalGeometry`).
 - Desbloqueio de conteúdo é **local**: `core/src/orbital/ctype/UnlockableContent.java` grava `name-unlocked` em `Core.settings`. Não há persistência de loadout em servidor.
-- UI: `core/src/orbital/ui/dialogs/TurretLoadoutDialog.java` ordena módulos por tier.
+- UI: `core/src/orbital/ui/dialogs/TurretLoadoutDialog.java` ordena módulos por tier e apresenta os módulos combinados por tipo de tiro (`WeaponModules.Group`).
+- Níveis de módulo (`core/src/orbital/game/ModuleLevels.java`) são persistidos em configurações, com custo de itens do núcleo e tempo de upgrade; a evolução de construções usa `BuildingLevels`.
 
-> **Conclusão que o baseline pedia confirmar:** tiers T1–T5 **já existem no código** como derivação das linhas de pesquisa (Serpulo/Erekir e níveis N0–N4 das aéreas, deslocados para T1–T5). O que **não existe** é economia sobre esses tiers (custos, limites por tier, compatibilidade) nem persistência de loadout além do save local da partida.
+> **Conclusão que o baseline pedia confirmar:** tiers T1–T5 **já existem no código** como derivação das linhas de pesquisa (Serpulo/Erekir e níveis N0–N4 das aéreas, deslocados para T1–T5). O que **não existe** é custo ou gate por tier de casco (compatibilidade por tier) e persistência do loadout da unidade; a economia que existe hoje é de **nível de módulo**, não de tier T1–T5. Os tiers de origem agora formam grupos combinados (um slot 2x2, vários tiers ativos), e a validação de encaixe usa o grupo, não a definição 1x1 legada.
 
 Rótulos: **[FATO]** = já verificado no código; **[PROPOSTA]** = decisão de design a confirmar antes de implementar; **[PENDÊNCIA]** = aberta no baseline.
 

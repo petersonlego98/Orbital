@@ -103,19 +103,6 @@ public class ContentParser{
             return attr;
         });
         put(BuildVisibility.class, (type, data) -> field(BuildVisibility.class, data));
-        put(Schematic.class, (type, data) -> {
-            Object result = fieldOpt(Loadouts.class, data);
-            if(result != null){
-                return result;
-            }else{
-                String str = data.asString();
-                if(str.startsWith(Vars.schematicBaseStart)){
-                    return Schematics.readBase64(str);
-                }else{
-                    return Schematics.read(Vars.tree.get("schematics/" + str + "." + Vars.schematicExtension));
-                }
-            }
-        });
         put(TextureRegion.class, (type, data) -> {
             if(Core.atlas == null) return null;
             String str = data.asString();

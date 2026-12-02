@@ -1,9 +1,9 @@
 # Orbital online — Cloudflare free tier
 
 Event-sourced relay: the client sends only commands (compact varint frames), the Worker assigns an
-authoritative `seq`/`tick`, persists one row per event in D1 and broadcasts it. Clients catch up
-after a disconnect by sending their last applied `seq`. No full-state snapshot per tick — that is
-what keeps the session in the kbps range.
+authoritative `seq`/`tick` and broadcasts it. Room state lives in Worker memory (last 1000 events
+per room) — D1 is not used. Clients catch up after a disconnect by sending their last applied
+`seq`. No full-state snapshot per tick — that is what keeps the session in the kbps range.
 
 ## Deploy (one time)
 
@@ -19,13 +19,99 @@ That's it — no D1 database, no Durable Object, no paid resource. The SSE endpo
 The Java client is `SseClient` (same connect/send/receive API as the old `WsClient`), used by
 `OnlineClient`. Commands are POSTed to `/event?room=default`.
 
+## Player state sync
+
+The Worker also implements the CloudSync contract under `/api`:
+
+- `GET /api/bootstrap` → stored state JSON, or `{}` when absent (the player id comes from the token).
+- `POST /api/sync` with `{"playerId":"<uuid>","state":{...}}` → stores it and returns `{"ok":true}`.
+
+Both routes require `Authorization: Bearer <Google ID token>`. The Worker verifies the JWT
+against Google's JWKS and uses the `sub` claim as the player id, so a caller cannot read or
+overwrite another player's state. `GOOGLE_CLIENT_ID` is the expected audience. A 401 tells the
+client to request a fresh auth code via Play Games.
+
+State lives in Worker memory unless a KV namespace named `PLAYER_STATE` is bound (see
+`wrangler.toml`). The base URL used in `deploy/cloud-sync/cloud-sync.json` is
+`https://orbital-online.<your-subdomain>.workers.dev/api`. A Supabase Edge Function pair
+exposes the same endpoints as fallback — see `deploy/cloud-sync/README.md` and
+`supabase/README.md`.
+
+## Rate limits and abuse protection
+
+`wrangler.toml` declares four Workers Rate Limiting API bindings (approximate limits,
+per Cloudflare location; requires Wrangler >= 4.36.0):
+
+| Binding | Routes | Key | Budget |
+|---|---|---|---|
+| `CLOUD_API_LIMITER` | `/api/bootstrap`, `/api/sync` | verified Google `sub` | 60 / 60 s |
+| `TOKEN_LIMITER` | `/token` | edge IP | 10 / 60 s |
+| `RELAY_LIMITER` | `/events` (weight 10), `/event` (weight 1) | room + edge IP | 600 / 60 s |
+| `PUBLIC_LIMITER` | `/health`, root, unknown paths | edge IP | 60 / 60 s |
+
+Exceeding a limit returns `429 {"error":"rate_limited"}` with `Retry-After: 60`. The
+client already treats 429 as a failover signal for CloudSync. Unauthenticated routes use
+the edge IP because there is no stable user id; authenticated routes use the verified
+subject, never a caller-supplied id. `/token` also rejects any request carrying an
+`Origin` header (the native client sends none), and `/event` caps frames at 4 KiB with
+strict length validation.
+
+The bindings are optional in code so `wrangler dev` still works; they become active on
+the next `wrangler deploy`. Re-deploying is also required to publish the `/api/*` routes —
+the currently deployed Worker predates them and returns the generic root response.
+
+## Play Games → EOS token exchange
+
+The same Worker exposes `POST /token`. The app sends the one-time Play Games server auth code;
+the Worker exchanges it with Google using the **web** OAuth client secret and returns the ID token
+that EOS Connect needs (`EOS_ECT_GOOGLE_ID_TOKEN`).
+
+Request body sent by `EosIdentityBridge`:
+
+```json
+{"authCode": "<server auth code from requestServerSideAccess>"}
+```
+
+Success response:
+
+```json
+{"idToken": "<Google ID token>"}
+```
+
+Errors are JSON too: `method_not_allowed`, `invalid_json`, `missing_authCode`,
+`token_exchange_not_configured`, `google_token_request_failed`, `token_exchange_failed`,
+`invalid_id_token`.
+
+Set the secrets once, then deploy:
+
+```bash
+cd deploy/cloudflare
+wrangler login
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler deploy
+```
+
+Use the **Game server / Web application** OAuth client from Play Console, not the Android client.
+The secret stays in the Worker; never put it in the APK or in `wrangler.toml`.
+
+Finally set `orbital.eos.tokenExchangeUrl` in `local.properties` (gitignored) to:
+
+```text
+https://orbital-online.<your-subdomain>.workers.dev/token
+```
+
+and enable it with `orbital.service.eos=true`. With that flag off, the URL is not injected into
+the APK and no auth code is exchanged.
+
 ## Client
 
 Java side (in `core`):
 
 - `net/events/EventRecord`, `EventCodec`, `EventStore`, `EventRecorder`, `EventTypeIds` — the
   append-only log and compact codec.
-- `net/online/WsClient`, `OnlineClient` — WebSocket transport and event envelope.
+- `net/online/SseClient`, `OnlineClient` — SSE transport (the older `WsClient` remains only for the
+  legacy WebSocket path) and event envelope.
 
 Enable the server-side log with `-Dorbital.eventlog=1 -Dorbital.eventlog.dir=<folder>`.
 
@@ -112,7 +198,7 @@ before an end-to-end match can run — that is the next step.
 
 ## Not implemented yet
 
-- End-to-end match test across the Cloudflare relay (needs a deployed Worker and D1).
+- End-to-end match test across the Cloudflare relay (needs a deployed Worker; no D1 is used).
 - Real client UI toggle for authoritative mode (today it is activated by `-Dorbital.authoritative=1`).
 - Multiple squads simulated simultaneously in one JVM (the engine has one global world; use one
   server process per squad, or the Cloudflare room as the cross-process session id).

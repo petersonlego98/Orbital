@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
 
     <application
+        android:name=".OrbitalApplication"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -24,10 +25,14 @@
 
         <meta-data android:name="android.max_aspect" android:value="2.1"/>
 
+        <!-- Google Play Games Services v2 app ID -->
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/game_services_project_id" />
+
         <activity
             android:name=".AndroidLauncher"
             android:label="@string/app_name"
-            android:screenOrientation="sensorLandscape"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="uiMode|keyboard|keyboardHidden|orientation|screenSize|screenLayout">
@@ -44,37 +49,6 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="orbital"/>
-            </intent-filter>
-
-            <!-- Save file import (.msav) -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="content"/>
-                <data android:mimeType="application/octet-stream"/>
-                <data android:mimeType="application/x-msav"/>
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="file"/>
-                <data android:host="*"/>
-                <data android:mimeType="*/*"/>
-                <data android:pathPattern=".*\.msav"/>
-            </intent-filter>
-
-            <!-- Schematic import (.msch) -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="file"/>
-                <data android:host="*"/>
-                <data android:mimeType="*/*"/>
-                <data android:pathPattern=".*\.msch"/>
             </intent-filter>
 
             <!-- Mod zip import -->

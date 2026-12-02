@@ -10,6 +10,8 @@ import orbital.content.*;
 import orbital.ctype.UnlockableContent;
 import orbital.entities.abilities.MiningModuleAbility;
 import orbital.entities.units.*;
+import orbital.game.ModuleLevels;
+import orbital.game.TestNewFeaturesMode;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.Block;
@@ -267,15 +269,17 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //toward the liquid bar exactly like any other module's own storage.
         for(WeaponMount mount : mounts){
             if(!(mount.weapon instanceof TurretWeapon turret)) continue;
-            ammo += ModuleSupplies.ammoCapacity(turret.turret);
-            liquid += ModuleSupplies.liquidCapacity(turret.turret);
-            energy += ModuleSupplies.energyCapacity(turret.turret);
+            float factor = ModuleLevels.capacity(ModuleLevels.level(turret.turret.name));
+            ammo += ModuleSupplies.ammoCapacity(turret.turret) * factor;
+            liquid += ModuleSupplies.liquidCapacity(turret.turret) * factor;
+            energy += ModuleSupplies.energyCapacity(turret.turret) * factor;
         }
         for(SupportMount mount : supports()){
             if(mount.block == null) continue;
-            ammo += ModuleSupplies.ammoCapacity(mount.block);
-            liquid += ModuleSupplies.liquidCapacity(mount.block);
-            energy += ModuleSupplies.energyCapacity(mount.block);
+            float factor = ModuleLevels.capacity(ModuleLevels.level(mount.block.name));
+            ammo += ModuleSupplies.ammoCapacity(mount.block) * factor;
+            liquid += ModuleSupplies.liquidCapacity(mount.block) * factor;
+            energy += ModuleSupplies.energyCapacity(mount.block) * factor;
         }
 
         supply.ammoCapacity = ammo;
@@ -386,7 +390,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         float result = 1f;
         for(SupportMount mount : supports()){
             if(mount.active && mount.ability instanceof MiningModuleAbility mining){
-                result *= mining.speedMultiplier;
+                result *= mining.speedMultiplier * ModuleLevels.production(ModuleLevels.level(mount.block.name));
             }
         }
         return result;
@@ -753,6 +757,32 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         return findTurretSlot(turret) >= 0;
     }
 
+    /** Applies the module level to a per-unit weapon copy; content definitions are never touched. */
+    private void applyModuleLevel(Weapon weapon, String key){
+        int level = ModuleLevels.level(key);
+        weapon.moduleDamageScale = ModuleLevels.combat(level);
+        if(weapon.moduleBaseReload < 0f) weapon.moduleBaseReload = weapon.reload;
+        weapon.reload = weapon.moduleBaseReload / ModuleLevels.tempo(level);
+    }
+
+    /** Reapplies the current level to every mounted module of one type after an upgrade finishes. */
+    public void refreshModuleLevel(String key){
+        if(key == null) return;
+
+        for(WeaponMount mount : mounts){
+            String weaponKey = mount.weapon instanceof TurretWeapon turret ? turret.turret.name
+                : mount.weapon.groupKey != null ? "weapon-" + mount.weapon.groupKey : null;
+            if(key.equals(weaponKey)) applyModuleLevel(mount.weapon, key);
+        }
+        for(SupportMount mount : supports()){
+            if(mount.block != null && key.equals(mount.block.name)) mount.refreshAbility();
+        }
+        for(WallMount mount : walls()){
+            if(mount.block != null && key.equals(mount.block.name)) mount.refreshAbility();
+        }
+        refreshModuleSupply();
+    }
+
     /**
      * Mounts a turret at runtime, validating slot size, silhouette, dorsal budget and physical placement.
      * @return the created weapon, or null if the turret does not fit.
@@ -777,6 +807,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //size fallback instead of throwing while mounting.
         if(Core.atlas != null) weapon.load();
         weapon.init();
+        applyModuleLevel(weapon, turret.name);
 
         TurretSlot slot = type.turretSlots.get(slotIndex);
         weapon.x = slot.offsetX;
@@ -805,6 +836,11 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
     /** @return true if a native unit weapon fits this unit's current runtime loadout. */
     public boolean canMountWeaponModule(WeaponModules.Definition module){
         if(module == null || module.weapon == null || type == null) return false;
+        //a legacy per-tier definition is installed as its combined module, so the group -
+        //not the definition's own footprint - decides whether it fits. Checking the definition
+        //here advertised 1x1 modules on hulls that cannot host their 2x2 group.
+        WeaponModules.Group group = WeaponModules.groupFor(module);
+        if(group != null) return canMountGroup(group);
         if(!type.hasSlotFor(module.size) || !type.fitsSilhouette(module.size)) return false;
         if(mountedTurrets() >= type.turretSlots.size) return false;
         if(loadoutCost() + module.cost > type.dorsalBudget()) return false;
@@ -817,7 +853,10 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      */
     public @Nullable Weapon mountWeaponModule(WeaponModules.Definition module){
         if(!canMountWeaponModule(module)) return null;
-        return mountWeaponModule(module, findSlot(module.size, module.regionPx()));
+        WeaponModules.Group group = WeaponModules.groupFor(module);
+        int slot = group != null ? findSlot(group.size, TurretSlot.pxTile * group.size)
+            : findSlot(module.size, module.regionPx());
+        return mountWeaponModule(module, slot);
     }
 
     /**
@@ -871,6 +910,15 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         return mountGroupAt(group, findSlot(group.size, TurretSlot.pxTile * group.size));
     }
 
+    /** @return true when this exact dorsal slot can take a combined module right now. */
+    private boolean canMountGroupAt(WeaponModules.Group group, int slotIndex){
+        if(group == null || type == null || group.tierCount() == 0) return false;
+        if(slotIndex < 0 || slotIndex >= type.turretSlots.size) return false;
+        if(slotOccupied(slotIndex)) return false;
+        if(!type.hasSlotFor(group.size) || !type.fitsSilhouette(group.size)) return false;
+        return loadoutCost() + group.cost <= type.dorsalBudget();
+    }
+
     /**
      * Mounts a combined module in one slot. Every tier becomes its own weapon mount on that slot,
      * but the group counts as a single module for slot, budget and HUD purposes.
@@ -881,10 +929,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
 
     /** @param onlyTier when greater than zero, only this tier starts active (legacy conversion). */
     public @Nullable GroupedWeaponMount mountGroupAt(WeaponModules.Group group, int slotIndex, int onlyTier){
-        if(group == null || type == null || slotIndex < 0 || slotIndex >= type.turretSlots.size) return null;
-        if(slotOccupied(slotIndex)) return null;
-        if(!type.hasSlotFor(group.size) || !type.fitsSilhouette(group.size)) return null;
-        if(loadoutCost() + group.cost > type.dorsalBudget()) return null;
+        if(!canMountGroupAt(group, slotIndex)) return null;
         TurretSlot slot = type.turretSlots.get(slotIndex);
         GroupedWeaponMount result = new GroupedWeaponMount(group, slotIndex);
 
@@ -904,6 +949,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
             //the group itself pays the budget once, so tier copies carry no dorsal cost
             weapon.dorsalCost = 0f;
             weapon.moduleDisplayName = group.name;
+            applyModuleLevel(weapon, "weapon-" + group.key);
             weapon.groupKey = group.key;
             weapon.groupTier = tier;
             addWeapon(weapon);
@@ -946,6 +992,10 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
     /** @return true if this exact dorsal slot accepts the combat module right now. */
     public boolean canMountWeaponModuleAt(WeaponModules.Definition module, int slotIndex){
         if(module == null || module.weapon == null || type == null) return false;
+        //slotCapacity() asks about definitions: a 1x1 definition of a 2x2 group can never be
+        //installed in a 1x1 slot, so validate the module that mountWeaponModule() really builds
+        WeaponModules.Group group = WeaponModules.groupFor(module);
+        if(group != null) return canMountGroupAt(group, slotIndex);
         if(slotIndex < 0 || slotIndex >= type.turretSlots.size) return false;
         if(!type.hasSlotFor(module.size) || !type.fitsSilhouette(module.size)) return false;
         if(loadoutCost() + module.cost > type.dorsalBudget()) return false;
@@ -956,8 +1006,18 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
             && DorsalGeometry.fitsHull(type, slot.offsetX, slot.offsetY, DorsalGeometry.footprint(module.size));
     }
 
-    /** Adds a weapon mount at runtime. Used for removable dorsal turret modules. */
+    /**
+     * Adds a weapon mount at runtime. Used for removable dorsal turret modules.
+     *
+     * <p>A dorsal module belongs to an air hull, so it must be able to engage aircraft even
+     * when the block or unit it was copied from was ground-only. The bullet is copied here -
+     * the single funnel shared by turrets, native weapon modules and combined groups - so the
+     * original content keeps its own targeting filters.</p>
+     */
     public void addWeapon(Weapon weapon){
+        if(weapon.removable && weapon.bullet != null && !weapon.bullet.collidesAir){
+            weapon.bullet = weapon.bullet.copyForAirModules();
+        }
         WeaponMount mount = weapon.mountType.get(weapon);
         WeaponMount[] next = java.util.Arrays.copyOf(mounts, mounts.length + 1);
         next[mounts.length] = mount;
@@ -1153,6 +1213,10 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      */
     public boolean selectModule(int index){
         if(!moduleFires(index)) return toggleModule(index);
+
+        //Novidades is a sandbox for the whole loadout: picking one weapon to fire alone would
+        //silence the other modules the player is there to test. Support toggles still work.
+        if(TestNewFeaturesMode.active()) return false;
 
         Weapon weapon = weaponModule(index);
         if(weapon == null) return false;

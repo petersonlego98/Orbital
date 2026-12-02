@@ -37,32 +37,6 @@ public class TurretLoadoutSmokeTest{
     }
 
     @Test
-    void demoVariantHasRemovableDuo(){
-        assertEquals(1, UnitTypes.monoDuo.weapons.size);
-        assertTrue(UnitTypes.monoDuo.weapons.first() instanceof TurretWeapon);
-
-        TurretWeapon turret = (TurretWeapon)UnitTypes.monoDuo.weapons.first();
-        assertTrue(turret.removable);
-        assertEquals(1024f, turret.cost(), 0.1f);
-        assertEquals(1024f, UnitTypes.monoDuo.loadoutCost(), 0.1f);
-
-        //the only slot is already occupied
-        assertFalse(UnitTypes.monoDuo.canMount((Turret)Blocks.duo));
-    }
-
-    @Test
-    void flareDemoVariantHasRemovableDuo(){
-        assertEquals(2, UnitTypes.flareDuo.weapons.size);
-        assertTrue(UnitTypes.flareDuo.weapons.contains(weapon -> !(weapon instanceof TurretWeapon)));
-
-        TurretWeapon turret = UnitTypes.flareDuo.weapons.find(weapon -> weapon instanceof TurretWeapon) instanceof TurretWeapon t ? t : null;
-        assertNotNull(turret);
-        assertTrue(turret.removable);
-        assertEquals(1024f, turret.cost(), 0.1f);
-        assertEquals(1, UnitTypes.flareDuo.mountedTurrets());
-    }
-
-    @Test
     void nativeWeaponsAreNotRemovable(){
         assertTrue(UnitTypes.flare.weapons.any());
         assertTrue(UnitTypes.flare.weapons.contains(weapon -> !(weapon instanceof TurretWeapon)));

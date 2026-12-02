@@ -169,12 +169,6 @@ public class TurretLoadouts{
                 s(SupportModuleCategory.pointDefense, 2, 9.45f, -33.08f),
                 s(SupportModuleCategory.mining, 5, -21.07f, -27.14f)
             ));
-
-        //demonstration variants: same hulls, with one 1x1 dorsal slot.
-        setup(UnitTypes.monoDuo, 1.00f, 2304,
-            turrets(t(1, 0f, 0f)), supports());
-        setup(UnitTypes.flareDuo, 1.00f, 2304,
-            turrets(t(1, 0f, 0f)), supports());
     }
 
     /**
@@ -190,13 +184,9 @@ public class TurretLoadouts{
 
         addRemovableDuo(UnitTypes.mono, duo);
         addRemovableDuo(UnitTypes.flare, duo);
-        addRemovableDuo(UnitTypes.monoDuo, duo);
-        addRemovableDuo(UnitTypes.flareDuo, duo);
 
         assignStaticTurretAnchors(UnitTypes.mono);
         assignStaticTurretAnchors(UnitTypes.flare);
-        assignStaticTurretAnchors(UnitTypes.monoDuo);
-        assignStaticTurretAnchors(UnitTypes.flareDuo);
     }
 
     private static void addRemovableDuo(UnitType type, Block duo){

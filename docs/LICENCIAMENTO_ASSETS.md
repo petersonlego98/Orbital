@@ -87,8 +87,8 @@ Procedimento:
 
 - Fontes OFL: manter e incluir `OFL-1.1.txt`.
 - Fonte MIT: manter e incluir o texto MIT.
-- Fonte CC BY-SA 3.0 (`tech.ttf`): manter como obra separada, com atribuição e
-  link da licença; ela não relicencia o jogo.
+- Fonte `tech.ttf`: substituída por Cozette Vector (MIT), com o texto da licença
+  incluído; não há mais share-alike nessa fonte.
 - Fonte de ícones Fontello: tratar como **obra agregada**. Cada conjunto de
   ícones mantém a sua licença; a lista completa fica em
   `THIRD_PARTY_LICENSES/assets.txt`.
@@ -138,7 +138,7 @@ Procedimento:
 | 0 — Congelar | Concluída (auditoria registrada) |
 | 1 — Inventário | Concluída (`tools/audit_assets.py` + `manifest.csv`) |
 | 2 — Classificação | Concluída |
-| 3 — Substituição | Concluída (4 sons substituídos) |
+| 3 — Substituição | Concluída (4 sons incompatíveis, depois 39 sons originais MIT, `tech.ttf` e 29 glifos) |
 | 4 — Fontes/ícones | Concluída (atribuições e licenças registradas) |
 | 5 — Documentação | Concluída |
 | 6 — Automação | Concluída (tarefa Gradle) |

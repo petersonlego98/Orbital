@@ -13,7 +13,6 @@ public class Binding{
     pan = KeyBind.add("pan", KeyCode.mouseForward),
 
     boost = KeyBind.add("boost", KeyCode.shiftLeft),
-    respawn = KeyBind.add("respawn", KeyCode.v),
     control = KeyBind.add("control", KeyCode.controlLeft),
     select = KeyBind.add("select", KeyCode.mouseLeft),
     deselect = KeyBind.add("deselect", KeyCode.mouseRight),
@@ -31,10 +30,6 @@ public class Binding{
     ping = KeyBind.add("ping", KeyCode.p),
 
     rebuildSelect = KeyBind.add("rebuild_select", KeyCode.b),
-    schematicSelect = KeyBind.add("schematic_select", KeyCode.f),
-    schematicFlipX = KeyBind.add("schematic_flip_x", KeyCode.z),
-    schematicFlipY = KeyBind.add("schematic_flip_y", KeyCode.x),
-    schematicMenu = KeyBind.add("schematic_menu", KeyCode.t),
 
     commandMode = KeyBind.add("command_mode", KeyCode.shiftLeft, "command"),
     commandQueue = KeyBind.add("command_queue", KeyCode.mouseMiddle),

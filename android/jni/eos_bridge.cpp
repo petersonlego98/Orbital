@@ -1,0 +1,498 @@
+#include <jni.h>
+#include <string>
+#include <cstring>
+#include <atomic>
+
+#ifdef ORBITAL_EOS_UNAVAILABLE
+//No EOS SDK binary for this ABI: keep the JNI symbols present but inert so the app
+//still installs and runs on 32-bit devices. EosBridge falls back to ArcNet.
+extern "C" {
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeInit(
+    JNIEnv*, jclass, jstring, jstring, jstring, jstring, jstring, jstring) { return JNI_FALSE; }
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeTick(JNIEnv*, jclass) {}
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {}
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeConnectLogin(
+    JNIEnv* env, jclass, jstring, jstring, jint) { return env->NewStringUTF(""); }
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeGetLocalPuid(
+    JNIEnv* env, jclass) { return env->NewStringUTF(""); }
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeSendPacket(
+    JNIEnv*, jclass, jstring, jstring, jbyteArray, jint, jboolean) { return JNI_FALSE; }
+JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeReceivePacket(
+    JNIEnv*, jclass, jobjectArray, jbyteArray) { return 0; }
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeCloseConnection(
+    JNIEnv*, jclass, jstring, jstring) {}
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeCreateLobby(
+    JNIEnv*, jclass, jint) { return JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeJoinLobby(
+    JNIEnv*, jclass, jstring) { return JNI_FALSE; }
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeLeaveLobby(JNIEnv*, jclass) {}
+JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeLobbyStatus(JNIEnv*, jclass) { return 0; }
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeLobbyId(JNIEnv* env, jclass) {
+    return env->NewStringUTF("");
+}
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeLobbyError(JNIEnv* env, jclass) {
+    return env->NewStringUTF("");
+}
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeLobbyOwner(JNIEnv* env, jclass) {
+    return env->NewStringUTF("");
+}
+JNIEXPORT jobjectArray JNICALL Java_orbital_net_EosBridge_nativeLobbyMembers(JNIEnv* env, jclass) {
+    return env->NewObjectArray(0, env->FindClass("java/lang/String"), nullptr);
+}
+JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeLobbyMaxMembers(JNIEnv*, jclass) { return 0; }
+}
+#else
+
+//The SDK headers only exist when the proprietary SDK has been provisioned; the
+//#ifdef branch above is compiled when it has not, so these includes stay here.
+#include "eos_sdk.h"
+#include "eos_init.h"
+#include "eos_connect.h"
+#include "eos_p2p.h"
+#include "eos_lobby.h"
+
+namespace {
+    EOS_HPlatform g_platform = nullptr;
+    EOS_HP2P g_p2p = nullptr;
+    EOS_HConnect g_connect = nullptr;
+    EOS_HLobby g_lobby = nullptr;
+    EOS_ProductUserId g_localPuid = nullptr;
+    EOS_NotificationId g_connRequestNotif = EOS_INVALID_NOTIFICATIONID;
+
+    //0 idle, 1 pending, 2 ready, 3 failed
+    std::atomic<int> g_lobbyStatus{0};
+    std::string g_lobbyId;
+    std::string g_lobbyError;
+
+    std::string jstrToStd(JNIEnv* env, jstring s) {
+        if (!s) return "";
+        const char* chars = env->GetStringUTFChars(s, nullptr);
+        std::string out(chars ? chars : "");
+        if (chars) env->ReleaseStringUTFChars(s, chars);
+        return out;
+    }
+
+    std::string puidToStr(EOS_ProductUserId puid) {
+        if (!EOS_ProductUserId_IsValid(puid)) return "";
+        char buf[EOS_PRODUCTUSERID_MAX_LENGTH + 1] = {0};
+        int32_t len = sizeof(buf);
+        if (EOS_ProductUserId_ToString(puid, buf, &len) == EOS_EResult::EOS_Success) {
+            return std::string(buf);
+        }
+        return "";
+    }
+
+    void setLobbyResult(bool ok, const char* lobbyId, EOS_EResult result) {
+        if (ok && lobbyId && *lobbyId) {
+            g_lobbyId = lobbyId;
+            g_lobbyError.clear();
+            g_lobbyStatus.store(2);
+        } else {
+            g_lobbyId.clear();
+            g_lobbyError = EOS_EResult_ToString(result);
+            g_lobbyStatus.store(3);
+        }
+    }
+
+    void EOS_CALL onIncomingConnectionRequest(const EOS_P2P_OnIncomingConnectionRequestInfo* info) {
+        if (!g_p2p || !info) return;
+        EOS_P2P_AcceptConnectionOptions opts = {};
+        opts.ApiVersion = EOS_P2P_ACCEPTCONNECTION_API_LATEST;
+        opts.LocalUserId = g_localPuid;
+        opts.RemoteUserId = info->RemoteUserId;
+        opts.SocketId = info->SocketId;
+        EOS_P2P_AcceptConnection(g_p2p, &opts);
+    }
+
+    void EOS_CALL onConnectLoginComplete(const EOS_Connect_LoginCallbackInfo* info) {
+        if (info && info->ResultCode == EOS_EResult::EOS_Success) {
+            g_localPuid = info->LocalUserId;
+        }
+    }
+
+    void EOS_CALL onCreateLobby(const EOS_Lobby_CreateLobbyCallbackInfo* info) {
+        if (!info) return;
+        setLobbyResult(info->ResultCode == EOS_EResult::EOS_Success, info->LobbyId, info->ResultCode);
+    }
+
+    void EOS_CALL onJoinLobbyById(const EOS_Lobby_JoinLobbyByIdCallbackInfo* info) {
+        if (!info) return;
+        setLobbyResult(info->ResultCode == EOS_EResult::EOS_Success, info->LobbyId, info->ResultCode);
+    }
+
+    void EOS_CALL onLeaveLobby(const EOS_Lobby_LeaveLobbyCallbackInfo* info) {
+        if (!info) return;
+        if (info->ResultCode == EOS_EResult::EOS_Success) {
+            g_lobbyId.clear();
+            g_lobbyError.clear();
+            g_lobbyStatus.store(0);
+        } else {
+            g_lobbyError = EOS_EResult_ToString(info->ResultCode);
+            g_lobbyStatus.store(3);
+        }
+    }
+
+    EOS_HLobbyDetails copyLobbyDetails() {
+        if (!g_lobby || g_lobbyId.empty() || !EOS_ProductUserId_IsValid(g_localPuid)) return nullptr;
+        EOS_Lobby_CopyLobbyDetailsHandleOptions opts = {};
+        opts.ApiVersion = EOS_LOBBY_COPYLOBBYDETAILSHANDLE_API_LATEST;
+        opts.LobbyId = g_lobbyId.c_str();
+        opts.LocalUserId = g_localPuid;
+        EOS_HLobbyDetails details = nullptr;
+        if (EOS_Lobby_CopyLobbyDetailsHandle(g_lobby, &opts, &details) != EOS_EResult::EOS_Success) {
+            return nullptr;
+        }
+        return details;
+    }
+}
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeInit(
+    JNIEnv* env, jclass,
+    jstring jProductId, jstring jSandboxId, jstring jDeploymentId,
+    jstring jClientId, jstring jClientSecret, jstring jProductName
+) {
+    if (g_platform) return JNI_TRUE;
+
+    std::string productName = jstrToStd(env, jProductName);
+    std::string productId = jstrToStd(env, jProductId);
+    std::string sandboxId = jstrToStd(env, jSandboxId);
+    std::string deploymentId = jstrToStd(env, jDeploymentId);
+    std::string clientId = jstrToStd(env, jClientId);
+    std::string clientSecret = jstrToStd(env, jClientSecret);
+
+    EOS_InitializeOptions initOpts = {};
+    initOpts.ApiVersion = EOS_INITIALIZE_API_LATEST;
+    initOpts.ProductName = productName.c_str();
+    initOpts.ProductVersion = "1.0";
+    if (EOS_Initialize(&initOpts) != EOS_EResult::EOS_Success) {
+        return JNI_FALSE;
+    }
+
+    EOS_Platform_Options platOpts = {};
+    platOpts.ApiVersion = EOS_PLATFORM_OPTIONS_API_LATEST;
+    platOpts.ProductId = productId.c_str();
+    platOpts.SandboxId = sandboxId.c_str();
+    platOpts.DeploymentId = deploymentId.c_str();
+    platOpts.ClientCredentials.ClientId = clientId.c_str();
+    platOpts.ClientCredentials.ClientSecret = clientSecret.c_str();
+    platOpts.Flags = EOS_PF_DISABLE_OVERLAY;
+
+    g_platform = EOS_Platform_Create(&platOpts);
+    if (!g_platform) {
+        //EOS_Initialize already succeeded: undo it or every later init would fail
+        //with EOS_AlreadyInitialized and EOS would stay unavailable for this session.
+        EOS_Shutdown();
+        return JNI_FALSE;
+    }
+
+    g_connect = EOS_Platform_GetConnectInterface(g_platform);
+    g_p2p = EOS_Platform_GetP2PInterface(g_platform);
+    g_lobby = EOS_Platform_GetLobbyInterface(g_platform);
+
+    if (g_p2p) {
+        EOS_P2P_SetRelayControlOptions relayOpts = {};
+        relayOpts.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST;
+        relayOpts.RelayControl = EOS_ERelayControl::EOS_RC_AllowRelays;
+        EOS_P2P_SetRelayControl(g_p2p, &relayOpts);
+    }
+
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeTick(JNIEnv*, jclass) {
+    if (g_platform) {
+        EOS_Platform_Tick(g_platform);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {
+    if (g_p2p && g_connRequestNotif != EOS_INVALID_NOTIFICATIONID) {
+        EOS_P2P_RemoveNotifyPeerConnectionRequest(g_p2p, g_connRequestNotif);
+        g_connRequestNotif = EOS_INVALID_NOTIFICATIONID;
+    }
+    if (g_platform) {
+        EOS_Platform_Release(g_platform);
+        g_platform = nullptr;
+    }
+    EOS_Shutdown();
+    g_p2p = nullptr;
+    g_connect = nullptr;
+    g_lobby = nullptr;
+    g_localPuid = nullptr;
+    g_lobbyStatus.store(0);
+    g_lobbyId.clear();
+    g_lobbyError.clear();
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeConnectLogin(
+    JNIEnv* env, jclass,
+    jstring jDisplayName, jstring jExternalToken, jint credentialType
+) {
+    if (!g_connect) return env->NewStringUTF("");
+
+    std::string displayName = jstrToStd(env, jDisplayName);
+    std::string token = jstrToStd(env, jExternalToken);
+
+    EOS_Connect_Credentials creds = {};
+    creds.ApiVersion = EOS_CONNECT_CREDENTIALS_API_LATEST;
+    creds.Token = token.c_str();
+    creds.Type = static_cast<EOS_EExternalCredentialType>(credentialType);
+
+    EOS_Connect_UserLoginInfo userInfo = {};
+    userInfo.ApiVersion = EOS_CONNECT_USERLOGININFO_API_LATEST;
+    userInfo.DisplayName = displayName.c_str();
+
+    EOS_Connect_LoginOptions loginOpts = {};
+    loginOpts.ApiVersion = EOS_CONNECT_LOGIN_API_LATEST;
+    loginOpts.Credentials = &creds;
+    loginOpts.UserLoginInfo = &userInfo;
+
+    EOS_Connect_Login(g_connect, &loginOpts, nullptr, onConnectLoginComplete);
+    return env->NewStringUTF(puidToStr(g_localPuid).c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeGetLocalPuid(JNIEnv* env, jclass) {
+    std::string puid = puidToStr(g_localPuid);
+    if (!puid.empty() && g_p2p && g_connRequestNotif == EOS_INVALID_NOTIFICATIONID) {
+        EOS_P2P_SocketId socketId = {};
+        socketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
+        std::strncpy(socketId.SocketName, "OrbitalP2P", sizeof(socketId.SocketName) - 1);
+
+        EOS_P2P_AddNotifyPeerConnectionRequestOptions reqOpts = {};
+        reqOpts.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST_API_LATEST;
+        reqOpts.LocalUserId = g_localPuid;
+        reqOpts.SocketId = &socketId;
+        g_connRequestNotif = EOS_P2P_AddNotifyPeerConnectionRequest(g_p2p, &reqOpts, nullptr, onIncomingConnectionRequest);
+    }
+    return env->NewStringUTF(puid.c_str());
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeSendPacket(
+    JNIEnv* env, jclass,
+    jstring jRemotePuid, jstring jSocketName,
+    jbyteArray jData, jint length, jboolean reliable
+) {
+    if (!g_p2p || !EOS_ProductUserId_IsValid(g_localPuid)) return JNI_FALSE;
+    if (!jData || length < 0 || length > env->GetArrayLength(jData)) return JNI_FALSE;
+
+    std::string remoteStr = jstrToStd(env, jRemotePuid);
+    std::string sockStr = jstrToStd(env, jSocketName);
+    EOS_ProductUserId remotePuid = EOS_ProductUserId_FromString(remoteStr.c_str());
+    if (!EOS_ProductUserId_IsValid(remotePuid)) return JNI_FALSE;
+
+    EOS_P2P_SocketId socketId = {};
+    socketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
+    std::strncpy(socketId.SocketName, sockStr.c_str(), sizeof(socketId.SocketName) - 1);
+
+    jbyte* bytes = env->GetByteArrayElements(jData, nullptr);
+    EOS_P2P_SendPacketOptions sendOpts = {};
+    sendOpts.ApiVersion = EOS_P2P_SENDPACKET_API_LATEST;
+    sendOpts.LocalUserId = g_localPuid;
+    sendOpts.RemoteUserId = remotePuid;
+    sendOpts.SocketId = &socketId;
+    sendOpts.Channel = 0;
+    sendOpts.DataLengthBytes = static_cast<uint32_t>(length);
+    sendOpts.Data = bytes;
+    sendOpts.bAllowDelayedDelivery = EOS_TRUE;
+    sendOpts.Reliability = reliable ? EOS_EPacketReliability::EOS_PR_ReliableOrdered
+                                    : EOS_EPacketReliability::EOS_PR_UnreliableUnordered;
+
+    EOS_EResult res = EOS_P2P_SendPacket(g_p2p, &sendOpts);
+    env->ReleaseByteArrayElements(jData, bytes, JNI_ABORT);
+    return res == EOS_EResult::EOS_Success ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_orbital_net_EosBridge_nativeReceivePacket(
+    JNIEnv* env, jclass,
+    jobjectArray outRemotePuid, jbyteArray outBuffer
+) {
+    if (!g_p2p || !EOS_ProductUserId_IsValid(g_localPuid)) return 0;
+
+    EOS_P2P_ReceivePacketOptions recvOpts = {};
+    recvOpts.ApiVersion = EOS_P2P_RECEIVEPACKET_API_LATEST;
+    recvOpts.LocalUserId = g_localPuid;
+    recvOpts.MaxDataSizeBytes = static_cast<uint32_t>(env->GetArrayLength(outBuffer));
+
+    EOS_ProductUserId peer = nullptr;
+    EOS_P2P_SocketId socketId = {};
+    uint8_t channel = 0;
+    uint32_t bytesWritten = 0;
+
+    jbyte* buf = env->GetByteArrayElements(outBuffer, nullptr);
+    EOS_EResult res = EOS_P2P_ReceivePacket(g_p2p, &recvOpts, &peer, &socketId, &channel, buf, &bytesWritten);
+    env->ReleaseByteArrayElements(outBuffer, buf, 0);
+
+    if (res != EOS_EResult::EOS_Success) return 0;
+
+    std::string peerStr = puidToStr(peer);
+    env->SetObjectArrayElement(outRemotePuid, 0, env->NewStringUTF(peerStr.c_str()));
+    return static_cast<jint>(bytesWritten);
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeCloseConnection(
+    JNIEnv* env, jclass,
+    jstring jRemotePuid, jstring jSocketName
+) {
+    if (!g_p2p || !EOS_ProductUserId_IsValid(g_localPuid)) return;
+
+    std::string remoteStr = jstrToStd(env, jRemotePuid);
+    std::string sockStr = jstrToStd(env, jSocketName);
+    EOS_ProductUserId remotePuid = EOS_ProductUserId_FromString(remoteStr.c_str());
+    if (!EOS_ProductUserId_IsValid(remotePuid)) return;
+
+    EOS_P2P_SocketId socketId = {};
+    socketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
+    std::strncpy(socketId.SocketName, sockStr.c_str(), sizeof(socketId.SocketName) - 1);
+
+    EOS_P2P_CloseConnectionOptions closeOpts = {};
+    closeOpts.ApiVersion = EOS_P2P_CLOSECONNECTION_API_LATEST;
+    closeOpts.LocalUserId = g_localPuid;
+    closeOpts.RemoteUserId = remotePuid;
+    closeOpts.SocketId = &socketId;
+    EOS_P2P_CloseConnection(g_p2p, &closeOpts);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeCreateLobby(JNIEnv*, jclass, jint jMaxPlayers) {
+    if (!g_lobby || !EOS_ProductUserId_IsValid(g_localPuid)) return JNI_FALSE;
+
+    uint32_t maxPlayers = static_cast<uint32_t>(jMaxPlayers);
+    if (maxPlayers < 2) maxPlayers = 2;
+    if (maxPlayers > 64) maxPlayers = 64;
+
+    g_lobbyStatus.store(1);
+    g_lobbyId.clear();
+    g_lobbyError.clear();
+
+    EOS_Lobby_CreateLobbyOptions opts = {};
+    opts.ApiVersion = EOS_LOBBY_CREATELOBBY_API_LATEST;
+    opts.LocalUserId = g_localPuid;
+    opts.MaxLobbyMembers = maxPlayers;
+    opts.PermissionLevel = EOS_ELobbyPermissionLevel::EOS_LPL_PUBLICADVERTISED;
+    opts.bPresenceEnabled = EOS_FALSE;
+    opts.bAllowInvites = EOS_TRUE;
+    opts.BucketId = "orbital";
+    opts.bDisableHostMigration = EOS_TRUE;
+    opts.bEnableRTCRoom = EOS_FALSE;
+    opts.bEnableJoinById = EOS_TRUE;
+
+    EOS_Lobby_CreateLobby(g_lobby, &opts, nullptr, onCreateLobby);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeJoinLobby(JNIEnv* env, jclass, jstring jLobbyId) {
+    if (!g_lobby || !EOS_ProductUserId_IsValid(g_localPuid)) return JNI_FALSE;
+
+    std::string lobbyId = jstrToStd(env, jLobbyId);
+    if (lobbyId.empty() || lobbyId.size() >= EOS_LOBBY_MAX_LOBBYIDOVERRIDE_LENGTH) return JNI_FALSE;
+
+    g_lobbyStatus.store(1);
+    g_lobbyId.clear();
+    g_lobbyError.clear();
+
+    EOS_Lobby_JoinLobbyByIdOptions opts = {};
+    opts.ApiVersion = EOS_LOBBY_JOINLOBBYBYID_API_LATEST;
+    opts.LobbyId = lobbyId.c_str();
+    opts.LocalUserId = g_localPuid;
+    opts.bPresenceEnabled = EOS_FALSE;
+
+    EOS_Lobby_JoinLobbyById(g_lobby, &opts, nullptr, onJoinLobbyById);
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeLeaveLobby(JNIEnv*, jclass) {
+    if (!g_lobby || g_lobbyId.empty() || !EOS_ProductUserId_IsValid(g_localPuid)) return;
+
+    EOS_Lobby_LeaveLobbyOptions opts = {};
+    opts.ApiVersion = EOS_LOBBY_LEAVELOBBY_API_LATEST;
+    opts.LocalUserId = g_localPuid;
+    opts.LobbyId = g_lobbyId.c_str();
+    EOS_Lobby_LeaveLobby(g_lobby, &opts, nullptr, onLeaveLobby);
+}
+
+JNIEXPORT jint JNICALL
+Java_orbital_net_EosBridge_nativeLobbyStatus(JNIEnv*, jclass) {
+    return g_lobbyStatus.load();
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeLobbyId(JNIEnv* env, jclass) {
+    return env->NewStringUTF(g_lobbyId.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeLobbyError(JNIEnv* env, jclass) {
+    return env->NewStringUTF(g_lobbyError.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeLobbyOwner(JNIEnv* env, jclass) {
+    EOS_HLobbyDetails details = copyLobbyDetails();
+    if (!details) return env->NewStringUTF("");
+
+    EOS_LobbyDetails_GetLobbyOwnerOptions opts = {};
+    opts.ApiVersion = EOS_LOBBYDETAILS_GETLOBBYOWNER_API_LATEST;
+    std::string owner = puidToStr(EOS_LobbyDetails_GetLobbyOwner(details, &opts));
+    EOS_LobbyDetails_Release(details);
+    return env->NewStringUTF(owner.c_str());
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_orbital_net_EosBridge_nativeLobbyMembers(JNIEnv* env, jclass) {
+    jclass stringClass = env->FindClass("java/lang/String");
+    if (!stringClass) return nullptr;
+
+    EOS_HLobbyDetails details = copyLobbyDetails();
+    if (!details) return env->NewObjectArray(0, stringClass, nullptr);
+
+    EOS_LobbyDetails_GetMemberCountOptions countOpts = {};
+    countOpts.ApiVersion = EOS_LOBBYDETAILS_GETMEMBERCOUNT_API_LATEST;
+    uint32_t count = EOS_LobbyDetails_GetMemberCount(details, &countOpts);
+    if (count > 64) count = 64;
+
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(count), stringClass, nullptr);
+    EOS_LobbyDetails_GetMemberByIndexOptions memberOpts = {};
+    memberOpts.ApiVersion = EOS_LOBBYDETAILS_GETMEMBERBYINDEX_API_LATEST;
+    for (uint32_t i = 0; i < count; ++i) {
+        memberOpts.MemberIndex = i;
+        std::string puid = puidToStr(EOS_LobbyDetails_GetMemberByIndex(details, &memberOpts));
+        env->SetObjectArrayElement(result, static_cast<jsize>(i), env->NewStringUTF(puid.c_str()));
+    }
+
+    EOS_LobbyDetails_Release(details);
+    return result;
+}
+
+JNIEXPORT jint JNICALL
+Java_orbital_net_EosBridge_nativeLobbyMaxMembers(JNIEnv*, jclass) {
+    EOS_HLobbyDetails details = copyLobbyDetails();
+    if (!details) return 0;
+
+    EOS_LobbyDetails_CopyInfoOptions infoOpts = {};
+    infoOpts.ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST;
+    EOS_LobbyDetails_Info* info = nullptr;
+    jint maxMembers = 0;
+    if (EOS_LobbyDetails_CopyInfo(details, &infoOpts, &info) == EOS_EResult::EOS_Success && info) {
+        maxMembers = static_cast<jint>(info->MaxMembers);
+        EOS_LobbyDetails_Info_Release(info);
+    }
+
+    EOS_LobbyDetails_Release(details);
+    return maxMembers;
+}
+
+} // extern "C"
+
+#endif // ORBITAL_EOS_UNAVAILABLE

@@ -49,7 +49,13 @@ public final class SquadSectorGenerator{
 
         Point2[] cells = coreCells();
         Team[] teams = teams();
-        Block[] ores = {Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium};
+        Block[] ores = {
+            Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium,
+            Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+            Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+            Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+        };
 
         for(int i = 0; i < 4; i++){
             int cx = cells[i].x, cy = cells[i].y;

@@ -223,7 +223,7 @@ A intenção é competir com uma experiência diferente, não reproduzir nomes, 
 - Na retirada, a carga restante no núcleo é recolhida automaticamente antes do save, evitando duplicação.
 - Finalizar a expedição fora de Gier avisa que a carga continua na base e só pode ser recolhida entrando na expedição.
 
-O inventário global ainda não é consumido por custos de construção, fabricação de naves ou preparação de expedições. A personalização da nave principal, a economia de equipamentos e as naves de apoio dedicadas continuam como etapas posteriores. A pilotagem e a mineração usam os sistemas de unidade e `MinerAI` já existentes no motor.
+O inventário global ainda não é consumido por custos de construção, fabricação de naves ou preparação de expedições. A personalização da nave por torretas, módulos dorsais e placas já existe (`TurretLoadoutDialog`); a economia de equipamentos e as naves de apoio dedicadas continuam como etapas posteriores. A pilotagem e a mineração usam os sistemas de unidade e `MinerAI` já existentes no motor.
 
 ### Próximo recorte de protótipo
 
@@ -270,7 +270,7 @@ O próximo ciclo deve dar uso ao inventário global: custos para preparar expedi
 6. Quais recursos podem ser minerados em asteroides e produzidos nos planetas?
 7. Quais tipos de armas, efeitos e interações entre tropas estarão disponíveis primeiro?
 8. Uma nave destruída é perdida, resgatada ou reparada?
-9. O combate será exclusivamente individual no primeiro lançamento ou terá cooperação mais tarde?
+9. Como o multiplayer já existente (Battle Royale de 1 a 8 jogadores com bots) se conecta às expedições e à cooperação entre jogadores?
 10. Qual é o escopo inicial de planetas e expedições?
 
 ---

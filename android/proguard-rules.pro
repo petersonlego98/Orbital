@@ -22,3 +22,13 @@
 -dontwarn javax.naming.**
 # CpuMonitor reaches ManagementFactory reflectively and handles its absence at runtime.
 -dontwarn java.lang.management.**
+
+# Google Play Games Services v2
+-keep class com.google.android.gms.games.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-dontwarn com.google.android.gms.**
+
+# Epic Online Services (EOS) Android SDK
+-keep class com.epicgames.mobile.eossdk.** { *; }
+-dontwarn com.epicgames.mobile.eossdk.**

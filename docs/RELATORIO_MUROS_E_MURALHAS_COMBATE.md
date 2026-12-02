@@ -26,7 +26,9 @@ Este relatório lista **somente os muros/muralhas que possuem pelo menos um atri
 
 **Resultado: 15 blocos** (8 famílias, contando as versões 1x1 e 2x2) atendem ao critério.
 
-> Todos os muros usam o multiplicador global `wallHealthMultiplier = 4` (`Blocks.java:1706`), então a vida final é `vida base × 4` (e `× 4` novamente na versão 2x2).
+> Todos os muros usam o multiplicador global `wallHealthMultiplier = 4` (`Blocks.java:1435`), então a vida final é `vida base × 4` (e `× 4` novamente na versão 2x2).
+>
+> **Atualização:** as muralhas 2x2 (inclusive as com atributos de combate desta lista e o `shielded-wall`) passaram a existir somente como **módulos de armadura dorsal**, escondidas da construção normal. Os muros 1x1 e as variantes grandes de sucata continuam como blocos colocáveis.
 
 ---
 
@@ -101,7 +103,7 @@ if(Mathf.chance(lightningChance)){
 
 ## 3. Tabela-resumo dos 15 blocos
 
-Vida já com o multiplicador global. Custo é o custo de construção da versão indicada.
+Vida já com o multiplicador global. Custo é o da versão indicada (receita do módulo, no caso das muralhas 2x2 que não são mais colocáveis).
 
 | Bloco (pt-BR) | ID | Tam. | Vida | Custo | Atributo(s) de combate |
 |---|---|---:|---:|---|---|
@@ -237,7 +239,7 @@ Vida já com o multiplicador global. Custo é o custo de construção da versão
 
 | Conteúdo | Arquivo / linha |
 |---|---|
-| Multiplicador global de vida | `core/src/orbital/content/Blocks.java:1706` |
+| Multiplicador global de vida | `core/src/orbital/content/Blocks.java:1435` |
 | Plastânio (1x1 / 2x2) | `Blocks.java:1731–1746` |
 | Fase (1x1 / 2x2) | `Blocks.java:1759–1772` |
 | Surto (1x1 / 2x2) | `Blocks.java:1774–1785` |
@@ -267,7 +269,7 @@ Vida já com o multiplicador global. Custo é o custo de construção da versão
 4. **Plastânio é binário:** se o inimigo usa laser, ele é obrigatório; se não usa, é um muro caro e comum. Isso é bom para composição de inimigos, mas pede leitura clara do inimigo antes da onda.
 5. **A Fase tem um corte brusco em 10 de dano.** Projéteis abaixo disso são 100% refletidos, acima caem rápido. É um atributo fácil de entender na prática e difícil de explicar no papel.
 6. **O Muro Blindado é o único que introduz custo operacional contínuo** (energia). É o candidato natural a “muro de elite” e o mais interessante para o design de setores, porque obriga a proteger a rede elétrica junto com a parede.
-7. **As versões 2x2 são puramente multiplicativas** em todos os casos: mesma propriedade, 4x vida e 4x custo. Não há ganho de atributo por tamanho — apenas economia de espaço.
+7. **Como defesa de bloco, as versões 2x2 são puramente multiplicativas**: mesma propriedade, 4x vida e 4x custo, sem ganho de atributo por tamanho. Fora disso, as muralhas 2x2 passaram a ser módulos de armadura dorsal e não são mais colocadas como bloco normal.
 
 ---
 

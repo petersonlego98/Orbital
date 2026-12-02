@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Orbital</string>
+    <!-- Google Play Games Services project ID (from Play Console → Play Games Services → Configuration).
+         Play Games stays enabled: it carries achievements and the Novidades cloud save. -->
+    <string name="game_services_project_id" translatable="false">774194875196</string>
+
+    <!-- Cloudflare, Supabase, Epic Online Services and the Google web client ID are configured
+         only through local.properties (gitignored), via resValue in android/build.gradle.
+         The defaults there are empty and all three services are off by default.
+         Never put an endpoint, an app id or a secret in this tracked file. -->
 </resources>

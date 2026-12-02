@@ -223,19 +223,9 @@ public class HintsFragment{
             () -> control.input.commandMode && control.input.selectedUnits.size > 0 && control.input.selectedUnits.first().controller() instanceof CommandAI ai && ai.targetPos != null
         ),
 
-        respawn(visibleMobile,
-            () -> !player.dead() && !player.unit().spawnedByCore,
-            () -> !player.dead() && player.unit().spawnedByCore
-        ),
-
         launch(
             () -> (isTutorial.get() || Vars.state.rules.sector == SectorPresets.onset.sector) && state.rules.sector.isCaptured(),
             () -> ui.planet.isShown()
-        ),
-
-        schematicSelect(visibleDesktop,
-            () -> ui.hints.placedBlocks.contains(Blocks.router) || ui.hints.placedBlocks.contains(Blocks.ductRouter),
-            () -> Core.input.keyRelease(Binding.schematicSelect) || Core.input.keyTap(Binding.pick)
         ),
 
         conveyorPathfind(
@@ -246,11 +236,6 @@ public class HintsFragment{
         boost(visibleDesktop,
             () -> !player.dead() && player.unit().type.canBoost,
             () -> Core.input.keyDown(Binding.boost)
-        ),
-
-        blockInfo(
-            () -> control.input.block == Blocks.graphitePress,
-            () -> ui.content.isShown()
         ),
 
         derelict(

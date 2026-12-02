@@ -6,6 +6,9 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.noise.*;
 import orbital.content.*;
+
+import java.io.IOException;
+import java.util.Arrays;
 import orbital.entities.units.WeaponMount;
 import orbital.game.Rules.TeamRule;
 import orbital.game.EventType.*;
@@ -20,25 +23,40 @@ import orbital.world.blocks.environment.*;
 import static orbital.Vars.*;
 
 /**
- * 8x8 battle royale: a 512x512 sector split into eight team regions. There are no cores - every
- * team starts with a squad of units grouped inside its own region. Vanilla core-based victory is
- * disabled; the last team with living units wins.
+ * Battle Royale Multiplayer: a coreless sector split into one region per player. A player count
+ * from 1 to 8 is chosen before the match; each number is one participant, not one team. Empty
+ * slots can be filled by the combat AI. Vanilla core victory is disabled and the last living
+ * player wins.
  */
 public final class BattleRoyaleMode{
     /** Name used by the Gamemode preset / rules.modeName. */
     public static final String rulesName = "battle-royale";
-    /** Grid is 8x8 cells, used only to size the map. */
+    /** Grid size used to dimension the map only. */
     public static final int grid = 8;
-    /** Number of competing teams, and of spawn regions. */
-    public static final int teams = 8;
+    /** Number of players participating, and of spawn regions. */
+    public static int teams = 8;
     /** Size of one cell, in tiles. */
     public static final int cellSize = 64;
     /** Full map size, in tiles. */
     public static final int mapSize = grid * cellSize;
-    /** Regions are laid out as 4 columns x 2 rows. */
-    public static final int regionColumns = 4, regionRows = 2;
-    /** Units each team starts with in its region. */
-    public static final int squadSize = 6;
+    /** Regions are laid out to fit the chosen player count. */
+    public static int regionColumns = 4, regionRows = 2;
+    /** Each player starts with one hull; modules are collected from the floor. */
+    public static final int squadSize = 1;
+    /** Whether empty player slots are driven by the combat AI. */
+    public static boolean fillWithBots = true;
+    /** Region layout indexed by player count (1..8). */
+    private static final int[][] regionLayouts = {
+        {1, 1}, {2, 1}, {3, 1}, {2, 2}, {3, 2}, {3, 2}, {4, 2}, {4, 2}
+    };
+
+    /** Selects the player count before a match starts. */
+    public static void setPlayers(int count){
+        int n = Mathf.clamp(count, 1, 8);
+        teams = n;
+        regionColumns = regionLayouts[n - 1][0];
+        regionRows = regionLayouts[n - 1][1];
+    }
 
     /** The teams in the battle; index 0 is the player's team. */
     private static final Team[] battleTeams = {
@@ -64,9 +82,9 @@ public final class BattleRoyaleMode{
         return battleTeams[(row * grid + col) % teams];
     }
 
-    /** @return the competing teams, index 0 being the player's. */
+    /** @return the competing players' teams, index 0 being the local player's. */
     public static Team[] teams(){
-        return battleTeams;
+        return Arrays.copyOf(battleTeams, teams);
     }
 
     /** @return the centre of a team's spawn region, in world coordinates. */
@@ -81,7 +99,7 @@ public final class BattleRoyaleMode{
      * eight teams are controlled by humans.
      */
     public static void applyRules(Rules rules){
-        applyRules(rules, true); //local showcase: 1 human + 7 AI squads
+        applyRules(rules, fillWithBots);
     }
 
     /** @param aiTeams whether the seven non-player teams should be driven by the combat AI. */
@@ -103,10 +121,10 @@ public final class BattleRoyaleMode{
         //no possession: every pilot fights only its own hull in the 8x8 arena
         rules.possessionAllowed = false;
 
-        //In multiplayer every team is human; pvp also makes Team.isAI() false for all teams.
+        //In multiplayer every slot is human; pvp also makes Team.isAI() false for all teams.
         if(!aiTeams){
             rules.pvp = true;
-            for(Team team : battleTeams){
+            for(Team team : teams()){
                 TeamRule rule = rules.teams.get(team);
                 rule.rtsAi = false;
                 rule.infiniteResources = false;
@@ -117,7 +135,7 @@ public final class BattleRoyaleMode{
 
         //AI squads use the ordinary combat controller, which attacks nearby enemies without
         //needing buildings. RTS AI needs cores/buildings to find targets, so it stays off.
-        for(Team team : battleTeams){
+        for(Team team : teams()){
             TeamRule rule = rules.teams.get(team);
             rule.rtsAi = false;
             rule.aiCoreSpawn = false;
@@ -129,7 +147,7 @@ public final class BattleRoyaleMode{
     public static Map map(){
         if(battleMap == null){
             battleMap = new Map(StringMap.of(
-                "name", Core.bundle.get("mode.battleRoyale.map", "Battle Royale 8x8"),
+                "name", Core.bundle.get("mode.battleRoyale.map", "Battle Royale Multiplayer"),
                 "author", "Orbital"
             ));
             battleMap.width = mapSize;
@@ -216,6 +234,39 @@ public final class BattleRoyaleMode{
         control.playMap(map, rules, false, false);
     }
 
+    /**
+     * Starts a hosted battle-royale match for real players.
+     *
+     * <p>The local player opens the server and the match goes live as soon as the map loads,
+     * without the loadout wizard: the players that join through the EOS lobby land straight
+     * in the fight. The player count is the one chosen in the setup dialog.</p>
+     *
+     * @param players how many humans take part (1..8)
+     * @param port    the port opened for the plain TCP fallback connection
+     */
+    public static void startHostedMatch(int players, int port){
+        setPlayers(players);
+        fillWithBots = false;
+        installListener();
+
+        //no wizard here: the fight is live as soon as the map loads
+        setupOpen = false;
+        battleStarted = false;
+
+        Rules rules = Gamemode.battleRoyale.apply(new Rules());
+        applyRules(rules, false);
+
+        try{
+            net.host(port);
+            if(player != null) player.admin = true;
+        }catch(IOException e){
+            Log.err("[battle-royale] could not open the server: @", Strings.getSimpleMessage(e));
+            return;
+        }
+
+        control.playMap(map(), rules, false, false);
+    }
+
     private static void onNewGame(){
         if(!active()) return;
 
@@ -231,8 +282,9 @@ public final class BattleRoyaleMode{
             }
         }
 
-        //Position the local player in its OWN team's region (single-player or joining client).
-        if(player != null && !net.server()){
+        //Position the local player in its OWN team's region (single-player, joining client or host).
+        //The dedicated server has no local player, so it is skipped.
+        if(player != null){
             float[] center = regionCenter(teamIndex(player.team()));
             player.set(center[0], center[1]);
             Core.camera.position.set(center[0], center[1]);
@@ -249,7 +301,7 @@ public final class BattleRoyaleMode{
 
     /** Spawns one squad per team, clustered inside the team's region. */
     private static void spawnSquads(){
-        for(int i = 0; i < battleTeams.length; i++){
+        for(int i = 0; i < teams; i++){
             Team team = battleTeams[i];
             float[] centre = regionCenter(i);
             //AI squads need dorsal anchors so they can collect every support category too.
@@ -288,9 +340,11 @@ public final class BattleRoyaleMode{
     private static void checkVictory(){
         if(!active() || !battleStarted || state.gameOver || net.client()) return;
 
+        if(teams <= 1) return; //a solo match has no "last player standing" to decide
+
         Team last = null;
         int alive = 0;
-        for(Team team : battleTeams){
+        for(Team team : teams()){
             Teams.TeamData data = team.data();
             if(data == null || data.units == null || data.units.size == 0) continue;
             alive++;
@@ -391,17 +445,30 @@ public final class BattleRoyaleMode{
                 }
             }
 
+            Block[] ores = {
+                Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium, Blocks.oreThorium,
+                Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+                Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+                Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
+                Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+            };
+            //rarer minerals are less likely to be picked for a region
+            Seq<Block> weighted = new Seq<>();
+            for(Block ore : ores){
+                int weight = switch(ItemRarity.of(ore)){
+                    case common -> 3;
+                    case rare -> 2;
+                    case legendary -> 1;
+                };
+                for(int w = 0; w < weight; w++) weighted.add(ore);
+            }
             for(int k = 0; k < 5; k++){
                 int ox = cx + rand.random(-11, 11), oy = cy + rand.random(-11, 11);
-                Block ore = switch(k % 3){
-                    case 0 -> Blocks.oreCopper;
-                    case 1 -> Blocks.oreLead;
-                    default -> Blocks.oreCoal;
-                };
+                Block ore = weighted.random(rand);
                 for(int y = oy - 3; y <= oy + 3; y++){
                     for(int x = ox - 3; x <= ox + 3; x++){
                         if(tiles.in(x, y) && Mathf.within(x, y, ox, oy, 3f)){
-                            tiles.getn(x, y).setFloor((Floor)ore);
+                            tiles.getn(x, y).setOverlay(ore);
                         }
                     }
                 }

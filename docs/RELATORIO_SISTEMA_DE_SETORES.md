@@ -230,7 +230,7 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 | Eventos de setor | Lançamento, captura, invasão, loadout e turno | Ativo | Alto |
 | Hooks de gerador | Ações ao capturar, perder e antes de salvar | Ativo | Médio |
 | Ferramentas de editor | Geração de setor e seleção de setor | Disponível | Baixo |
-| Multiplayer | Sincronização básica de regras e captura | Parcial | Baixo |
+| Multiplayer | Battle Royale de 1 a 8 jogadores com bots, lobbies EOS/P2P e loot autoritativo | Ativo | Baixo |
 | Conquistas/Steam | Conquistas ligadas à campanha antiga | Legado | Baixo |
 
 ---
@@ -257,6 +257,7 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 - geração de ondas em Gier;
 - iluminação de dia/noite em Quatia;
 - relógio de expedição, coleta de carga e inventário global;
+- Battle Royale Multiplayer de 1 a 8 jogadores com bots, lobbies EOS/P2P e loot autoritativo;
 - notificações e HUD.
 
 **O que está pronto no motor, mas dorme no Orbital:**
@@ -480,7 +481,7 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 | Economia sem sorvedouros | Inventário global acumula sem uso | Definir custos de expansão, naves e expedições |
 | Performance com muitos setores | Muitos arcos e painéis podem pesar | Testar limites e virtualizar a lista |
 | Eventos incompletos | Alguns fluxos não têm gancho confiável | Revisar eventos antes de plugar sistemas |
-| Multiplayer parcial | Se não for prioridade, adiciona complexidade | Decidir cedo se o jogo será single-player |
+| Multiplayer presente no Battle Royale | Uso em colônias e expedições ainda não foi decidido | Definir se setores serão compartilhados |
 
 ---
 
@@ -493,7 +494,7 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 5. **Quantas expedições podem ficar ativas ao mesmo tempo?** O relógio é por estrela ou global?
 6. **O que acontece com a frota e a carga quando o prazo vence?** Perde, resgata ou mantém?
 7. **A progressão será árvore, missões ou nível de colônia?**
-8. **O jogo será single-player ou terá multiplayer?**
+8. **Como o multiplayer já existente se conecta a colônias e expedições?**
 9. **Serpulo e Erekir continuam como corpos visuais ou serão removidos?**
 10. **Qual é o papel dos setores múltiplos?** Território, rotas ou apenas organização?
 

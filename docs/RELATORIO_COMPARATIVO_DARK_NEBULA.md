@@ -11,9 +11,9 @@
 
 | | Dark Nebula | Orbital |
 |---|---|---|
-| Gênero | Estratégia espacial online persistente, servidor compartilhado, corporações | Automação/sandbox tático (derivado de Mindustry), jogo local com online opcional |
+| Gênero | Estratégia espacial online persistente, servidor compartilhado, corporações | Automação/sandbox tático (derivado de Mindustry), jogo local com multiplayer online por lobbies EOS/P2P (Play Games/Cloudflare) |
 | Plataformas | Android, iOS, console (PS/Xbox), Windows via loja | Windows 10/11 64 bits e Android 7+ (mesmo código base) |
-| Escala | Galáxia persistente com estados Amarelo/Vermelho/Azul/Branco/Quântico; até 20 jogadores | Mapa 2D por partida; modos sobrevivência, sandbox, ataque, PvP, Novidades e Battle Royale 8x8 |
+| Escala | Galáxia persistente com estados Amarelo/Vermelho/Azul/Branco/Quântico; até 20 jogadores | Mapa 2D por partida; modos sobrevivência, sandbox, ataque, PvP, Novidades e Battle Royale de 1 a 8 jogadores (mapa 8x8) |
 | Unidade de progressão | Império: navios (Battleship/Miner/Transport), estações, planetas, módulos e Corporação | Cascos de unidade, edifícios, tech tree, módulos dorsais e nível de edifício |
 | Tempo | Sessões curtas + guerras de dias (White Star 5 d, Quantum Star meses) | Partida por sessão; sessão de teste descartável no modo Novidades |
 
@@ -67,9 +67,9 @@
 - `UnitType.turretSlots` e `UnitType.supportAnchors` são posições calibradas por casco (ex.: `mono` 1 slot; `quad` 2 slots + 9 âncoras; `oct` 5 slots + âncoras).
 - Orçamento dorsal: `dorsalBudget() = spriteArea() * 0.5 * loadoutBudgetMultiplier` (ex.: `oct` tem multiplicador 0,85 e área 160.000 px²).
 - Validação usa `DorsalGeometry.fitsHull`, `fitsSilhouette`, sobreposição por footprint desenhado e compatibilidade de munição (`ammoCompatible`). Âncoras de categorias diferentes podem compartilhar a mesma coordenada, mas só um módulo é instalado por posição.
-- No HUD: barra inferior com **uma célula por grupo de módulos idênticos (selo ×N)**, barra de recarga/calor, teclas numéricas, alternância automático/manual, botão de soltar (X vermelho no 8x8).
+- No HUD: barra inferior com **uma célula por grupo de módulos idênticos (selo ×N)**, barra de recarga/calor, teclas numéricas, alternância automático/manual, botão de soltar (X vermelho no Battle Royale).
 - Pools de suprimento derivados dos módulos: **munição, líquido e energia** (`ModuleSupply` / `ModuleSupplies`); energia é leitura, não gasto.
-- No Battle Royale 8x8, módulos caídos no setor são instalados por clique/toque e podem ser soltos de volta.
+- No Battle Royale de 1 a 8 jogadores, módulos caídos no setor são instalados por clique/toque e podem ser soltos de volta; o host replica o loot aos clientes.
 
 ### 3.3 Progressão e construção no Orbital
 
@@ -78,8 +78,8 @@
 - **Fábricas de unidades aéreas (e o ship-fabricator de Erekir) evoluem por nível**: T1→T5 trocando o sprite pelo do reconstrutor correspondente, pagando o custo da receita; podem montar qualquer casco de tier ≤ nível e evoluir uma unidade alimentada (consome a unidade + recursos, com progresso). Reconstrutores continuam construíveis para ground/naval.
 - **Nível de edifício** (`BuildingLevels`, até **100**): custo escala a partir dos requisitos do bloco, pago do núcleo, com evolução cronometrada; torretas, silos e núcleos aplicam multiplicadores.
 - **Construção manual**: o jogador coloca cada edifício pelo menu; não há planejador que escolha fontes, unloaders ou transporte automaticamente. No modo Novidades a construção é **gratuita** (recursos infinitos por time, sem alcance ilimitado nem mudança de gamemode).
-- Modos: sobrevivência, sandbox, ataque, PvP, editor, **Novidades** (showcase com tutorial e Ferramentas de teste) e **Battle Royale 8x8**.
-- Extras técnicos: tech tree, esquemáticos, editor de mapas, lógica por script, mods via JAR, replay de eventos, RNG determinístico por tick, suporte OpenGL/Vulkan, multiplayer via ArcNet/relay Cloudflare opcional, política de privacidade sem telemetria.
+- Modos: sobrevivência, sandbox, ataque, PvP, editor, **Novidades** (showcase com tutorial e Ferramentas de teste) e **Battle Royale de 1 a 8 jogadores** (bots nas vagas).
+- Extras técnicos: tech tree, esquemáticos, editor de mapas, lógica por script, mods via JAR, replay de eventos, RNG determinístico por tick, suporte OpenGL/Vulkan, multiplayer por lobbies EOS/P2P com identidade Play Games e ponte Cloudflare (ArcNet/relay opcional), política de privacidade sem telemetria.
 
 ---
 
@@ -108,7 +108,7 @@
 4. **Sistema de slots/âncoras com geometria real** — footprint, silhueta, sobreposição, orçamento dorsal e compatibilidade de munição; o Dark Nebula usa slots fixos por tipo de nave sem geometria.
 5. **Módulos idênticos agrupados (×N)** e controle por número/auto-alvo, com barra de recarga individual — o Dark Nebula trata módulos como slots independentes.
 6. **Construção gratuita no modo Novidades** — resources infinitos por time para testar sem economia, mantendo regras normais de alcance e velocidade.
-7. **Battle Royale 8x8 com loot de módulos pelo chão**, sem núcleos, última esquadra viva vence.
+7. **Battle Royale de 1 a 8 jogadores com loot de módulos autoritativo pelo chão**, sem núcleos, última esquadra viva vence.
 8. **Cadeia produtiva montada à mão** — o jogador escolhe minério, crafter, energia e transporte; o Dark Nebula foca em operações manuais assíncronas.
 9. **Lógica programável, esquemáticos, editor de mapas e mods via JAR**, além de replay de eventos e RNG determinístico por tick — ferramentas de criação ausentes no DN.
 10. **Arquitetura multiplataforma real (Windows + Android) com um único código base**, OpenGL e Vulkan, e **privacidade sem telemetria** (política pública no próprio jogo).
@@ -257,11 +257,11 @@ Cada tabela compara o mecanismo correspondente nos dois jogos. "Equivalência" m
 | Categoria exclusiva | COMBAT só em Battleship | Uma por categoria de suporte; `armor` empilha | Parcial |
 | Veredito | Simples e legível | Poderoso e complexo | Diferente, não inferior |
 
-### E11 — Loot e aleatoriedade (artefatos ↔ drops do 8x8)
+### E11 — Loot e aleatoriedade (artefatos ↔ drops do Battle Royale)
 
 | Aspecto | Dark Nebula | Orbital | Equivalência |
 |---|---|---|---|
-| Origem | Red Stars (10 min, supernova) | Battle Royale 8x8 (32 drops iniciais + 1 a cada 30 s) | Análogo |
+| Origem | Red Stars (10 min, supernova) | Battle Royale de 1 a 8 jogadores (4 drops iniciais por região, 4–32 no total, + 1 a cada 30 s; loot autoritativo do host) | Análogo |
 | Tipos | 6 tipos de artefato (WEAPON, SHIELD, COMBAT, DRONE, MINING, TRANSPORT) | 11 tipos de `ModuleDropKind` (inclui `mining` e `weapon`) | Orbital mais granular |
 | Resultado | Research → blueprints | Instala o módulo direto no casco | Diferente |
 | Risco | Naves pegas na supernova são perdidas | Sem núcleos; última esquadra viva | Diferente |

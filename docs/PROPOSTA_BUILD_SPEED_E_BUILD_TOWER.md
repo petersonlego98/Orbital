@@ -136,7 +136,7 @@ O ponto importante é que o Build Tower não “dá `buildSpeed`” para uma uni
 
 ## 3. Por que isso não é suporte dorsal hoje
 
-As categorias atuais são `repair`, `overdrive` e `force`, com a proposta `field` registrada em outro documento.
+As categorias atuais são `repair`, `overdrive`, `force`, `tractor`, `pointDefense`, `unitRepair`, `liquid`, `transport`, `mining` e `armor`; `field` e `build` seguem como propostas registradas em outros documentos.
 
 - `buildSpeed` não é uma `Ability`; é uma estatística de casco.
 - O Build Tower não é um bloco de suporte dorsal; é um bloco de mapa com consumo de energia e líquido.
@@ -265,7 +265,7 @@ Por isso, `build-range-projector` não é um efeito trivial: seria necessário i
 
 ### 6.4 Integração com `SupportMount`
 
-`SupportMount.createAbility` hoje reconhece apenas `MendProjector`, `OverdriveProjector` e `ForceProjector`. A trilha `build` exigiria:
+`SupportMount.createAbility` hoje reconhece vários tipos de bloco (`MendProjector`, `RepairTurret`, `RegenProjector`, `ShockwaveTower`, `RepairTower`, `TractorBeamTurret`, `PointDefenseTurret`, `LiquidTurret`, `MassDriver`, `OverdriveProjector`, `ForceProjector` e brocas), mas nenhum com efeito de construção. A trilha `build` exigiria:
 
 - um caso para o bloco de construção;
 - criação da ability/status correspondente;

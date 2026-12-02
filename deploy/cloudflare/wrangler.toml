@@ -4,3 +4,49 @@ compatibility_date = "2026-11-21"
 
 # 100% free tier: no Durable Objects (paid), no D1 (100k writes/day cap).
 # One SSE request per client; room state lives in Worker memory.
+#
+# Optional KV namespace for durable player state used by /api/bootstrap and /api/sync.
+# Create with `wrangler kv namespace create PLAYER_STATE`, then uncomment and fill the id:
+# [[kv_namespaces]]
+# binding = "PLAYER_STATE"
+# id = "<namespace-id>"
+#
+# Secrets (set with `wrangler secret put`, never commit values):
+#   GOOGLE_CLIENT_ID     - Web OAuth client: audience for /token and for CloudSync JWT verification
+#   GOOGLE_CLIENT_SECRET - secret of that same web client (only /token needs it)
+#
+# Rate Limiting API (requires wrangler >= 4.36.0). Limits are approximate, per Cloudflare
+# location. namespace_id must be a positive integer unique to this account; do NOT reuse
+# these ids if you deploy a second Worker with the same keys.
+
+# /api/bootstrap and /api/sync, keyed by the verified Google `sub`.
+[[ratelimits]]
+name = "CLOUD_API_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# /token, keyed by edge IP: every call triggers a Google token exchange.
+[[ratelimits]]
+name = "TOKEN_LIMITER"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# /events (long-lived SSE, weighted 10) and /event (commands, weighted 1).
+[[ratelimits]]
+name = "RELAY_LIMITER"
+namespace_id = "1003"
+  [ratelimits.simple]
+  limit = 600
+  period = 60
+
+# /health, root and unknown paths, keyed by edge IP.
+[[ratelimits]]
+name = "PUBLIC_LIMITER"
+namespace_id = "1004"
+  [ratelimits.simple]
+  limit = 60
+  period = 60

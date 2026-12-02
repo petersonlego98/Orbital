@@ -164,9 +164,21 @@ public class Net{
     }
 
     /**
+     * Android only: matches with real players require an active Google Play Games session.
+     * Other platforms (and the headless server) are unaffected.
+     */
+    private boolean multiplayerLoginAllowed(){
+        if(platform == null || !platform.requireMultiplayerLogin()) return true;
+        if(service != null && service.enabled()) return true;
+        if(ui != null) ui.showInfo("@multiplayer.login.required");
+        return false;
+    }
+
+    /**
      * Connect to an address.
      */
     public void connect(String ip, int port, Runnable success){
+        if(!multiplayerLoginAllowed()) return;
         streams.clear();
         currentStream = null;
 
@@ -188,6 +200,7 @@ public class Net{
      * Host a server at an address.
      */
     public void host(int port) throws IOException{
+        if(!multiplayerLoginAllowed()) throw new IOException("play games login required");
         provider.hostServer(port);
         active = true;
         server = true;

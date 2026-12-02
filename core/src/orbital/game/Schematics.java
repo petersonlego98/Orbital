@@ -80,29 +80,9 @@ public class Schematics implements Loadable{
     public void load(){
         all.clear();
 
+        //only the built-in launch loadouts remain; player schematics, workshop uploads and
+        //mod-provided schematics are no longer loaded
         loadLoadouts();
-
-        schematicDirectory.walk(file -> {
-            if(file.extEquals(schematicExtension)){
-                loadFile(file);
-            }
-        });
-
-        platform.getWorkshopContent(Schematic.class).each(this::loadFile);
-
-        //mod-specific schematics, cannot be removed
-        mods.listFiles("schematics", (mod, file) -> {
-            Schematic s = loadFile(file);
-            if(s != null){
-                s.mod = mod;
-            }
-        });
-
-        all.sort();
-
-        if(shadowBuffer == null && !headless){
-            Core.app.post(() -> shadowBuffer = new FrameBuffer(maxSchematicSize + padding + 8, maxSchematicSize + padding + 8));
-        }
     }
 
     private void loadLoadouts(){

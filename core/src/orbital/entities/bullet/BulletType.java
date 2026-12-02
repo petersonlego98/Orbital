@@ -403,6 +403,54 @@ public class BulletType extends Content implements Cloneable{
         }
     }
 
+    /**
+     * Runtime-only copy used by dorsal weapon modules: unlike {@link #copy()} it is not
+     * registered as content, so the block or unit the weapon came from keeps its own bullet.
+     * The copy and its nested projectiles can hit aircraft, which lets a ground-only turret
+     * serve as a module on an air hull without changing that turret in the rest of the game.
+     */
+    public BulletType copyForAirModules(){
+        BulletType copy = airCapable(this, 0);
+        //lightning was resolved at content init from the old collidesAir flag; recalculate it
+        copy.init();
+        return copy;
+    }
+
+    private static BulletType airCapable(BulletType source, int depth){
+        BulletType copy;
+        try{
+            copy = (BulletType)source.clone();
+        }catch(CloneNotSupportedException e){
+            throw new RuntimeException(e);
+        }
+        copy.collidesAir = true;
+
+        //nested projectiles inherit the ground-only filter from the content definition
+        if(depth < 3){
+            if(copy.lightningType != null && !copy.lightningType.collidesAir){
+                copy.lightningType = airCapable(copy.lightningType, depth + 1);
+            }
+            if(copy.fragBullet != null && copy.fragBullet != source && !copy.fragBullet.collidesAir){
+                copy.fragBullet = airCapable(copy.fragBullet, depth + 1);
+            }
+            if(copy.intervalBullet != null && copy.intervalBullet != source && !copy.intervalBullet.collidesAir){
+                copy.intervalBullet = airCapable(copy.intervalBullet, depth + 1);
+            }
+            if(copy.spawnBullets.size > 0){
+                Seq<BulletType> nested = new Seq<>();
+                for(BulletType bullet : copy.spawnBullets){
+                    if(bullet == null || bullet.collidesAir){
+                        nested.add(bullet);
+                    }else{
+                        nested.add(airCapable(bullet, depth + 1));
+                    }
+                }
+                copy.spawnBullets = nested;
+            }
+        }
+        return copy;
+    }
+
     @Override
     public void afterPatch(){
         super.afterPatch();

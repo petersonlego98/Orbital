@@ -446,6 +446,8 @@ O Duo de base é uma torre **anti-terra**. No espaço, isso não faz sentido. Tr
 
 Recomendação: **anti-interceptador** no MVP. É o que o minerador precisa para sobreviver a uma escolta barata.
 
+> **Estado atual:** a limitação anti-terra foi resolvida sem mudar o conteúdo da torre. `WeaponsComp.addWeapon()` copia o projétil de todo módulo removível com `BulletType.copyForAirModules()`, que marca a cópia (e os projéteis aninhados) como `collidesAir = true`; o Duo original continua anti-terra no mapa.
+
 ### 7.5 O que o jogador sente
 
 - "Meu minerador agora tem defesa."
@@ -904,7 +906,7 @@ O MVP cobre **todas as 20 unidades aéreas**, não um recorte de cascos. O recor
 | `core/src/orbital/entities/units/WeaponMount.java` | Estado de recarga, calor, alvo |
 | `core/src/orbital/entities/comp/WeaponsComp.java` | Criação de mounts e montagem/remoção em runtime |
 | `core/src/orbital/type/UnitType.java` | `hitSize`, `itemCapacity`, `turretSlots`, orçamento dorsal |
-| `core/src/orbital/content/UnitTypes.java` | Unidades aéreas, stats e variante `mono-duo` |
+| `core/src/orbital/content/UnitTypes.java` | Unidades aéreas e stats |
 | `core/src/orbital/ui/fragments/HudFragment.java` | HUD; destino da faixa inferior com ícones das torres |
 
 ### 15.2 Constatações de código
@@ -1451,30 +1453,31 @@ Esta seção registra o que já foi implementado no código a partir das decisõ
 | `WeaponsComp.mountTurret()` | `WeaponsComp` | Monta uma torre removível em tempo de execução, respeitando o orçamento atual da unidade. |
 | `WeaponsComp.removeWeapon()` | `WeaponsComp` | Remove apenas torres marcadas como removíveis. Armas nativas nunca são removidas. |
 | `TurretLoadouts` | `core/src/orbital/content/TurretLoadouts.java` | Multiplicadores, áreas medidas e slots das 20 unidades aéreas. |
-| `monoDuo` | `UnitTypes` | Variante de demonstração: casco Mono com uma torre Duo removível. |
-| Plano de fábrica | `Blocks.airFactory` | Permite construir a variante `Mono (Duo)` para testar o sistema em jogo. |
+| Plano de fábrica | `Blocks.airFactory` | Permite construir Mono e Flare; o Duo é instalado como módulo removível pelo menu de loadout. |
 | Faixa de torres no HUD | `HudFragment` | Mostra as torres da unidade selecionada, com cadeado para arma nativa, borda destacada para módulo removível, barras de recarga e calor, tooltip e destaque ao clicar. |
 
 ### 21.2 Regras preservadas no código
 
 - **Arma nativa é fixa.** Só `TurretWeapon` pode ser removida; qualquer `Weapon` comum é permanente.
 - **Torre adicionada é removível.** `TurretWeapon.removable` nasce `true`.
-- **Arma fixa não custa orçamento.** O cálculo de `loadoutCost()` só soma `TurretWeapon` removíveis.
+- **Arma fixa não custa orçamento.** `loadoutCost()` soma apenas módulos removíveis (torres, módulos de arma e grupos combinados), nunca as armas nativas.
 - **Unidade armada ainda recebe torre.** O orçamento é independente das armas nativas.
 - **Quell e Disrupt mantêm arco.** O adaptador copia o padrão da torre; o arco nativo permanece nas armas de unidade.
-- **Munição infinita no MVP.** O adaptador usa o projétil original da torre e depende apenas de recarga.
+- **Munição infinita era apenas do MVP.** Hoje os módulos gastam os pools de `ModuleSupply`, e as balas dos módulos são cópias *air-capable* (`BulletType.copyForAirModules()`), sem alterar a torre original.
 - **Silhueta manda.** Uma torre 2x2 não entra no Mono mesmo que o orçamento permitisse.
 - **Multiplicador por unidade.** Todos os 20 cascos usam a tabela da seção 19.7.
 
 ### 21.3 Limites desta fase
 
-- Ainda não há tela de preparação nem persistência de loadout.
-- A faixa inferior da seção 10.3 está implementada no `HudFragment`, mas mostra apenas recarga e calor; munição por torre e nível Mk dependem dos sistemas correspondentes, que ainda não existem.
-- A faixa é somente leitura: clicar destaca a torre, mas não remove nem troca o módulo.
-- A remoção existe na API (`removeWeapon`), mas não tem botão na interface.
+> Registro da fase A. Vários limites abaixo foram superados depois: a tela de preparação é o `TurretLoadoutDialog`, as barras de suprimento e os níveis de módulo existem (`ModuleSupply`/`ModuleLevels`) e a faixa permite escolher o módulo que atira.
+
+- Persistência de loadout segue fora do código; apenas os níveis dos módulos são salvos em configurações.
+- A faixa inferior da seção 10.3 mostra recarga e calor e, hoje, também as três barras de suprimento; o "nível Mk" específico segue sem sistema (os níveis implementados são os de `ModuleLevels`).
+- A faixa deixou de ser somente leitura: tocar uma célula escolhe o módulo que atira; instalação e remoção ficam no diálogo.
+- A remoção tem botão na interface do `TurretLoadoutDialog` (a API `removeWeapon` continua existindo).
 - A torre Duo usa o sprite de bloco; a arte dedicada de torre dorsal fica para a fase visual.
-- Magazines independentes e munição por torre não entraram; o MVP usa recarga infinita.
-- Torres especiais (`RepairTurret`, `BuildTurret`, `PointDefenseTurret`, `TractorBeamTurret`) ainda não têm adaptador próprio.
+- Magazines independentes por torre não entraram: o suprimento é um pool compartilhado pelo casco, recarregado com o tempo.
+- Torres especiais (`RepairTurret`, `BuildTurret`, `PointDefenseTurret`, `TractorBeamTurret`) não são `TurretWeapon`; as que têm equivalente são oferecidas como módulos de suporte (`SupportModuleCategory`).
 
 ### 21.4 Validação
 
@@ -1482,7 +1485,6 @@ O teste `tests/src/test/java/TurretLoadoutSmokeTest.java` cobre:
 
 - orçamento do Mono (1.152 px²) e encaixe do Duo;
 - rejeição de 2x2 no Mono;
-- variante `Mono (Duo)` com uma torre removível de custo 1.024 px²;
 - armas nativas não removíveis;
 - hierarquia de capital (Smite só em Eclipse/Oct);
 - orçamento e slots presentes nas 20 unidades aéreas.

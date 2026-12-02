@@ -131,8 +131,8 @@ allprojects{
             }
 
             if(pfile.exists()){
-                props.load(new FileInputStream(pfile))
-
+                //Start from a clean set: loading an older file can carry stale keys and even
+                //NUL bytes into the next Properties.store() output.
                 String buildid = getBuildVersion()
                 println("Compiling with build: '$buildid'")
 
@@ -438,6 +438,10 @@ project(":core"){
     task copyChangelog{
         doLast{
             def props = loadVersionProps()
+            if(props['androidBuildCode'] == null){
+                logger.lifecycle("copyChangelog skipped: 'androidBuildCode' is not present in version.properties")
+                return
+            }
             def androidVersion = props['androidBuildCode'].toInteger() - 2
             def loglines = file("../changelog").text.split("\n")
             def notice = "[This is a truncated changelog, see Github for full notes]"

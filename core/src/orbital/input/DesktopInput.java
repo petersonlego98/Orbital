@@ -77,7 +77,7 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public void buildUI(Group group){
-        //building and respawn hints
+        //building hints
         group.fill(t -> {
             t.color.a = 0f;
             t.visible(() -> (t.color.a = Mathf.lerpDelta(t.color.a, Mathf.num(showHint()), 0.15f)) > 0.001f);
@@ -92,32 +92,13 @@ public class DesktopInput extends InputHandler{
                         str.append(Core.bundle.format("enablebuilding", Binding.pauseBuilding.value.key.toString()));
                     }else if(player.unit().isBuilding()){
                         str.append(Core.bundle.format(isBuilding ? "pausebuilding" : "resumebuilding", Binding.pauseBuilding.value.key.toString()))
-                            .append("\n").append(Core.bundle.format("cancelbuilding", Binding.clearBuilding.value.key.toString()))
-                            .append("\n").append(Core.bundle.format("selectschematic", Binding.schematicSelect.value.key.toString()));
-                    }
-                    if(!player.dead() && !player.unit().spawnedByCore()){
-                        str.append(str.length() != 0 ? "\n" : "").append(Core.bundle.format("respawn", Binding.respawn.value.key.toString()));
+                            .append("\n").append(Core.bundle.format("cancelbuilding", Binding.clearBuilding.value.key.toString()));
                     }
                     return str;
                 }).style(Styles.outlineLabel);
             }).margin(10f);
         });
 
-        //schematic controls
-        group.fill(t -> {
-            t.visible(() -> ui.hudfrag.shown() && lastSchematic != null && !selectPlans.isEmpty());
-            t.bottom();
-            t.table(Styles.black6, b -> {
-                b.defaults().left();
-                b.label(() -> Core.bundle.format("schematic.flip",
-                    Binding.schematicFlipX.value.key.toString(),
-                    Binding.schematicFlipY.value.key.toString())).style(Styles.outlineLabel).visible(() -> Core.settings.getBool("hints"));
-                b.row();
-                b.table(a -> {
-                    a.button("@schematic.add", Icon.save, this::showSchematicSave).colspan(2).size(250f, 50f).disabled(f -> lastSchematic == null || lastSchematic.file != null);
-                });
-            }).margin(6f);
-        });
     }
 
     @Override
@@ -132,14 +113,12 @@ public class DesktopInput extends InputHandler{
 
         //draw break selection
         if(mode == breaking){
-            drawBreakSelection(selectX, selectY, cursorX, cursorY, !(Core.input.keyDown(Binding.schematicSelect) && schemX != -1 && schemY != -1) ? maxLength : Vars.maxSchematicSize, false);
+            drawBreakSelection(selectX, selectY, cursorX, cursorY, maxLength, false);
         }
 
         if(!Core.scene.hasKeyboard() && mode != breaking){
 
-            if(Core.input.keyDown(Binding.schematicSelect) && schemX != -1 && schemY != -1){
-                drawSelection(schemX, schemY, cursorX, cursorY, Vars.maxSchematicSize);
-            }else if(Core.input.keyDown(Binding.rebuildSelect)){
+            if(Core.input.keyDown(Binding.rebuildSelect)){
                 drawRebuildSelection(schemX, schemY, cursorX, cursorY);
             }
         }
@@ -238,7 +217,7 @@ public class DesktopInput extends InputHandler{
         boolean panCam = false;
         float camSpeed = (!Core.input.keyDown(Binding.boost) ? panSpeed : panBoostSpeed) * Time.delta;
         boolean detached = settings.getBool("detach-camera", false);
-        boolean fixedCamera = FixedCameraControl.enabled();
+        boolean fixedCamera = FixedCameraControl.enabled() && !TestNewFeaturesMode.active();
 
         if(!scene.hasField() && !scene.hasDialog()){
             if(input.keyTap(Binding.debugHitboxes)) Core.settings.toggle("drawhitboxes");
@@ -440,19 +419,12 @@ public class DesktopInput extends InputHandler{
         if(!player.dead() && !state.isPaused() && !scene.hasField() && !locked){
             updateMovement(player.unit());
 
-            if(Core.input.keyTap(Binding.respawn)){
-                controlledType = null;
-                recentRespawnTimer = 1f;
-                droppingItem = false;
-                Call.unitClear(player);
-            }
         }
 
         if(state.isGame() && !scene.hasDialog() && !scene.hasField()){
             if(Core.input.keyTap(Binding.minimap)) ui.minimapfrag.toggle();
             if(Core.input.keyTap(Binding.planetMap) && state.isCampaign()) ui.planet.toggle();
             if(Core.input.keyTap(Binding.research) && state.isCampaign()) ui.research.toggle();
-            if(Core.input.keyTap(Binding.schematicMenu)) ui.schematics.toggle();
 
             if(Core.input.keyTap(Binding.toggleBlockStatus)){
                 Core.settings.put("blockstatus", !Core.settings.getBool("blockstatus"));
@@ -528,17 +500,6 @@ public class DesktopInput extends InputHandler{
     }
 
     @Override
-    public void useSchematic(Schematic schem, boolean checkHidden){
-        block = null;
-        schematicX = tileX(getMouseX());
-        schematicY = tileY(getMouseY());
-
-        selectPlans.clear();
-        selectPlans.addAll(schematics.toPlans(schem, schematicX, schematicY, checkHidden));
-        mode = none;
-    }
-
-    @Override
     public boolean isBreaking(){
         return mode == breaking;
     }
@@ -546,10 +507,6 @@ public class DesktopInput extends InputHandler{
     @Override
     public void buildPlacementUI(Table table){
         table.left().margin(0f).defaults().size(48f).left();
-
-        table.button(Icon.paste, Styles.clearNonei, () -> {
-            ui.schematics.show();
-        }).tooltip("@schematics");
 
         table.button(Icon.book, Styles.clearNonei, () -> {
             ui.database.show();
@@ -615,45 +572,20 @@ public class DesktopInput extends InputHandler{
             player.unit().clearBuilding();
         }
 
-        if((Core.input.keyTap(Binding.schematicSelect) || Core.input.keyTap(Binding.rebuildSelect)) && !Core.scene.hasKeyboard() && mode != breaking){
+        if(Core.input.keyTap(Binding.rebuildSelect) && !Core.scene.hasKeyboard() && mode != breaking){
             schemX = rawCursorX;
             schemY = rawCursorY;
         }
 
         if(Core.input.keyTap(Binding.clearBuilding) || isPlacing()){
-            lastSchematic = null;
             selectPlans.clear();
         }
 
-        if(!Core.scene.hasKeyboard() && selectX == -1 && selectY == -1 && schemX != -1 && schemY != -1){
-            if(Core.input.keyRelease(Binding.schematicSelect)){
-                lastSchematic = schematics.create(schemX, schemY, rawCursorX, rawCursorY);
-                useSchematic(lastSchematic);
-                if(selectPlans.isEmpty()){
-                    lastSchematic = null;
-                }
-                if(!input.keyDown(Binding.rebuildSelect)){
-                    schemX = -1;
-                    schemY = -1;
-                }
-            }else if(input.keyRelease(Binding.rebuildSelect)){
-
-                rebuildArea(schemX, schemY, rawCursorX, rawCursorY);
-                if(!input.keyDown(Binding.schematicSelect)){
-                    schemX = -1;
-                    schemY = -1;
-                }
-            }
-        }
-
-        if(!selectPlans.isEmpty()){
-            if(Core.input.keyTap(Binding.schematicFlipX)){
-                flipPlans(selectPlans, true);
-            }
-
-            if(Core.input.keyTap(Binding.schematicFlipY)){
-                flipPlans(selectPlans, false);
-            }
+        if(!Core.scene.hasKeyboard() && selectX == -1 && selectY == -1 && schemX != -1 && schemY != -1
+            && input.keyRelease(Binding.rebuildSelect)){
+            rebuildArea(schemX, schemY, rawCursorX, rawCursorY);
+            schemX = -1;
+            schemY = -1;
         }
 
         if(splan != null){
@@ -749,7 +681,6 @@ public class DesktopInput extends InputHandler{
             mode = none;
         }else if(Core.input.keyTap(Binding.deselect) && !selectPlans.isEmpty()){
             selectPlans.clear();
-            lastSchematic = null;
         }else if(Core.input.keyTap(Binding.breakBlock) && !Core.scene.hasMouse() && player.isBuilder() && !commandMode){
             //is recalculated because setting the mode to breaking removes potential multiblock cursor offset
             deleting = false;
@@ -778,12 +709,6 @@ public class DesktopInput extends InputHandler{
             overrideLineRotation = false;
         }
 
-        if(Core.input.keyRelease(Binding.breakBlock) && Core.input.keyDown(Binding.schematicSelect) && mode == breaking){
-            lastSchematic = schematics.create(schemX, schemY, rawCursorX, rawCursorY);
-            schemX = -1;
-            schemY = -1;
-        }
-
         if(Core.input.keyRelease(Binding.breakBlock) || Core.input.keyRelease(Binding.select)){
 
             if(mode == placing && block != null){ //touch up while placing, place everything in selection
@@ -796,11 +721,7 @@ public class DesktopInput extends InputHandler{
                 linePlans.clear();
                 Events.fire(new LineConfirmEvent());
             }else if(mode == breaking){ //touch up while breaking, break everything in selection
-                removeSelection(selectX, selectY, cursorX, cursorY, !Core.input.keyDown(Binding.schematicSelect) ? maxLength : Vars.maxSchematicSize);
-                if(lastSchematic != null){
-                    useSchematic(lastSchematic);
-                    lastSchematic = null;
-                }
+                removeSelection(selectX, selectY, cursorX, cursorY, maxLength);
             }
             selectX = -1;
             selectY = -1;
@@ -915,8 +836,12 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public boolean tap(float x, float y, int count, KeyCode button){
+        //Novidades: left click selects the unit or confirms its destination. Wheel zoom and
+        //camera pan keep working because they never reach tap().
+        if(button == KeyCode.mouseLeft && TestFeaturesMoveControl.handleTap(x, y, count)) return true;
+
         //Fixed-camera mode: a tap either picks the move destination or selects an allied unit.
-        if(FixedCameraControl.enabled() && !scene.hasMouse() && button == KeyCode.mouseLeft && count < 2){
+        if(FixedCameraControl.enabled() && !TestNewFeaturesMode.active() && !scene.hasMouse() && button == KeyCode.mouseLeft && count < 2){
             Vec2 world = input.mouseWorld(x, y);
             if(FixedCameraControl.awaitingDestination()){
                 FixedCameraControl.moveTo(world.cpy());
@@ -979,7 +904,6 @@ public class DesktopInput extends InputHandler{
         super.updateState();
 
         if(state.isMenu()){
-            lastSchematic = null;
             droppingItem = false;
             mode = none;
             block = null;
@@ -1004,7 +928,7 @@ public class DesktopInput extends InputHandler{
         float ya = Core.input.axis(Binding.moveY);
         boolean boosted = (unit instanceof Mechc && unit.isFlying());
 
-        if(settings.getBool("detach-camera") && !FixedCameraControl.enabled()){
+        if(settings.getBool("detach-camera") && !(FixedCameraControl.enabled() && !TestNewFeaturesMode.active())){
             Vec2 targetPos = camera.position;
 
             movement.set(targetPos).sub(player).limit(speed);

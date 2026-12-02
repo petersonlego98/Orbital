@@ -14,7 +14,7 @@ usados dentro deles, com sintaxe, parâmetros e função.
 > - `core/src/orbital/logic/GlobalVars.java` — variáveis globais e constantes
 > - `core/src/orbital/logic/LCategory.java` — categorias do editor
 > - `core/src/orbital/world/blocks/logic/*` — blocos de lógica construíveis
-> - `core/src/orbital/content/Blocks.java` — atributos dos blocos (linhas ~6890–7040)
+> - `core/src/orbital/content/Blocks.java` — atributos dos blocos (linhas ~6590–6729)
 
 ---
 
@@ -189,7 +189,7 @@ usados dentro deles, com sintaxe, parâmetros e função.
 
 | Variável | Função |
 |---|---|
-| `@server` | `1` se for servidor ou single-player |
+| `@server` | `1` se for servidor/host ou partida local (não conectado como cliente) |
 | `@client` | `1` se for cliente conectado |
 | `@clientLocale` | Idioma do cliente (privilegiado) |
 | `@clientUnit` | Unidade do jogador (privilegiado) |

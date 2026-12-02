@@ -5,11 +5,11 @@ import orbital.game.*;
 import orbital.gen.Player;
 
 /**
- * Assigns one of the eight Battle Royale teams to each connected player.
+ * Assigns one Battle Royale player slot to each connected player.
  *
- * <p>Unlike the 4-player squad used in the campaign, a battle royale match has exactly eight
- * human slots and no AI fallback: a ninth player is rejected. Assignment is persistent for the
- * lifetime of the match, so reconnecting with the same uuid returns the same team.</p>
+ * <p>The number of slots is the player count chosen before the match (1 to 8). Extra players are
+ * rejected when every slot is taken. Assignment is persistent for the lifetime of the match, so
+ * reconnecting with the same uuid returns the same slot.</p>
  */
 public final class BattleRoyaleTeamAssigner{
     private static final ObjectSet<Team> used = new ObjectSet<>();
@@ -18,7 +18,7 @@ public final class BattleRoyaleTeamAssigner{
     private BattleRoyaleTeamAssigner(){
     }
 
-    /** @return a free team, the player's existing team, or null when all eight slots are taken. */
+    /** @return a free slot, the player's existing slot, or null when every slot is taken. */
     public static Team assign(Player player){
         if(player == null || player.con == null || player.con.uuid == null) return null;
         String uuid = player.con.uuid;
@@ -41,7 +41,7 @@ public final class BattleRoyaleTeamAssigner{
         playerTeams.clear();
     }
 
-    /** @return how many of the eight slots are occupied. */
+    /** @return how many player slots are occupied. */
     public static int count(){
         return used.size;
     }

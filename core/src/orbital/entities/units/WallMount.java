@@ -1,6 +1,7 @@
 package orbital.entities.units;
 
 import orbital.entities.abilities.*;
+import orbital.game.ModuleLevels;
 import orbital.gen.Unit;
 import orbital.type.*;
 import orbital.world.Block;
@@ -60,10 +61,23 @@ public class WallMount{
         this.y = y;
         this.visualScale = visualScale > 0f ? Math.min(1f, visualScale) : 1f;
         this.ability = new WallModuleAbility(block);
+        float combat = ModuleLevels.combat(ModuleLevels.level(block.name));
+        ability.health *= combat;
+        ability.shieldHealth *= combat;
+        ability.lightningDamage *= combat;
         //own instances: both colours are mutated by the tint pipeline; never alias shared statics
         this.wallColor = new Color(this.ability.wallColor);
         //plates added while a colour is picked arrive already in that colour
         if(sessionTint != null) applyTint(sessionTint);
+    }
+
+    /** Rebuilds this plate's ability so a finished level-up takes effect immediately. */
+    public void refreshAbility(){
+        ability = new WallModuleAbility(block);
+        float combat = ModuleLevels.combat(ModuleLevels.level(block.name));
+        ability.health *= combat;
+        ability.shieldHealth *= combat;
+        ability.lightningDamage *= combat;
     }
 
     /**

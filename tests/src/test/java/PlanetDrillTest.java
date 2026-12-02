@@ -3,6 +3,7 @@ import orbital.content.Items;
 import orbital.game.Team;
 import orbital.gen.*;
 import orbital.world.*;
+import orbital.world.blocks.production.InterplanetaryDrill;
 import orbital.world.blocks.production.PlanetDrill;
 import org.junit.jupiter.api.*;
 
@@ -19,8 +20,14 @@ class PlanetDrillTest{
 
     @Test
     void drillIsRegisteredAndScanningFindsSectorOres(){
-        assertNotNull(Blocks.planetDrill, "planet drill must be registered");
-        assertTrue(Blocks.planetDrill.fogRadius > 0, "it must reveal the sector via fog");
+        assertNotNull(Blocks.interplanetaryAccelerator, "planet drill must be registered");
+        assertTrue(Blocks.interplanetaryAccelerator instanceof InterplanetaryDrill, "the drill keeps the accelerator visuals");
+        assertTrue(Blocks.interplanetaryAccelerator.fogRadius > 0, "it must reveal the sector via fog");
+
+        InterplanetaryDrill drillBlock = (InterplanetaryDrill)Blocks.interplanetaryAccelerator;
+        //headless tests have no atlas/audio, so only the block contract is checked here
+        assertEquals(0.85f, drillBlock.lightningSoundVolume, 0.0001f);
+        assertTrue(drillBlock.lightRadius > 0, "it must emit light");
 
         //a fresh map with a known coal patch
         Tiles tiles = new Tiles(64, 64);
@@ -35,7 +42,7 @@ class PlanetDrillTest{
         orbital.engine.world.SectorResources.invalidate();
 
         Tile drillTile = world.tile(32, 32);
-        drillTile.setBlock(Blocks.planetDrill, Team.sharded);
+        drillTile.setBlock(Blocks.interplanetaryAccelerator, Team.sharded);
         Building drill = drillTile.build;
         assertNotNull(drill, "drill building must be created");
         assertTrue(drill instanceof PlanetDrill.PlanetDrillBuild);

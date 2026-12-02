@@ -39,6 +39,8 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
     private final Table list = new Table();
     private final ScrollPane pane;
     private Tab tab = Tab.units;
+    /** True when a picked structure arms the player's manual build tool instead of the enemy tool. */
+    private boolean armPlayerTool;
     private String search = "";
 
     public TestFeaturesCatalogDialog(){
@@ -83,8 +85,14 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
         show(Tab.units);
     }
 
-    /** Opens the catalogue on the structures tab. */
+    /** Opens the catalogue on the structures tab for the enemy structure tool. */
     public void showBuildings(){
+        showBuildings(false);
+    }
+
+    /** Opens the structures tab, choosing whether picked blocks arm the player or the enemy. */
+    public void showBuildings(boolean armPlayerTool){
+        this.armPlayerTool = armPlayerTool;
         show(Tab.buildings);
     }
 
@@ -169,10 +177,16 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
             int index = 0;
             for(Block block : categoryBlocks){
                 ImageButton button = addEntry(block, blockIcon(block), cell, () -> {
-                    TestNewFeaturesMode.armEnemyBlock(block);
+                    if(armPlayerTool){
+                        TestNewFeaturesMode.togglePlayerBuildBlock(block);
+                    }else{
+                        TestNewFeaturesMode.armEnemyBlock(block);
+                    }
                     hide();
                 });
-                button.update(() -> button.setChecked(TestNewFeaturesMode.enemyBlock == block));
+                button.update(() -> button.setChecked(armPlayerTool
+                    ? TestNewFeaturesMode.playerBuildBlock == block
+                    : TestNewFeaturesMode.enemyBlock == block));
 
                 index++;
                 found++;

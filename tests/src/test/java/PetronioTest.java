@@ -1,6 +1,7 @@
 import arc.Core;
 import arc.graphics.Color;
 import orbital.content.*;
+import orbital.type.Item;
 import orbital.world.Block;
 import orbital.world.blocks.environment.Floor;
 import orbital.world.modules.ItemModule;
@@ -9,7 +10,7 @@ import org.junit.jupiter.api.*;
 import static orbital.Vars.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Contrato do Petrônio: minério universal que substitui todos os depósitos. */
+/** Contrato do Petrônio: curinga universal que convive com os depósitos de minério reais. */
 class PetronioTest{
     @BeforeAll
     static void setup(){
@@ -25,17 +26,26 @@ class PetronioTest{
     }
 
     @Test
-    void everyOreDepositNowDropsPetronio(){
-        Block[] oldOres = {
-            Blocks.oreCopper, Blocks.oreLead, Blocks.oreCoal, Blocks.oreTitanium,
-            Blocks.oreThorium, Blocks.oreBeryllium, Blocks.oreTungsten
+    void naturalOresDropTheirOwnMinerals(){
+        Object[][] ores = {
+            {Blocks.oreCopper, Items.copper}, {Blocks.oreLead, Items.lead},
+            {Blocks.oreCoal, Items.coal}, {Blocks.oreTitanium, Items.titanium},
+            {Blocks.oreThorium, Items.thorium}, {Blocks.oreBeryllium, Items.beryllium},
+            {Blocks.oreTungsten, Items.tungsten}, {Blocks.oreGraphite, Items.graphite},
+            {Blocks.oreSilicon, Items.silicon}, {Blocks.oreMetaglass, Items.metaglass},
+            {Blocks.orePlastanium, Items.plastanium}, {Blocks.orePhaseFabric, Items.phaseFabric},
+            {Blocks.oreSurgeAlloy, Items.surgeAlloy}, {Blocks.orePyratite, Items.pyratite},
+            {Blocks.oreBlastCompound, Items.blastCompound}, {Blocks.oreOxide, Items.oxide},
+            {Blocks.oreCarbide, Items.carbide}, {Blocks.oreSporePod, Items.sporePod}
         };
-        for(Block ore : oldOres){
-            assertSame(Items.petronio, ore.itemDrop, ore.name + " must drop Petrônio");
-            assertFalse(((Floor)ore).oreDefault, ore.name + " must stop generating");
+        for(Object[] entry : ores){
+            Block ore = (Block)entry[0];
+            assertSame(entry[1], ore.itemDrop, ore.name + " must drop its own mineral");
+            assertTrue(((Floor)ore).oreDefault, ore.name + " must generate naturally");
+            assertTrue(((Item)entry[1]).hardness <= 6, ore.name + " must be mineable");
         }
         assertSame(Items.petronio, Blocks.orePetronio.itemDrop);
-        assertTrue(((Floor)Blocks.orePetronio).oreDefault, "the new ore generates by default");
+        assertTrue(((Floor)Blocks.orePetronio).oreDefault, "the universal ore still generates");
     }
 
     @Test

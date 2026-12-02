@@ -39,7 +39,7 @@ Pedido posterior de Péterson, após revisão em jogo: *"poderia diminuir o tama
 | O que muda | **Somente o tamanho desenhado do sprite**. Nenhuma regra de aceitação, âncora, footprint, alcance, recarga, cura, escudo ou orçamento é alterada. |
 | Granularidade | **Escala por casco** — na fase 3 via `UnitType.supportVisualScale`, com override opcional **por âncora** (`SupportAnchor.visualScale`). Não é um tamanho fixo global. **Substituída na fase 4** por uma regra derivada das medidas reais. |
 | Limites | A escala efetiva fica presa a uma faixa relativa ao casco: o sprite desenhado nunca passa de **28%** da largura do casco e nunca fica abaixo de **10%** (quando o sprite nativo já é menor, a escala fica em 1). Módulos só **encolhem**, `0 < escala <= 1`. |
-| Compatibilidade | **Idêntica à fase 2**, congelada em teste de snapshot para os 22 cascos. |
+| Compatibilidade | **Idêntica à fase 2**, congelada em teste de snapshot para os cascos da época (hoje 20, após a remoção das variantes demo). |
 
 ### 0.4 Fase 4 — proporção unificada para torretas e suporte (concluída)
 
@@ -47,12 +47,12 @@ Pedido posterior de Péterson, após nova revisão em jogo: *"falta alguns ajust
 
 | Decisão | Valor escolhido |
 |---|---|
-| Abrangência | **Todos os 22 cascos/variantes** e **todos os módulos dorsais**: torretas removíveis (`TurretWeapon`) e os cinco blocos de suporte. Armas nativas do casco **não** são escaladas. |
+| Abrangência | **Todos os cascos da época (22; hoje 20, sem as variantes demo)** e **todos os módulos dorsais**: torretas removíveis (`TurretWeapon`) e os cinco blocos de suporte. Armas nativas do casco **não** são escaladas. |
 | Origem do tamanho | **Medido**, não calibrado à mão: `sqrt(dorsalAreaOverride)` (48 px em `mono`/`flare`/`alpha` até 400 px em `oct`) mais a contagem de posições dorsais do casco e o tamanho real do sprite do módulo no atlas. |
 | Regra | **Uma única** (`DorsalVisual`) para torretas e suporte; a tabela manual de escalas da fase 3 foi removida. |
 | Granularidade | A escala é **definida para cada casco** pela própria medida; permanecem dois ajustes opcionais: `UnitType.dorsalVisualTuning` (por casco) e `SupportAnchor.scaled(float)` (por âncora). |
 | O que muda | **Somente o desenho** (`Weapon.draw`, `Weapon.drawOutline`, `UnitType.drawSupportModules`). Nenhuma regra de aceitação, âncora, footprint, custo de orçamento, alcance, cura, escudo, boost, UI ou serialização. |
-| Compatibilidade | **Idêntica às fases 2 e 3**, reconfirmada pelo mesmo snapshot de 22 cascos. |
+| Compatibilidade | **Idêntica às fases 2 e 3**, reconfirmada pelo mesmo snapshot (hoje 20 cascos). |
 
 ### 0.5 Fase 5 — ícones de suporte no HUD inferior (concluída)
 
@@ -78,7 +78,7 @@ Pedido posterior de Péterson, após revisar o jogo em capturas: as torretas apa
 | Silhueta e orçamento | **Permanecem** com a pegada cheia do bloco (`fitsHull`, `dorsalBudget`) — a régua de aceitação não muda. |
 | o que muda na prática | `WeaponsComp.overlapsTurretMounts` / `overlapsSupportMounts` / `findTurretSlot` / `findSupportAnchor`. Nenhuma regra de aceitação, `maxSize`, alcance, cura, escudo, orçamento, UI ou serialização. |
 | Posições | Recalibradas casca a casca em `TurretLoadouts`: cada posição ** mantém a direção** relativa ao centro do casco e entra até o sprite tocar a arte. |
-| Verificação | Teste novo `noTwoDorsalModulesOverlapOnceDrawn` (22 cascos) mais snapshot de compatibilidade intacto. |
+| Verificação | Teste novo `noTwoDorsalModulesOverlapOnceDrawn` (20 cascos após a remoção das variantes demo) mais snapshot de compatibilidade intacto. |
 
 Categorias:
 
@@ -94,14 +94,14 @@ Categorias diferentes podem coexistir — 1 reparo + 1 sobrecarga + 1 campo de f
 
 ## 1. Conclusão executiva
 
-A análise cobre os **20 cascos aéreos** cadastrados em `TurretLoadouts`, mais as duas variantes de demonstração (`monoDuo`, `flareDuo`). Pela regra de triagem de silhueta já usada para torretas (`cobertura ≤ 50%` e `largura relativa ≤ 70%`), os módulos de **1×1** passam individualmente em todos os cascos; os de **2×2** passam em 10; os de **3×3** passam em 6. Essa triagem é apenas um filtro de tamanho **individual** e não prova encaixe conjunto.
+A análise cobre os **20 cascos aéreos** cadastrados em `TurretLoadouts`. Pela regra de triagem de silhueta já usada para torretas (`cobertura ≤ 50%` e `largura relativa ≤ 70%`), os módulos de **1×1** passam individualmente em todos os cascos; os de **2×2** passam em 10; os de **3×3** passam em 6. Essa triagem é apenas um filtro de tamanho **individual** e não prova encaixe conjunto.
 
 Após a implementação do encaixe físico (fase 1), o resultado real de packing é mais restritivo do que a triagem individual sugeria:
 
 - **5 cascos** aceitam as três categorias simultaneamente: `quad`, `antumbra`, `disrupt`, `eclipse`, `oct`;
 - **1 casco** aceita duas: `quell` (reparo + sobrecarga);
 - **4 cascos** aceitam apenas reparo 1×1: `emanate`, `horizon`, `zenith`, `obviate`;
-- **12 cascos** não aceitam nenhum módulo de suporte junto de uma torreta: `mono`, `flare`, `poly`, `alpha`, `beta`, `gamma`, `evoke`, `incite`, `avert`, `mega`, `monoDuo`, `flareDuo`.
+- **10 cascos** não aceitam nenhum módulo de suporte junto de uma torreta: `mono`, `flare`, `poly`, `alpha`, `beta`, `gamma`, `evoke`, `incite`, `avert`, `mega`.
 
 Ou seja: **"1×1 passa em 20/20" era uma aprovação de silhueta isolada, não de convivência com torreta.** Em cascos pequenos, a torreta 1×1 e um reparador 1×1 simplesmente não cabem lado a lado com folga.
 
@@ -252,7 +252,7 @@ overlaps(a, b)   = |dx| < (fa + fb)/2 + 1  E  |dy| < (fa + fb)/2 + 1
 
 - `findSupportAnchor(block)`: rejeita blocos sem categoria, categorias já ocupadas, cascos com efeito nativo equivalente (fase 2), âncoras incompatíveis, posições fora da silhueta e colisões com torretas ou suportes já montados.
 - `findTurretSlot(turret)`: espelha a mesma checagem no sentido inverso, e foi integrado a `canMount(Turret)`.
-- `mountTurret` passa a gravar `x`, `y` e `slotIndex` reais do slot escolhido; `assignStaticTurretAnchors` faz o mesmo para os Duo estáticos de `mono`/`flare` e variantes demo.
+- `mountTurret` passa a gravar `x`, `y` e `slotIndex` reais do slot escolhido; `assignStaticTurretAnchors` faz o mesmo para os Duo estáticos de `mono`/`flare`.
 - `mountSupport`, `removeSupportMount`, `removeSupport`, `hasSupportCategory` operam sobre `SupportMount[]`, sem tocar em `mounts`, `loadoutCost()`, `mountedTurrets()` ou `turretSlots`.
 - `UnitType.drawSupportModules` desenha os sprites dentro de `drawWeapons`, compartilhando cor, escala e camada, com a mesma convenção de rotação das armas.
 
@@ -263,7 +263,6 @@ overlaps(a, b)   = |dx| < (fa + fb)/2 + 1  E  |dy| < (fa + fb)/2 + 1
 | Mono, Flare, Poly, Alpha, Beta, Evoke | 1 | — | 0 |
 | Gamma, Incite | 1, 1 | — | 0 |
 | Avert, Mega | 2 | — | 0 |
-| MonoDuo, FlareDuo | 1 | — | 0 |
 | Emanate, Horizon, Zenith, Obviate | 1–2 | repair: 1 | 1 |
 | Quell | 3, 1 | repair: 2, overdrive: 2 | 2 |
 | Quad | 4, 2 | repair: 2, overdrive: 3, force: 3 | 3 |
@@ -273,14 +272,14 @@ Onde `maxSize` é 1, apenas `mender` aparece; onde é 2, `mend-projector` e `ove
 
 ### 9.4 Critérios rígidos de validação
 
-Para **todos** os 22 cascos:
+Para **todos** os 20 cascos:
 
 1. todo slot cabe na silhueta com seu `maxSize`;
 2. toda âncora cabe na silhueta com seu `maxSize`;
 3. nenhuma âncora colide com outra âncora;
 4. toda âncora tem **pelo menos um slot de torreta** que não colide com ela — garante que existe uma combinação "torreta + suporte".
 
-Resultado: **0 erros em 22 cascos**. Os mesmos critérios foram transformados em testes JUnit em `SupportLoadoutTest`.
+Resultado: **0 erros nos 20 cascos atuais**. Os mesmos critérios foram transformados em testes JUnit em `SupportLoadoutTest`.
 
 **Colisões entre slots de torreta** (7 cascos: `gamma`, `incite`, `emanate`, `obviate`, `quell`, `antumbra`, `eclipse`) **não** são tratadas como erro de configuração: nesses cascos a silhueta é pequena demais para duas torretas grandes separadas. Em runtime `findTurretSlot` bloqueia a segunda montagem, portanto os slots são **mutuamente exclusivos** e nunca produzem dois sprites sobrepostos.
 
@@ -296,7 +295,7 @@ A primeira versão das âncoras foi validada apenas contra o **primeiro** slot d
 4. **Silhueta aproximada.** Quadrado de área equivalente; não usa máscara de alpha nem contorno real do sprite.
 5. **Categorias por nome.** `SupportModuleCategory.of` compara `block.name`; um mod que renomeie ou prefixe esses blocos não será reconhecido. Para sobrecarga existe fallback para `StatusEffects.overclock` quando o bloco não tem `StatusEffect` dedicado.
 6. **UI separada, não orçamentada.** `TurretLoadoutDialog` mantém o cabeçalho de orçamento exclusivo de torretas e lista os suportes numa seção própria, agora com aviso de **efeitos ativos** e com a lista de módulos nativos fixos.
-7. **`assignStaticTurretAnchors` cobre apenas** `mono`, `flare`, `monoDuo` e `flareDuo`, que são as únicas unidades com torreta removível definida em conteúdo.
+7. **`assignStaticTurretAnchors` cobre apenas** `mono` e `flare`, que são as únicas unidades com torreta removível definida em conteúdo.
 8. **Habilidades não sobrevivem a reload de conteúdo/sessão.** Como são instâncias criadas no ato da montagem, qualquer recriação de unidade exige reinstalar os módulos.
 
 ---
@@ -648,13 +647,13 @@ A escala é resolvida **uma vez**, na instalação, e armazenada no mount transi
 
 Os **5 testes novos** desta fase:
 
-1. `visualScalePreservesEveryHullCompatibility` — snapshot congelado dos 22 cascos, comparado com a lista real de categorias instaláveis (inclui o conflito nativo de `oct`). **Nenhum casco ganhou ou perdeu categoria.**
+1. `visualScalePreservesEveryHullCompatibility` — snapshot congelado dos 20 cascos, comparado com a lista real de categorias instaláveis (inclui o conflito nativo de `oct`). **Nenhum casco ganhou ou perdeu categoria.**
 2. `visualScaleIsConfiguredPerHull` — confirma a tabela de escalas por casco (`quad` 0.46, `oct` 0.68, `emanate` 0.70), ≥ 6 valores distintos e o padrão `1f` em cascos sem âncora.
 3. `supportSpritesShrinkButKeepFullFootprintAndAnchors` — para toda combinação casco/âncora/bloco aceita: `x`/`y` iguais ao offset, `footprint()` igual a `block.size * tilesize`, escala em `(0, 1]` e sprite dentro do teto de 28% do casco.
 4. `perAnchorOverrideChangesOnlyTheDrawingScale` — um override por âncora reduz ainda mais o sprite sem tocar em `maxSize`, `accepts()` ou offsets.
 5. `visualScaleDoesNotChangeGameplayEffects` — `RepairFieldAbility.range`/`healPercent` continuam iguais aos do bloco mesmo com sprite reduzido.
 
-> **Erro próprio registrado:** na primeira execução, 1 teste falhou porque escrevi os rótulos do snapshot como `monoDuo`/`flareDuo`, enquanto os nomes reais de conteúdo são `mono-duo`/`flare-duo`. Corrigi os rótulos e a suíte passou; não houve falha de lógica de produção.
+> **Erro próprio registrado:** na primeira execução, 1 teste falhou por divergência entre os rótulos do snapshot e os nomes reais de conteúdo dos cascos. Corrigi os rótulos e a suíte passou; não houve falha de lógica de produção.
 
 ### 14.3 Suíte completa e baseline
 
@@ -708,7 +707,7 @@ O quadrado cinza com anéis laranja isolado no gramado é um **bloco colocado no
 
 Medições de `core/assets/sprites/sprites.aatls` via `TextureAtlasData` (regiões não-cortadas / `dorsalAreaOverride`):
 
-- **Cascos:** de **48 px** (`mono`, `flare`, `alpha`, `mono-duo`, `flare-duo`) a **400 px** (`oct`), com 22 cascos/variantes medidos.
+- **Cascos:** de **48 px** (`mono`, `flare`, `alpha`) a **400 px** (`oct`), com 20 cascos medidos.
 - **Suporte:** `mender` 32×32, `mend-projector` 64×64, `overdrive-projector` 64×64, `overdrive-dome` 96×96, `force-projector` 96×96.
 - **Torretas:** `duo` 26×28 (cortado de 32×32), `scatter` 54×58 (de 64×64), `fuse`/`tsunami` 98×98, `foreshadow` 128×130, `spectre`/`meltdown` 130×130; uma torre 5×5 tem ~160 px.
 - Em `mono`, uma `duo` nativa cobria **58%** da largura do casco; em `quad`, um `force-projector` nativo cobria **44%**.
@@ -737,8 +736,6 @@ Tabela completa. `posições` = `turretSlots.size + supportAnchors.size`. As col
 | `disrupt` | 59049 | 243 | 5 | 17.5% | 1.000 | 0.526 | 0.366 |
 | `eclipse` | 102720 | 320 | 6 | 14.5% | 1.000 | 0.588 | 0.415 |
 | `oct` | 160000 | 400 | 8 | 11.0% | 1.000 | 0.571 | 0.411 |
-| `mono-duo` | 2304 | 48 | 1 | 28.0% | 0.480 | 0.140 | 0.084 |
-| `flare-duo` | 2304 | 48 | 1 | 28.0% | 0.480 | 0.140 | 0.084 |
 
 `1.000` significa que o sprite nativo **já é menor** que o alvo e não precisa encolher (ex.: `duo` de 28 px em `oct` de 400 px = 7%).
 
@@ -789,7 +786,7 @@ A mesma função (`DorsalVisual.scale`) é usada por `DorsalGeometry.turretVisua
 
 `build/tools/AtlasDump.java` leu `core/assets/sprites/sprites.aatls` via `TextureAtlasData` do Arc e mediu as regiões **reais**:
 
-- 22 cascos: de 48 px (`mono`, `flare`, `alpha`, `mono-duo`, `flare-duo`) a 400 px (`oct`); `sqrt(spriteArea())` confere com `dorsalAreaOverride`.
+- 20 cascos: de 48 px (`mono`, `flare`, `alpha`) a 400 px (`oct`); `sqrt(spriteArea())` confere com `dorsalAreaOverride`.
 - Suporte: `mender` 32², `mend-projector`/`overdrive-projector` 64², `overdrive-dome`/`force-projector` 96².
 - Torretas: `duo` 26×28 (recortado de 32²), `scatter` 54×58 (de 64²), `fuse`/`tsunami` 98², `foreshadow` 128×130, `spectre`/`meltdown` ~130².
 - `javap` confirmou que `Draw.rect(region, x, y, w, h, rot)` **não** reaplica `Draw.xscl`/`Draw.yscl`; por isso `Weapon.drawRegion()` reproduz `region.width * region.scl() * Draw.xscl * escala` explicitamente.

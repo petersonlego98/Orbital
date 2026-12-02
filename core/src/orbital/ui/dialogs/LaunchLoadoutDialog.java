@@ -12,7 +12,6 @@ import orbital.game.*;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.ui.*;
-import orbital.ui.dialogs.SchematicsDialog.*;
 import orbital.world.blocks.storage.*;
 
 import static orbital.Vars.*;
@@ -175,7 +174,7 @@ public class LaunchLoadoutDialog extends BaseDialog{
                         return;
                     }
 
-                    t.button(b -> b.add(new SchematicImage(s)), Styles.togglet, () -> {
+                    t.button(b -> b.add(s.name()).left().wrap(), Styles.togglet, () -> {
                         selected = s;
                         update.run();
                         rebuildItems.run();

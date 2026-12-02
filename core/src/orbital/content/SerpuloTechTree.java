@@ -101,7 +101,6 @@ public class SerpuloTechTree{
                     });
                 });
 
-                node(graphitePress, () -> {
                     node(pneumaticDrill, Seq.with(new SectorComplete(frozenForest)), () -> {
                         node(cultivator, Seq.with(new SectorComplete(biomassFacility)), () -> {
 
@@ -120,51 +119,26 @@ public class SerpuloTechTree{
                         });
                     });
 
-                    node(pyratiteMixer, Seq.with(new SectorComplete(crateredBattleground)), () -> {
-                        node(blastMixer, Seq.with(new SectorComplete(facility32m)), () -> {
 
-                        });
-                    });
 
-                    node(siliconSmelter, Seq.with(new SectorComplete(frozenForest)), () -> {
 
                         node(sporePress, () -> {
-                            node(coalCentrifuge, () -> {
-                                node(multiPress, () -> {
-                                    node(siliconCrucible, () -> {
 
-                                    });
-                                });
-                            });
 
-                            node(plastaniumCompressor, Seq.with(new SectorComplete(windsweptIslands)), () -> {
-                                node(phaseWeaver, Seq.with(new SectorComplete(impact0078)), () -> {
 
-                                });
-                            });
                         });
 
-                        node(kiln, Seq.with(new OnSector(crateredBattleground)), () -> {
-                            node(pulverizer, () -> {
                                 node(incinerator, () -> {
                                     node(melter, () -> {
-                                        node(surgeSmelter, Seq.with(new SectorComplete(coastline)), () -> {
 
-                                        });
 
-                                        node(separator, () -> {
-                                            node(disassembler, () -> {
 
-                                            });
-                                        });
 
                                         node(cryofluidMixer, () -> {
 
                                         });
                                     });
                                 });
-                            });
-                        });
 
                         node(microProcessor, () -> {
                             node(switchBlock, () -> {
@@ -197,8 +171,6 @@ public class SerpuloTechTree{
                         node(illuminator, () -> {
 
                         });
-                    });
-                });
 
 
                 node(combustionGenerator, Seq.with(new Research(Items.coal)), () -> {
@@ -337,9 +309,7 @@ public class SerpuloTechTree{
                                 });
                             });
 
-                            node(shockMine, () -> {
 
-                            });
                         });
                     });
                 });
@@ -460,15 +430,12 @@ public class SerpuloTechTree{
                     ), () -> {
                         node(ruinousShores, Seq.with(
                         new SectorComplete(crateredBattleground),
-                        new Research(graphitePress),
-                        new Research(kiln),
                         new Research(mechanicalPump)
                         ), () -> {
                             node(windsweptIslands, Seq.with(
                             new SectorComplete(ruinousShores),
                             new Research(pneumaticDrill),
                             new Research(hail),
-                            new Research(siliconSmelter),
                             new Research(steamGenerator)
                             ), () -> {
                                 node(saltFlats, Seq.with(
@@ -482,7 +449,6 @@ public class SerpuloTechTree{
                                 ), () -> {
                                     node(tarFields, Seq.with(
                                     new SectorComplete(saltFlats),
-                                    new Research(coalCentrifuge),
                                     new Research(conduit),
                                     new Research(wave)
                                     ), () -> {
@@ -557,7 +523,6 @@ public class SerpuloTechTree{
                                             new SectorComplete(impact0078),
                                             new SectorComplete(navalFortress),
                                             new Research(bryde),
-                                            new Research(surgeSmelter),
                                             new Research(overdriveProjector)
                                             ), () -> {
                                             });
@@ -571,18 +536,15 @@ public class SerpuloTechTree{
                         new SectorComplete(crateredBattleground),
                         new Research(powerNode),
                         new Research(steamGenerator),
-                        new Research(scatter),
-                        new Research(graphitePress)
+                        new Research(scatter)
                         ), () -> {
 
                             node(stainedMountains, Seq.with(
                             new SectorComplete(biomassFacility),
-                            new Research(pneumaticDrill),
-                            new Research(siliconSmelter)
+                            new Research(pneumaticDrill)
                             ), () -> {
 
                                 node(facility32m, Seq.with(
-                                new Research(plastaniumCompressor),
                                 new Research(lancer),
                                 new Research(salvo),
                                 new SectorComplete(stainedMountains),
@@ -640,8 +602,7 @@ public class SerpuloTechTree{
                                     new Research(risso),
                                     new Research(retusa),
                                     new Research(steamGenerator),
-                                    new Research(cultivator),
-                                    new Research(coalCentrifuge)
+                                    new Research(cultivator)
                                     ), () -> {
 
                                         node(extractionOutpost, Seq.with(

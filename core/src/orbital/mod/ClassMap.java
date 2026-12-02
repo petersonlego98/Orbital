@@ -156,8 +156,10 @@ public class ClassMap{
         classes.put("RotBlock", orbital.world.blocks.RotBlock.class);
         classes.put("TileBitmask", orbital.world.blocks.TileBitmask.class);
         classes.put("UnitTetherBlock", orbital.world.blocks.UnitTetherBlock.class);
-        classes.put("Accelerator", orbital.world.blocks.campaign.Accelerator.class);
-        classes.put("AcceleratorBuild", orbital.world.blocks.campaign.Accelerator.AcceleratorBuild.class);
+        classes.put("PlanetDrill", orbital.world.blocks.production.PlanetDrill.class);
+        classes.put("PlanetDrillBuild", orbital.world.blocks.production.PlanetDrill.PlanetDrillBuild.class);
+        classes.put("InterplanetaryDrill", orbital.world.blocks.production.InterplanetaryDrill.class);
+        classes.put("InterplanetaryDrillBuild", orbital.world.blocks.production.InterplanetaryDrill.InterplanetaryDrillBuild.class);
         classes.put("LandingPad", orbital.world.blocks.campaign.LandingPad.class);
         classes.put("LandingPadBuild", orbital.world.blocks.campaign.LandingPad.LandingPadBuild.class);
         classes.put("LaunchPad", orbital.world.blocks.campaign.LaunchPad.class);
@@ -176,14 +178,10 @@ public class ClassMap{
         classes.put("MendBuild", orbital.world.blocks.defense.MendProjector.MendBuild.class);
         classes.put("OverdriveProjector", orbital.world.blocks.defense.OverdriveProjector.class);
         classes.put("OverdriveBuild", orbital.world.blocks.defense.OverdriveProjector.OverdriveBuild.class);
-        classes.put("Radar", orbital.world.blocks.defense.Radar.class);
-        classes.put("RadarBuild", orbital.world.blocks.defense.Radar.RadarBuild.class);
         classes.put("RegenProjector", orbital.world.blocks.defense.RegenProjector.class);
         classes.put("RegenProjectorBuild", orbital.world.blocks.defense.RegenProjector.RegenProjectorBuild.class);
         classes.put("ShieldWall", orbital.world.blocks.defense.ShieldWall.class);
         classes.put("ShieldWallBuild", orbital.world.blocks.defense.ShieldWall.ShieldWallBuild.class);
-        classes.put("ShockMine", orbital.world.blocks.defense.ShockMine.class);
-        classes.put("ShockMineBuild", orbital.world.blocks.defense.ShockMine.ShockMineBuild.class);
         classes.put("ShockwaveTower", orbital.world.blocks.defense.ShockwaveTower.class);
         classes.put("ShockwaveTowerBuild", orbital.world.blocks.defense.ShockwaveTower.ShockwaveTowerBuild.class);
         classes.put("TargetDummy", orbital.world.blocks.defense.TargetDummy.class);
@@ -439,10 +437,6 @@ public class ClassMap{
         classes.put("UnitAssemblerModuleBuild", orbital.world.blocks.units.UnitAssemblerModule.UnitAssemblerModuleBuild.class);
         classes.put("UnitBlock", orbital.world.blocks.units.UnitBlock.class);
         classes.put("UnitBuild", orbital.world.blocks.units.UnitBlock.UnitBuild.class);
-        classes.put("UnitCargoLoader", orbital.world.blocks.units.UnitCargoLoader.class);
-        classes.put("UnitTransportSourceBuild", orbital.world.blocks.units.UnitCargoLoader.UnitTransportSourceBuild.class);
-        classes.put("UnitCargoUnloadPoint", orbital.world.blocks.units.UnitCargoUnloadPoint.class);
-        classes.put("UnitCargoUnloadPointBuild", orbital.world.blocks.units.UnitCargoUnloadPoint.UnitCargoUnloadPointBuild.class);
         classes.put("UnitFactory", orbital.world.blocks.units.UnitFactory.class);
         classes.put("UnitFactoryBuild", orbital.world.blocks.units.UnitFactory.UnitFactoryBuild.class);
         classes.put("UnitPlan", orbital.world.blocks.units.UnitFactory.UnitPlan.class);

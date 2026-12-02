@@ -35,7 +35,7 @@ class DrillModuleTest{
 
     @Test
     void scanningAndSandDrillsAreNotMiningModules(){
-        assertNull(SupportModuleCategory.of(Blocks.planetDrill));
+        assertNull(SupportModuleCategory.of(Blocks.interplanetaryAccelerator));
         assertNull(SupportModuleCategory.of(Blocks.cliffCrusher));
         assertNull(SupportModuleCategory.of(Blocks.largeCliffCrusher));
     }

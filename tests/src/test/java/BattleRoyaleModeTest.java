@@ -7,6 +7,9 @@ import org.junit.jupiter.api.*;
 
 import static orbital.Vars.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.File;
 
 /** Verifies the coreless 8x8 battle-royale sector: eight team regions and combat-AI rules. */
 class BattleRoyaleModeTest{
@@ -14,6 +17,56 @@ class BattleRoyaleModeTest{
     @BeforeAll
     static void setup(){
         ApplicationTests.launchApplication(false);
+    }
+
+    @Test
+    void playerCountIsConfigurableFromOneToEight(){
+        try{
+            for(int count = 1; count <= 8; count++){
+                BattleRoyaleMode.setPlayers(count);
+                assertEquals(count, BattleRoyaleMode.teams().length, "the number is players, not teams");
+                assertEquals(1, BattleRoyaleMode.squadSize, "one hull per player");
+                assertTrue(BattleRoyaleMode.regionColumns * BattleRoyaleMode.regionRows >= count);
+            }
+        }finally{
+            BattleRoyaleMode.setPlayers(8);
+        }
+    }
+
+    @Test
+    void preSetupFollowsTheSameClosePatternAsTheOtherMenus() throws Exception{
+        File src = source("core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java");
+        assumeTrue(src != null, "pre-setup source not reachable from this working directory");
+        String text = java.nio.file.Files.readString(src.toPath());
+
+        assertTrue(text.contains("header.button(Icon.cancel"), "close stays in the header");
+        assertTrue(text.contains("addCloseListener()"), "Escape/back closes the dialog");
+        assertTrue(text.contains("BattleRoyaleMode.setPlayers(players)"), "the chosen count is applied");
+        assertTrue(text.contains("i <= 8"), "the selector offers 1x1 through 8x8");
+    }
+
+    @Test
+    void multiplayerNameAndPlayerKeysExistInTheBundles() throws Exception{
+        String[][] files = {
+            {"bundles/bundle.properties", "Battle Royale Multiplayer", "Players"},
+            {"bundles/bundle_pt_BR.properties", "Batalha Real", "Jogadores"},
+            {"bundles/bundle_pt_PT.properties", "Batalha Real", "Jogadores"}
+        };
+        for(String[] entry : files){
+            String content = java.nio.file.Files.readString(java.nio.file.Path.of(entry[0]));
+            assertTrue(content.contains("mode.battleRoyale.name = " + entry[1]), "missing mode name in " + entry[0]);
+            assertTrue(content.contains("mode.battleRoyale.setup.players = " + entry[2]),
+                "missing player selector label in " + entry[0]);
+        }
+    }
+
+    private static File source(String relative){
+        File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        for(int i = 0; i < 5 && dir != null; i++, dir = dir.getParentFile()){
+            File file = new File(dir, relative);
+            if(file.isFile()) return file;
+        }
+        return null;
     }
 
     @Test

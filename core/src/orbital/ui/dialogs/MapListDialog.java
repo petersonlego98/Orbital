@@ -365,7 +365,7 @@ public abstract class MapListDialog extends BaseDialog{
     public Dialog show(){
         super.show();
 
-        if(Core.app.isDesktop() && searchField != null){
+        if((Core.app.isDesktop() || desktopUI) && searchField != null){
             Core.scene.setKeyboardFocus(searchField);
         }
 

@@ -80,6 +80,36 @@ public class TurretModuleShootingTest{
     }
 
     @Test
+    void mountedGroundTurretShootsAirUnits(){
+        //Scorch is ground-only as a block; mounted on an air hull it must still engage aircraft
+        assertFalse(((Turret)Blocks.scorch).targetAir, "the block itself stays ground-only");
+        Unit attacker = UnitTypes.gamma.spawn(Team.sharded, 48 * 8f, 48 * 8f);
+        Unit enemy = UnitTypes.mono.spawn(Team.crux, attacker.x + 40f, attacker.y);
+
+        try{
+            state.teams.updateTeamStats();
+            TurretWeapon weapon = attacker.mountTurret((Turret)Blocks.scorch);
+            assertNotNull(weapon, "gamma must accept the module");
+            assertTrue(weapon.bullet.collidesAir, "the module's bullet must be air-capable");
+            assertFalse(TurretWeapon.of(Blocks.scorch).bullet.collidesAir,
+                "the original turret must keep its ground-only bullet");
+
+            assertTrue(runAndCountShots(attacker, 600) > 0,
+                "a mounted ground turret must fire at a flying enemy");
+            WeaponMount mount = attacker.mountOf(weapon);
+            assertNotNull(mount);
+            assertNotNull(mount.target, "the module must acquire the aircraft as a target");
+            assertTrue(mount.target instanceof Unit e && e.isFlying(),
+                "the acquired target must be the flying enemy");
+        }finally{
+            enemy.remove();
+            attacker.remove();
+            state.teams.updateTeamStats();
+            Groups.unit.update();
+        }
+    }
+
+    @Test
     void mountedTurretStaysSilentBeyondItsOwnRange(){
         Unit attacker = UnitTypes.gamma.spawn(Team.sharded, 48 * 8f, 48 * 8f);
         //30 tiles away: outside the duo's range, so no target may be engaged

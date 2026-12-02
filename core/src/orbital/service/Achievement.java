@@ -13,6 +13,8 @@ public enum Achievement{
     produce50kMin(SStat.maxProduction, 50_000),
     win10Attack(SStat.attacksWon, 10),
     win10PvP(SStat.pvpsWon, 10),
+    /** First win in a real online match. */
+    winOnline(SStat.onlineWins, 1),
     defeatAttack5Waves,
     launch30Times(SStat.timesLaunched, 30),
     captureBackground,
@@ -52,8 +54,6 @@ public enum Achievement{
     chainRouters,
     circleConveyor,
     becomeRouter,
-    create20Schematics(SStat.schematicsCreated, 20),
-    create500Schematics(SStat.schematicsCreated, 500),
     survive10WavesNoBlocks,
     captureNoBlocksBroken,
     useFlameAmmo,

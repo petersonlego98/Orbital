@@ -456,70 +456,6 @@ public class LStatements{
         }
     }
 
-    @RegisterStatement("radar")
-    public static class RadarStatement extends LStatement{
-        public RadarTarget target1 = RadarTarget.enemy, target2 = RadarTarget.any, target3 = RadarTarget.any;
-        public RadarSort sort = RadarSort.distance;
-        public String radar = "turret1", sortOrder = "1", output = "result";
-
-        @Override
-        public void build(Table table){
-            table.defaults().left();
-
-            fields(table, output, v -> output = v);
-
-            table.add(" = ");
-
-            if(buildFrom()){
-                fields(table, "from", radar, v -> radar = v);
-            }
-
-            Table inner = new Table();
-            inner.setColor(table.color);
-            table.add(inner).padLeft(2f);
-
-            for(int i = 0; i < 3; i++){
-                int fi = i;
-                Prov<RadarTarget> get = () -> (fi == 0 ? target1 : fi == 1 ? target2 : target3);
-
-                inner.button(b -> {
-                    b.label(() -> bundle(get.get()));
-                    b.clicked(() -> showSelect(b, RadarTarget.all, get.get(), t -> {
-                        if(fi == 0) target1 = t; else if(fi == 1) target2 = t; else target3 = t;
-                    }, 2, cell -> cell.size(110, 50)));
-                }, Styles.logict, () -> {}).size(110, 40).color(table.color).left();
-            }
-
-            fields(table, "order", sortOrder, v -> sortOrder = v);
-
-            table.table(t -> {
-                t.setColor(table.color);
-                if(!isCompact()) t.add(bundle("sort")).padRight(4f).self(this::param);
-
-                t.button(b -> {
-                    b.label(() -> bundle(sort));
-                    b.clicked(() -> showSelect(b, RadarSort.all, sort, sr -> sort = sr, 2, cell -> cell.size(100, 50)));
-                }, Styles.logict, () -> {}).size(180, 40).color(table.color);
-
-                if(isCompact()) t.add(bundle("sort")).padLeft(4f).self(this::param);
-            });
-        }
-
-        public boolean buildFrom(){
-            return true;
-        }
-
-        @Override
-        public LInstruction build(LAssembler builder){
-            return new RadarI(target1, target2, target3, sort, builder.var(radar), builder.var(sortOrder), builder.var(output));
-        }
-
-        @Override
-        public LCategory category(){
-            return LCategory.block;
-        }
-    }
-
     @RegisterStatement("sensor")
     public static class SensorStatement extends LStatement{
         public String to = "result";
@@ -1092,30 +1028,6 @@ public class LStatements{
         @Override
         public LInstruction build(LAssembler builder){
             return new UnitControlI(type, builder.var(p1), builder.var(p2), builder.var(p3), builder.var(p4), builder.var(p5));
-        }
-
-        @Override
-        public LCategory category(){
-            return LCategory.unit;
-        }
-    }
-
-    @RegisterStatement("uradar")
-    public static class UnitRadarStatement extends RadarStatement{
-
-        public UnitRadarStatement(){
-            radar = "0";
-        }
-
-        @Override
-        public boolean buildFrom(){
-            //do not build the "from" section
-            return false;
-        }
-
-        @Override
-        public LInstruction build(LAssembler builder){
-            return new RadarI(target1, target2, target3, sort, builder.var("@unit"), builder.var(sortOrder), builder.var(output));
         }
 
         @Override

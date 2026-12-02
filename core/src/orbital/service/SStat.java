@@ -6,6 +6,8 @@ public enum SStat{
     unitsDestroyed,
     attacksWon,
     pvpsWon,
+    /** Wins in real online matches (PvP or 8-human Battle Royale), not local showcase games. */
+    onlineWins,
     timesLaunched,
     blocksDestroyed,
     itemsLaunched,
@@ -21,7 +23,6 @@ public enum SStat{
     blocksBuilt,
     maxProduction,
     sectorsControlled,
-    schematicsCreated,
     bouldersDeconstructed,
     totalCampaignItems,
     ;

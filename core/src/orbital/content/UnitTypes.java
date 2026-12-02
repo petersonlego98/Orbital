@@ -53,10 +53,6 @@ public class UnitTypes{
 
     //air, legacy
     public static @EntityDef(value = {Unitc.class}, legacy = true) UnitType mono;
-    /** Dorsal demonstration variant: Mono hull with a removable Duo turret. */
-    public static UnitType monoDuo;
-    /** Dorsal demonstration variant: Flare hull with a removable Duo turret. */
-    public static UnitType flareDuo;
 
     //air, legacy
     public static @EntityDef(value = {Unitc.class}, legacy = true) UnitType poly;
@@ -1073,37 +1069,6 @@ public class UnitTypes{
             weapons.add(flareWeapon());
         }};
 
-        //Phase A demonstration: the Flare hull with a removable Duo dorsal turret.
-        flareDuo = new UnitType("flare-duo"){{
-            internal = true;
-            researchCostMultiplier = 0.5f;
-            speed = 2.7f;
-            accel = 0.08f;
-            drag = 0.04f;
-            flying = true;
-            health = 70;
-            engineOffset = 5.75f;
-            targetFlags = new BlockFlag[]{BlockFlag.generator, null};
-            hitSize = 9;
-            itemCapacity = 10;
-            circleTarget = true;
-            omniMovement = false;
-            rotateSpeed = 5f;
-            circleTargetRadius = 60f;
-            wreckSoundVolume = 0.7f;
-
-            spriteName = "flare";
-            fullOverride = "flare";
-            alwaysUnlocked = true;
-
-            moveSound = Sounds.loopThruster;
-            moveSoundPitchMin = 0.3f;
-            moveSoundPitchMax = 1.5f;
-            moveSoundVolume = 0.2f;
-
-            weapons.add(flareWeapon());
-        }};
-
         horizon = new UnitType("horizon"){{
             health = 340;
             speed = 1.65f;
@@ -1360,31 +1325,6 @@ public class UnitTypes{
 
         mono = new UnitType("mono"){{
             defaultCommand = UnitCommand.mineCommand;
-
-            flying = true;
-            drag = 0.06f;
-            accel = 0.12f;
-            speed = 1.5f;
-            health = 100;
-            engineSize = 1.8f;
-            engineOffset = 5.7f;
-            range = 50f;
-            isEnemy = false;
-            controlSelectGlobal = false;
-            wreckSoundVolume = deathSoundVolume = 0.7f;
-
-            mineTier = 1;
-            mineSpeed = 2.5f;
-        }};
-
-        //Phase A demonstration: the Mono hull with a removable Duo dorsal turret.
-        monoDuo = new UnitType("mono-duo"){{
-            internal = true;
-            defaultCommand = UnitCommand.mineCommand;
-
-            spriteName = "mono";
-            fullOverride = "mono";
-            alwaysUnlocked = true;
 
             flying = true;
             drag = 0.06f;

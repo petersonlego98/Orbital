@@ -3,6 +3,7 @@ package orbital.entities.units;
 import orbital.content.*;
 import orbital.entities.abilities.*;
 import orbital.entities.abilities.AimingModule;
+import orbital.game.ModuleLevels;
 import orbital.gen.Unit;
 import orbital.type.*;
 import orbital.world.Block;
@@ -12,6 +13,8 @@ import orbital.world.blocks.distribution.MassDriver;
 import orbital.world.blocks.production.*;
 import orbital.world.blocks.units.RepairTower;
 import orbital.world.blocks.units.RepairTurret;
+
+import arc.math.Mathf;
 
 import static orbital.Vars.tilesize;
 
@@ -80,10 +83,51 @@ public class SupportMount{
         //never sit dead on a wave ship.
         this.autoTarget = category != SupportModuleCategory.liquid;
         this.ability = createAbility(block);
+        applyModuleLevel(block);
         //the effect keeps its own copy of the aim mode, so both start on the same value
         if(ability instanceof LiquidSupportAbility liquid) liquid.autoTarget = this.autoTarget;
         //a module that aims like its block needs to know where it sits on the hull, or its
         //turret would turn around the carrier's centre and its shot would leave from there
+        if(ability instanceof AimingModule aim) aim.anchor(x, y);
+    }
+
+    /** Applies the module level to this mount's own ability; never writes shared content. */
+    private void applyModuleLevel(Block block){
+        int level = ModuleLevels.level(block.name);
+        float combat = ModuleLevels.combat(level);
+        float capacity = ModuleLevels.capacity(level);
+        float tempo = ModuleLevels.tempo(level);
+
+        if(ability instanceof RepairFieldAbility a){
+            a.amount *= combat;
+            a.reload /= tempo;
+        }else if(ability instanceof RepairBeamAbility a){
+            a.repairSpeed *= combat;
+            a.retargetTime /= tempo;
+        }else if(ability instanceof ShockwaveAbility a){
+            a.bulletDamage *= combat;
+            a.reload /= tempo;
+        }else if(ability instanceof TractorAbility a){
+            a.damage *= combat;
+        }else if(ability instanceof PointDefenseAbility a){
+            a.bulletDamage *= combat;
+            a.reload /= tempo;
+        }else if(ability instanceof MassDriverAbility a){
+            a.launchMax = Math.max(1, Mathf.round(a.launchMax * capacity));
+            a.reload /= tempo;
+        }else if(ability instanceof StatusFieldAbility a){
+            a.duration *= tempo;
+            a.reload /= tempo;
+        }else if(ability instanceof ForceFieldAbility a){
+            a.max *= combat;
+        }
+    }
+
+    /** Rebuilds this mount's ability so a finished level-up takes effect immediately. */
+    public void refreshAbility(){
+        ability = createAbility(block);
+        applyModuleLevel(block);
+        if(ability instanceof LiquidSupportAbility liquid) liquid.autoTarget = this.autoTarget;
         if(ability instanceof AimingModule aim) aim.anchor(x, y);
     }
 
@@ -203,6 +247,23 @@ public class SupportMount{
             //about as fast as the beam can be re-pointed
             beam.rotateSpeed = 45f;
             return beam;
+        }
+
+        if(block instanceof RegenProjector regen){
+            //block: heals buildings for healPercent% of max health every frame inside range
+            //unit analogue: the same percentage per frame over allied air units and constructions
+            RepairFieldAbility field = new RepairFieldAbility(0f, 1f, regen.range * tilesize, regen.healPercent);
+            field.airOnly = true;
+            field.buildings = true;
+            field.activeEffect = regen.effect;
+            return field;
+        }
+
+        if(block instanceof ShockwaveTower shock){
+            //block: clears enemy bullets in an area with damage falloff by target count
+            //unit analogue: the same pulse centred on the carrier
+            return new ShockwaveAbility(shock.range, shock.reload, shock.bulletDamage, shock.falloffCount,
+                shock.shootSound, shock.waveColor, shock.hitEffect, shock.waveEffect, shock.shake);
         }
 
         if(block instanceof RepairTower tower){

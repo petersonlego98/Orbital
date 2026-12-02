@@ -67,7 +67,6 @@ public class ContentLoader{
         //Evolution tiers follow the air reconstructor chains (mono->poly->mega->quad->oct and
         //flare->horizon->zenith->antumbra->eclipse), not the cosmetic weapon-module tiers.
         UnitTypes.mono.tier = UnitTypes.flare.tier = 1;
-        UnitTypes.monoDuo.tier = UnitTypes.flareDuo.tier = 1;
         UnitTypes.poly.tier = UnitTypes.horizon.tier = 2;
         UnitTypes.mega.tier = UnitTypes.zenith.tier = 3;
         UnitTypes.quad.tier = UnitTypes.antumbra.tier = 4;

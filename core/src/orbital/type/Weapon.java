@@ -50,6 +50,10 @@ public class Weapon implements Cloneable{
     public int groupTier = 0;
     /** bullet shot */
     public BulletType bullet = Bullets.placeholder;
+    /** per-install damage factor from the module level; 1 leaves shared content untouched. */
+    public float moduleDamageScale = 1f;
+    /** reload before the module-level tempo factor, so upgrades can be reapplied in place. */
+    public float moduleBaseReload = -1f;
     /** shell ejection effect */
     public Effect ejectEffect = Fx.none;
     /** whether weapon should appear in the stats of a unit with this weapon */
@@ -689,7 +693,8 @@ public class Weapon implements Cloneable{
         angle = shootAngle + Mathf.range(inaccuracy + bullet.inaccuracy);
 
         Entityc shooter = unit.controller() instanceof MissileAI ai ? ai.shooter : unit; //Pass the missile's shooter down to its bullets
-        mount.bullet = bullet.create(unit, shooter, unit.team, bulletX, bulletY, angle, -1f, (1f - velocityRnd) + Mathf.random(velocityRnd) + extraVelocity, lifeScl, null, mover, mount.aimX, mount.aimY, mount.target);
+        float damage = moduleDamageScale == 1f ? -1f : bullet.damage * moduleDamageScale;
+        mount.bullet = bullet.create(unit, shooter, unit.team, bulletX, bulletY, angle, damage, (1f - velocityRnd) + Mathf.random(velocityRnd) + extraVelocity, lifeScl, null, mover, mount.aimX, mount.aimY, mount.target);
         raiseAboveHull(unit, mount.bullet);
         handleBullet(unit, mount, mount.bullet);
 

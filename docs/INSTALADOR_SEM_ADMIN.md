@@ -85,7 +85,7 @@ bash installer/build.sh
 Para distribuir, compacte **juntos** `OrbitalSetup.exe` e a pasta `payload/`:
 
 ```
-Orbital-1.0-win64-usuario.zip
+Orbital-1.1.0-win64-usuario.zip
 ├── OrbitalSetup.exe
 └── payload/
     └── ...

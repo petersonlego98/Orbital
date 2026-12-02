@@ -2,15 +2,21 @@ package orbital.ui.dialogs;
 
 import arc.*;
 import arc.graphics.*;
+import arc.scene.*;
 import arc.scene.actions.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.core.UI;
+import orbital.game.ModuleLevels;
 import orbital.ctype.*;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.type.Item;
+import orbital.type.ItemRarity;
+import orbital.world.Block;
+import orbital.world.blocks.production.Drill;
 import orbital.input.*;
 import orbital.ui.*;
 import orbital.world.meta.*;
@@ -36,22 +42,65 @@ public class ContentInfoDialog extends BaseDialog{
         });
     }
 
-    public void show(UnlockableContent content){
-        cont.clear();
+    /** Fills a table with the exact information shown when inspecting content in the game. */
+    public void buildInfo(Table table, UnlockableContent content){
+        buildInfo(table, content, 500f);
+    }
 
-        Table table = new Table();
-        table.margin(10);
+    /** @param width usable width for wrapped description and details. */
+    public void buildInfo(Table table, UnlockableContent content, float width){
+        buildInfo(table, content, width, true);
+    }
 
+    /** Builds the info panel with green next-level gains on every card. */
+    public void buildInfo(Table table, UnlockableContent content, float width, boolean withTitle,
+                          @Nullable arc.func.Floatf<Item> mineralGain, @Nullable arc.func.Floatf<Stat> otherGain,
+                          @Nullable arc.func.Floatf<Stat> scale, float damageNextScale){
+        StatValues.drillGain = mineralGain;
+        StatValues.statGain = otherGain;
+        StatValues.statScale = scale;
+        StatValues.drillScale = scale == null ? 1f : scale.get(Stat.drillSpeed);
+        StatValues.bulletScale = scale == null ? 1f : scale.get(Stat.damage);
+        StatValues.bulletNextScale = damageNextScale;
+        try{
+            buildInfo(table, content, width, withTitle);
+        }finally{
+            StatValues.drillGain = null;
+            StatValues.statGain = null;
+            StatValues.statScale = null;
+            StatValues.drillScale = 1f;
+            StatValues.bulletScale = 1f;
+            StatValues.bulletNextScale = 1f;
+        }
+    }
+
+    /** @param withTitle whether the icon and name row is drawn. */
+    public void buildInfo(Table table, UnlockableContent content, float width, boolean withTitle){
         //compute stats every time
         var stats = content.computeStats();
         var statMap = stats.toMap();
 
-        table.table(title1 -> {
-            title1.image(content.uiIcon).size(iconXLarge).scaling(Scaling.fit);
-            title1.add("[accent]" + content.localizedName + (settings.getBool("console") ? "\n[gray]" + content.name : "")).padLeft(5);
-        });
+        if(withTitle){
+            table.table(title1 -> {
+                title1.image(content.uiIcon).size(iconXLarge).scaling(Scaling.fit);
+                title1.add("[accent]" + content.localizedName + (settings.getBool("console") ? "\n[gray]" + content.name : "")).padLeft(5);
+            });
+            table.row();
+        }
 
-        table.row();
+        //rarity of mineable minerals, derived from the ore hardness
+        Item mineral = null;
+        if(content instanceof Item item && item.hardness > 0){
+            mineral = item;
+        }else if(content instanceof Block block && block.itemDrop != null && block.itemDrop.hardness > 0){
+            mineral = block.itemDrop;
+        }
+        if(mineral != null){
+            ItemRarity rarity = ItemRarity.of(mineral);
+            table.add(rarity.localized().toUpperCase()).color(rarity.color()).left().padTop(4f);
+            table.add("  " + Core.bundle.get("minerals.hardness") + " " + mineral.hardness)
+                .color(Pal.lightishGray).left().row();
+        }
 
         if(state.isGame() && state.data.isPatched(content)){
             table.table(t -> {
@@ -70,7 +119,7 @@ public class ContentInfoDialog extends BaseDialog{
                 table.row();
             }
 
-            table.add("[lightgray]" + UI.formatIcons(content.displayDescription())).wrap().fillX().padLeft(any ? 10 : 0).width(500f).padTop(any ? 0 : 10).left();
+            table.add("[lightgray]" + UI.formatIcons(content.displayDescription())).wrap().fillX().padLeft(any ? 10 : 0).width(width).padTop(any ? 0 : 10).left();
             table.row();
 
             if(!stats.useCategories && any){
@@ -92,11 +141,63 @@ public class ContentInfoDialog extends BaseDialog{
             for(Stat stat : map.keys()){
                 table.table(inset -> {
                     inset.left();
-                    stats.statInfo(inset.add("[lightgray]" + stat.localized() + ":[] ").left().top(), stat);
+                    String statName = stat.localized();
+                    //stat names must stay on one line: a wrapped name made its value land
+                    //on top of the last word (e.g. "Tempo de Reparo Total do Bloco")
+                    boolean longName = statName.length() > 22;
+                    stats.statInfo(inset.add("[lightgray]" + statName + ":[] ").left().top()
+                        .with(l -> {
+                            l.setWrap(false);
+                            //very long names would clip their value at the panel edge
+                            if(longName) l.setFontScale(0.55f);
+                        }), stat);
                     Seq<StatValue> arr = map.get(stat);
-                    for(StatValue value : arr){
-                        value.display(inset);
-                        inset.add().size(10f);
+                    boolean inlineGain = stat == Stat.liquidCapacity || stat == Stat.itemCapacity || stat == Stat.drillSpeed;
+                    if(inlineGain){
+                        //icon, amount and unit label together on a new left-aligned line
+                        Table reading = new Table();
+                        reading.left();
+                        for(StatValue value : arr) value.display(reading);
+                        float scale = StatValues.statScale == null ? 1f : StatValues.statScale.get(stat);
+                        for(int i = 0; i < reading.getChildren().size; i++){
+                            Element child = reading.getChildren().get(i);
+                            if(scale != 1f) scaleLabel(child, scale);
+                            //these readings contain short numbers; wrapping split "20" into
+                            //"2" and "0" on narrow cards, so keep each label on one line
+                            flatLabel(child);
+                        }
+                        if(StatValues.statGain != null){
+                            float gain = StatValues.statGain.get(stat);
+                            if(Math.abs(gain) > 0f){
+                                reading.add((gain > 0f ? "+" : "") + Strings.autoFixed(gain, 2)).right().padLeft(6f)
+                                    .color(gain > 0f ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
+                            }
+                        }
+                        inset.row();
+                        inset.add(reading).left().colspan(Math.max(1, inset.getColumns())).row();
+                    }else{
+                        for(StatValue value : arr){
+                            int before = inset.getChildren().size;
+                            value.display(inset);
+                            float scale = StatValues.statScale == null ? 1f : StatValues.statScale.get(stat);
+                            //long readings must wrap inside the panel instead of spilling out
+                            for(int i = before; i < inset.getChildren().size; i++){
+                                Element child = inset.getChildren().get(i);
+                                if(scale != 1f) scaleLabel(child, scale);
+                                wrapLabels(child, width - 16f);
+                                if(longName) scaleFont(child, 0.55f);
+                            }
+                            inset.add().size(10f);
+                            //item speed boxes in the crafting section go one below the other
+                            if(cat == StatCat.crafting) inset.row();
+                        }
+                    }
+                    if(!inlineGain && StatValues.statGain != null){
+                        float gain = StatValues.statGain.get(stat);
+                        if(Math.abs(gain) > 0f){
+                            inset.add((gain > 0f ? "+" : "") + Strings.autoFixed(gain, 2)).right().padLeft(6f)
+                                .color(gain > 0f ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
+                        }
                     }
                 }).fillX().padLeft(10);
                 table.row();
@@ -104,7 +205,7 @@ public class ContentInfoDialog extends BaseDialog{
         }
 
         if(content.details != null){
-            table.add("[gray]" + (content.unlocked() || !content.hideDetails ? UI.formatIcons(content.details) : Iconc.lock + " " + Core.bundle.get("unlock.incampaign"))).pad(6).padTop(20).width(400f).wrap().fillX();
+            table.add("[gray]" + (content.unlocked() || !content.hideDetails ? UI.formatIcons(content.details) : Iconc.lock + " " + Core.bundle.get("unlock.incampaign"))).pad(6).padTop(20).width(width).wrap().fillX();
             table.row();
         }
 
@@ -124,6 +225,91 @@ public class ContentInfoDialog extends BaseDialog{
         }
 
         content.displayExtra(table);
+    }
+
+    /** Scales the first number in a displayed stat label by the module's level factor. */
+    private static void scaleLabel(Element element, float scale){
+        if(element instanceof Label label){
+            String text = label.getText().toString();
+            for(int i = 0; i < text.length(); i++){
+                if(text.charAt(i) >= '0' && text.charAt(i) <= '9'){
+                    int end = i;
+                    boolean dot = false;
+                    while(end < text.length()){
+                        char c = text.charAt(end);
+                        if(c >= '0' && c <= '9'){ end++; continue; }
+                        if((c == '.' || c == ',') && !dot && end + 1 < text.length()
+                            && text.charAt(end + 1) >= '0' && text.charAt(end + 1) <= '9'){
+                            dot = true; end++; continue;
+                        }
+                        break;
+                    }
+                    String number = text.substring(i, end);
+                    try{
+                        float value = Float.parseFloat(number.replace(',', '.'));
+                        //explicit rounding keeps small integer stats (e.g. capacity 10 × 1.06)
+                        //from truncating back to 10 and looking unchanged after an upgrade
+                        String scaled = dot ? Strings.autoFixed(value * scale, 2)
+                            : String.valueOf(Math.round(value * scale));
+                        label.setText(text.substring(0, i) + scaled + text.substring(end));
+                    }catch(Exception ignored){}
+                    break;
+                }
+            }
+        }else if(element instanceof Group group){
+            for(Element child : group.getChildren()) scaleLabel(child, scale);
+        }
+    }
+
+    /** Shrinks a displayed value to match its long stat name. */
+    private static void scaleFont(Element element, float scale){
+        if(element instanceof Label label){
+            label.setFontScale(scale);
+        }else if(element instanceof Group group){
+            for(Element child : group.getChildren()) scaleFont(child, scale);
+        }
+    }
+
+    /** Keeps short capacity/speed readings on one line so numbers never break in half. */
+    private static void flatLabel(Element element){
+        if(element instanceof Label label){
+            label.setWrap(false);
+            label.setAlignment(Align.left);
+            label.setFontScale(0.7f);
+        }else if(element instanceof Group group){
+            for(Element child : group.getChildren()) flatLabel(child);
+        }
+    }
+
+    /** Keeps every label inside the available width, including labels nested in value tables. */
+    private static void wrapLabels(Element element, float width){
+        //ammo and mineral cards pack several short readings into one column; a wrapped
+        //label takes two rows while the next stat is added on only one, so they overlap
+        if(element instanceof Table t && t.getBackground() == Styles.grayPanel){
+            flatLabel(element);
+            return;
+        }
+        if(element instanceof Label label){
+            //short readings (ammo damage + gain, "20 Unidades de líquido") must stay on
+            //one line; wrapping them split "20" in half and collided with the next stat.
+            //Colour tags ([stat], [lime]) are not drawn, so measure the visible text only.
+            String plain = label.getText().toString().replaceAll("\\[[^\\]]*\\]", "");
+            boolean shortLabel = plain.length() <= 30;
+            label.setWrap(!shortLabel);
+            label.setAlignment(Align.left);
+            label.setFontScale(0.7f);
+            if(!shortLabel) label.setWidth(width + 120f);
+        }else if(element instanceof Group group){
+            for(Element child : group.getChildren()) wrapLabels(child, width);
+        }
+    }
+
+    public void show(UnlockableContent content){
+        cont.clear();
+
+        Table table = new Table();
+        table.margin(10);
+        buildInfo(table, content);
 
         ScrollPane pane = new ScrollPane(table);
         table.marginRight(30f);

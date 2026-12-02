@@ -5,10 +5,12 @@
 
 - Fork renomeado para `orbital.*` em todo o `core/src/`; multiplayer é o cliente-servidor herdado (`core/src/orbital/net/` com `Net.java`, `ArcNetProvider`, `Administration`, `ValidateException`).
 - Servidor dedicado headless existe: `server/src/orbital/server/ServerControl.java` + `ServerLauncher.java`.
-- Identidade é **UUID local**: `core/src/orbital/core/Platform.java` grava `uuid` em `Core.settings`. Nenhuma conta/sessão no pacote `net`.
+- Identidade é **UUID local**: `core/src/orbital/core/Platform.java` grava `uuid` em `Core.settings`. Nenhuma conta/sessão no pacote `net` (a camada EOS adicionada depois, `EosIdentityBridge`, só faz login externo Play Games → PUID, sem conta persistente).
 - Persistência é **arquivo** (`.msav`/settings), não BD: desbloqueios em `Core.settings` (`UnlockableContent.java`), servidor só tem autosave.
 - `core/src/orbital/service/` contém apenas conquistas locais (`Achievement`, `GameService`, `SStat`) — não é camada de serviço online.
 - Não há classes de trade/economia/carteira no `core/src/orbital/` — a lacuna B4 confirmada pela pesquisa vale para o fork.
+
+> **Atualização (v1.4.5):** desde esse levantamento, a pilha EOS avançou — `EosBridge` / `EosLobbies` / `EosNetProvider` (lobby por ID e P2P com relay), login Play Games com `authCode` trocado por `idToken` no `POST /token` do Worker e Batalha Real de 1 a 8 participantes hospedável por lobby. Isso antecipa parte da C1 (identidade externa), mas não cria conta/sessão servidor-autoritativa nem muda as demais lacunas. As etapas abaixo permanecem como o Plano C original.
 
 > Conclusão: as lacunas B1–B17 da pesquisa se aplicam integralmente a este fork. A ordem abaixo segue dependência, não a numeração original.
 

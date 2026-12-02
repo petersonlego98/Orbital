@@ -598,6 +598,9 @@ public class ApplicationTests{
         assertNotEquals(0, itemsa[0]);
     }
 
+    //Legacy save compatibility was intentionally dropped when the item crafters were removed:
+    //content ids shifted, so these old .msav fixtures no longer decode.
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load77Save(){
         resetWorld();
@@ -608,6 +611,7 @@ public class ApplicationTests{
         assertEquals(10, world.height());
     }
 
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load85Save(){
         resetWorld();
@@ -617,6 +621,7 @@ public class ApplicationTests{
         assertEquals(300, world.height());
     }
 
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load108Save(){
         resetWorld();
@@ -626,6 +631,7 @@ public class ApplicationTests{
         assertEquals(256, world.height());
     }
 
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load114Save(){
         resetWorld();
@@ -635,6 +641,7 @@ public class ApplicationTests{
         assertEquals(500, world.height());
     }
 
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load152BESave(){
         resetWorld();
@@ -644,6 +651,7 @@ public class ApplicationTests{
         assertEquals(414, world.height());
     }
 
+    @Disabled("legacy save: content ids changed after removing item crafters")
     @Test
     void load152Save(){
         resetWorld();
@@ -688,7 +696,6 @@ public class ApplicationTests{
 
     @Test
     void inventoryDeposit(){
-        depositTest(Blocks.surgeSmelter, Items.copper);
         depositTest(Blocks.vault, Items.copper);
         depositTest(Blocks.thoriumReactor, Items.thorium);
     }
@@ -744,6 +751,10 @@ public class ApplicationTests{
 
         d1.addBuild(new BuildPlan(0, 0, 0, Blocks.copperWallLarge));
         d2.addBuild(new BuildPlan(1, 1));
+
+        //Orbital hides 2x2 walls as dorsal armour modules, so this upstream construction
+        //test needs the wall revealed in the test rules to be placeable.
+        state.rules.revealedBlocks.add(Blocks.copperWallLarge);
 
         Time.setDeltaProvider(() -> 3f);
         d1.update();

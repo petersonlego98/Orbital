@@ -5,13 +5,13 @@
 **Fonte primária:** `core/src/orbital/content/Blocks.java` (região `defense`)  
 **Classes:** `core/src/orbital/world/blocks/defense/Wall.java`, `Door.java`, `AutoDoor.java`, `ShieldWall.java`  
 **Árvores de pesquisa:** `SerpuloTechTree.java`, `ErekirTechTree.java`  
-**Escopo:** todos os blocos construíveis da categoria `defense` que funcionam como muro, muralha ou porta.
+**Escopo:** todos os blocos da categoria `defense` que funcionam como muro, muralha ou porta (inclui as versões 2×2, que hoje só existem como módulos dorsais de armadura e não são mais construíveis).
 
 ---
 
 ## 1. O que este catálogo cobre
 
-O jogo possui **25 definições de `Wall`** e **3 definições de porta** (`Door` / `AutoDoor`, que herdam de `Wall`). Este documento lista **todos os 28 blocos**, com:
+O jogo possui **25 definições de `Wall`** e **3 definições de porta** (`Door` / `AutoDoor`, que herdam de `Wall`). Este documento lista **todos os 28 blocos**, com as definições e receitas intactas — as 12 muralhas 2×2, porém, foram escondidas da construção por `Blocks.hideWallModules()` e hoje são oferecidas apenas como módulos de armadura (`SupportModuleCategory.armor`).
 
 - nome localizado e ID interno;
 - tamanho, vida e armadura;
@@ -32,7 +32,7 @@ Todo bloco que herda de `Wall` recebe automaticamente:
 
 | Característica | Valor | Efeito |
 |---|---|---|
-| Categoria | `Category.defense` | Aparece na aba de defesa |
+| Categoria | `Category.defense` | Aparece na aba de defesa, exceto as 12 versões 2×2, hoje módulos dorsais |
 | Grupo | `BlockGroup.walls` | Conta como muro para lógica e IA |
 | Sólido | `solid = true` | Bloqueia unidades e projéteis |
 | Destrutível | `destructible = true` | Pode ser destruído |

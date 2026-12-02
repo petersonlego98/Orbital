@@ -172,9 +172,26 @@ gradle-app.setting
 .DS_Store
 Thumbs.db
 android/libs/
+# Proprietary Epic SDK (provisioned locally, see docs/PROVISIONAMENTO_EOS_SDK.md)
+android/jni/eos-sdk/
+android/.cxx/
 
 # ignored due to frequent branch conflicts.
 core/assets/logicids.dat
 
 # project files for the sectors
 core/assets-raw/sprites/ui/sectors/*.json
+
+# Local service configuration and credentials. Cloudflare, Supabase and Epic values
+# live in local.properties (already ignored above); these rules cover the usual
+# dotenv/dev.vars files used by wrangler and the Supabase CLI.
+*.local.properties
+.env
+.env.*
+!.env.example
+.dev.vars
+*.dev.vars
+deploy/**/.env
+deploy/**/.dev.vars
+supabase/.env
+supabase/functions/.env

@@ -108,7 +108,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     public @Nullable UnitType controlledType;
     public float recentRespawnTimer;
 
-    public @Nullable Schematic lastSchematic;
     public GestureDetector detector;
     public PlaceLine line = new PlaceLine();
     public BuildPlan resultplan;
@@ -1080,6 +1079,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
      */
     public void selectModule(@Nullable Unit unit, int index){
         if(unit == null || index < 0 || index >= unit.moduleCount()) return;
+        //no weapon focus in Novidades, and therefore no misleading "module selected" toast
+        if(TestNewFeaturesMode.active() && unit.moduleFires(index)) return;
 
         boolean on = unit.selectModule(index);
         if(headless || !ui.hudfrag.shown()) return;
@@ -1609,36 +1610,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         Block block = tile.block();
 
         drawSelected(x, y, block, Pal.remove);
-    }
-
-    public void useSchematic(Schematic schem){
-        useSchematic(schem, true);
-    }
-
-    public abstract void useSchematic(Schematic schem, boolean checkHidden);
-
-    protected void showSchematicSave(){
-        if(lastSchematic == null) return;
-
-        var last = lastSchematic;
-
-        ui.showTextInput("@schematic.add", "@name", 1000, "", text -> {
-            Schematic replacement = schematics.all().find(s -> s.name().equals(text));
-            if(replacement != null){
-                ui.showConfirm("@confirm", "@schematic.replace", () -> {
-                    schematics.overwrite(replacement, last);
-                    ui.showInfoFade("@schematic.saved");
-                    ui.schematics.showInfo(replacement);
-                });
-            }else{
-                last.tags.put("name", text);
-                last.tags.put("description", "");
-                schematics.add(last);
-                ui.showInfoFade("@schematic.saved");
-                ui.schematics.showInfo(last);
-                Events.fire(new SchematicCreateEvent(last));
-            }
-        });
     }
 
     public void rotatePlans(Seq<BuildPlan> plans, int direction){
@@ -2343,7 +2314,13 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             buildUI(uiGroup);
 
             group.setFillParent(true);
-            Vars.ui.hudGroup.addChildBefore(Core.scene.find("overlaymarker"), group);
+            //the Android compact HUD does not build the classic overlaymarker element
+            Element marker = Core.scene.find("overlaymarker");
+            if(marker != null && marker.parent == Vars.ui.hudGroup){
+                Vars.ui.hudGroup.addChildBefore(marker, group);
+            }else{
+                Vars.ui.hudGroup.addChild(group);
+            }
 
             inv.build(group);
             config.build(group);

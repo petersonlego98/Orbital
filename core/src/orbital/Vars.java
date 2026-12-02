@@ -200,6 +200,12 @@ public class Vars implements Loadable{
     public static boolean disableSave;
     /** if true, game is set up in mobile mode, even on desktop. used for debugging */
     public static boolean testMobile;
+    /**
+     * If true, use the desktop UI layout even on a mobile backend. Set by the Android launcher on
+     * x86/x64 ABIs, where the desktop input (mouse/keyboard) and landscape layout are expected.
+     * Must be set before {@link #loadSettings()}.
+     */
+    public static boolean desktopUI;
     /** whether the game is running on a mobile device */
     public static boolean mobile;
     /** whether the game is running on an iOS device */
@@ -284,6 +290,7 @@ public class Vars implements Loadable{
     public static PhysicsProcess unitPhysics = new PhysicsProcess();
     public static DataAssetCache assetCache;
     public static GameService service = new GameService();
+    public static CloudSyncService cloudSync = new CloudSyncService();
 
     public static Universe universe;
     public static World world;
@@ -377,7 +384,9 @@ public class Vars implements Loadable{
 
         state = new GameState();
 
-        mobile = Core.app.isMobile() || testMobile;
+        //x86/x64 Android builds use the desktop layout already implemented in core/, while ARM
+        //devices keep the touch interface. testMobile still forces the mobile layout for debugging.
+        mobile = (Core.app.isMobile() && !desktopUI) || testMobile;
         ios = Core.app.isIOS();
         android = Core.app.isAndroid();
 
@@ -531,10 +540,11 @@ public class Vars implements Loadable{
         //Windows reports the scale of the monitor that owns the window, and Android reports the
         //display density. When automatic DPI scaling is enabled the launcher-provided scale keeps
         //controls at the same physical size across displays. The platform fallback (125% on
-        //touch screens, 100% on desktop) is used when auto mode is off or no provider exists.
+        //touch screens, 100% on desktop and on desktop-layout x86 Android builds) is used when
+        //auto mode is off or no provider exists.
         //An explicit UI-scale choice disables the automatic mode in the settings menu.
         boolean automaticDpi = DpiPreference.available() && settings.getBool(DpiPreference.key, true);
-        int fallbackScale = Vars.android ? 125 : 100;
+        int fallbackScale = Vars.android && !desktopUI ? 125 : 100;
         int defaultUiScale = automaticDpi ? DpiPreference.recommendedScale(fallbackScale) : fallbackScale;
         int uiscale = settings.getInt("uiscale", defaultUiScale);
         if(automaticDpi){

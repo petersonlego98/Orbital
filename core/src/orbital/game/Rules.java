@@ -62,7 +62,6 @@ public class Rules{
     /** Whether to allow manual unit control. */
     public boolean possessionAllowed = true;
     /** Whether schematics are allowed. */
-    public boolean schematicsAllowed = true;
     /** Whether friendly explosions can occur and set fire/damage other blocks. */
     public boolean damageExplosions = true;
     /** Whether fire (and neoplasm spread) is enabled. */

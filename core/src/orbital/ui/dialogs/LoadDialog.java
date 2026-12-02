@@ -136,14 +136,6 @@ public class LoadDialog extends BaseDialog{
                         });
                     }).right();
 
-                    t.button(Icon.export, Styles.emptyi, () -> {
-                        if(slot.hasExternalAssets() && !slot.isBeingPlayed()){
-                            ui.showInfo("@save.export.needsload");
-                        }else{
-                            FileChooser.export(slot.getName(), saveExtension, slot::exportFile);
-                        }
-                    }).right();
-
                 }).padRight(-10).growX();
             }).growX().colspan(2);
             button.row();
@@ -193,32 +185,8 @@ public class LoadDialog extends BaseDialog{
         }
     }
 
+    //save import is removed: slots are created by the normal Save flow only
     public void addSetup(){
-
-        buttons.button("@save.import", Icon.add, () -> {
-            FileChooser.open("msav").submitMulti(files -> {
-                for(Fi file : files){
-                    if(SaveIO.isSaveValid(file)){
-                        var meta = SaveIO.getMeta(file);
-
-                        if(meta.rules.sector != null){
-                            ui.showErrorMessage("@save.nocampaign");
-                        }else{
-                            try{
-                                control.saves.importSave(file);
-                            }catch(Exception e){
-                                Log.err(e);
-                                ui.showException("@save.import.fail", e);
-                            }
-                        }
-                    }else{
-                        ui.showErrorMessage("@save.import.invalid");
-                    }
-                }
-
-                rebuild();
-            });
-        }).fillX().margin(10f);
     }
 
     public void runLoadSave(SaveSlot slot){
@@ -274,7 +242,7 @@ public class LoadDialog extends BaseDialog{
     public Dialog show(){
         super.show();
 
-        if(Core.app.isDesktop() && searchField != null){
+        if((Core.app.isDesktop() || desktopUI) && searchField != null){
             Core.scene.setKeyboardFocus(searchField);
         }
 

@@ -153,6 +153,33 @@ jobs:
           fi
           echo "Keystore restaurado e validado ($(wc -c < "$KEYSTORE_FILE") bytes)."
 
+      - name: Mostrar SHA-1 do certificado de assinatura
+        id: signing
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+        run: |
+          set -euo pipefail
+          PASSWORD_FILE="$(mktemp)"
+          trap 'rm -f "$PASSWORD_FILE"' EXIT
+          printf '%s' "$STORE_PASSWORD" > "$PASSWORD_FILE"
+
+          SHA1="$(keytool -list -v \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass:file "$PASSWORD_FILE" \
+            -alias "$KEY_ALIAS" \
+            | awk -F': ' '/SHA1:/ {gsub(/ /, "", $2); print $2; exit}')"
+
+          if [ -z "$SHA1" ]; then
+            echo "::error::Não foi possível ler o SHA-1 do certificado do alias configurado."
+            exit 1
+          fi
+
+          #keytool already prints the digest as XX:XX:...; only normalise the case
+          FORMATTED="$(printf '%s' "$SHA1" | tr '[:lower:]' '[:upper:]')"
+          echo "sha1=$FORMATTED" >> "$GITHUB_OUTPUT"
+          echo "SHA-1 do certificado de assinatura: $FORMATTED"
+
       - name: Detectar applicationId
         id: package
         env:
@@ -330,6 +357,7 @@ jobs:
           UPLOAD_TO_PLAY: ${{ inputs.upload_to_play }}
           AAB_PATH: ${{ steps.aab.outputs.path }}
           MAPPING_PATH: ${{ steps.mapping.outputs.path }}
+          SIGNING_SHA1: ${{ steps.signing.outputs.sha1 }}
         run: |
           {
             echo "## Release AAB"
@@ -343,4 +371,7 @@ jobs:
             echo "| Upload no Play | \`$UPLOAD_TO_PLAY\` |"
             echo "| AAB | \`${AAB_PATH:-não gerado}\` |"
             echo "| Mapping | \`${MAPPING_PATH:-não gerado}\` |"
+            echo "| SHA-1 (upload key) | \`${SIGNING_SHA1:-não lido}\` |"
+            echo ""
+            echo "> Se o app usa Play App Signing, use no Play Console o SHA-1 da **app signing key** (em Setup → App integrity). O valor acima é da upload key."
           } >> "$GITHUB_STEP_SUMMARY"

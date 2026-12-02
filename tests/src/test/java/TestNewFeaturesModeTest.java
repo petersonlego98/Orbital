@@ -125,7 +125,7 @@ public class TestNewFeaturesModeTest{
                 for(int x = cx - 40; x <= cx + 40; x++){
                     if(!tiles.in(x, y)) continue;
                     Tile t = tiles.getn(x, y);
-                    if(t.drop() == Items.petronio){ hasCoal = true; break; }
+                    if(t.drop() == Items.coal){ hasCoal = true; break; }
                 }
             }
             assertTrue(hasCoal, "quadrant " + i + " must contain its own mineable coal");
@@ -387,7 +387,7 @@ public class TestNewFeaturesModeTest{
     void oreCatalogCoversEveryVisibleGroundAndWallDeposit(){
         Block[] ores = TestNewFeaturesMode.oreBlocks();
 
-        assertEquals(13, ores.length);
+        assertEquals(25, ores.length);
         for(Block ore : ores){
             assertTrue(ore.isOverlay(), ore.name + " is not an overlay");
             assertTrue(ore.inEditor, ore.name + " is not part of the visible world content");
@@ -399,6 +399,9 @@ public class TestNewFeaturesModeTest{
             Blocks.oreCopper, Blocks.oreLead, Blocks.oreScrap, Blocks.oreCoal,
             Blocks.oreTitanium, Blocks.oreThorium, Blocks.oreCrystalThorium,
             Blocks.oreBeryllium, Blocks.oreTungsten,
+            Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
+            Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
+            Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
             Blocks.wallOreThorium, Blocks.wallOreBeryllium, Blocks.wallOreGraphite, Blocks.wallOreTungsten
         };
         for(Block ore : expected){

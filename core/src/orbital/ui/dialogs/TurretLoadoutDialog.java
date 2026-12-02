@@ -71,11 +71,25 @@ public class TurretLoadoutDialog extends BaseDialog{
     /** which half of the module catalogue is being shown; {@link CatalogFilter#all} shows both */
     private CatalogFilter filter = CatalogFilter.all;
 
+    /** On Android the two columns become two screens: sockets first, catalogue after a +. */
+    private boolean slotsView = true;
+    private @Nullable Table columns;
+
     /** Catalogue filter selected in the module menu. */
     private enum CatalogFilter{
         all,
         weapons,
         support
+    }
+
+    /** @return whether the sockets and the catalogue are shown as separate screens. */
+    private static boolean splitScreens(){
+        return android;
+    }
+
+    /** @return whether the catalogue should show only filters and module grids. */
+    private static boolean minimalCatalogue(){
+        return android;
     }
 
     public TurretLoadoutDialog(){
@@ -88,6 +102,11 @@ public class TurretLoadoutDialog extends BaseDialog{
         //the plates that are installed
         cont.table(header -> {
             header.top().right();
+            //close is always reachable; back only exists on the catalogue screen of the split
+            //Android layout, where it returns to the sockets instead of closing the dialog
+            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
+            header.button(Icon.left, Styles.clearNonei, this::back)
+                .size(44f).visible(() -> splitScreens() && !slotsView).tooltip("@back");
 
             //The picker's contents are built BEFORE it is added to the header. A cell added with
             //an empty Table is measured 0x0, and adding children afterwards does not invalidate
@@ -125,7 +144,7 @@ public class TurretLoadoutDialog extends BaseDialog{
 
         //the dialog is split in two columns: the scrolling catalogue on the left and the fixed
         //slot rail on the right, which fills the empty area beside the module grid
-        Table columns = new Table();
+        columns = new Table();
         columns.left();
         //the menu may never be taller than the screen: on a phone the rail alone - slots, anchors
         //and the supply panel - runs past the display, and a centred menu taller than the stage
@@ -141,8 +160,46 @@ public class TurretLoadoutDialog extends BaseDialog{
         rail = columns.pane(t -> t.left().add(slots = new Table()).growX().top().left()).growY()
             .width(slotWidth() + railScrollWidth()).scrollX(false).get();
 
-        buttons.button("@back", Icon.left, this::hide).size(210f, 64f);
+        //the bottom row is intentionally empty: close and back live in the header only
         addCloseListener();
+        applyView();
+    }
+
+    /**
+     * Shows only the sockets or only the catalogue on Android. The ScrollPanes are reused, so
+     * their contents and scroll offsets survive every switch; the desktop keeps both columns.
+     */
+    private void applyView(){
+        if(columns == null || pane == null || rail == null) return;
+        columns.clearChildren();
+        if(!splitScreens()){
+            columns.add(pane).grow();
+            columns.add(rail).growY().width(slotWidth() + railScrollWidth());
+        }else if(slotsView){
+            columns.add(rail).grow();
+        }else{
+            columns.add(pane).grow();
+        }
+        columns.invalidateHierarchy();
+    }
+
+    /** Header Back: returns to the sockets on the catalogue screen, closes the dialog otherwise. */
+    private void back(){
+        if(splitScreens() && !slotsView){
+            slotsView = true;
+            applyView();
+        }else{
+            hide();
+        }
+    }
+
+    /** Opens the catalogue from a socket; support anchors start on the support filter. */
+    private void openCatalogue(boolean support){
+        if(!splitScreens()) return;
+        filter = support ? CatalogFilter.support : CatalogFilter.all;
+        slotsView = false;
+        rebuild();
+        applyView();
     }
 
     /** width of the slot column on the right, from the module grid's right edge to the menu edge */
@@ -199,6 +256,8 @@ public class TurretLoadoutDialog extends BaseDialog{
         //the equipment screen always opens on the full catalogue; a filter left from the last
         //unit would hide half the modules the player came to see
         filter = CatalogFilter.all;
+        //Android opens on the sockets: that is the screen the player came here to inspect
+        slotsView = true;
         //the menu opens at its beginning: the offset still in the pane belongs to the loadout
         //the player left behind, and starting mid-catalogue hid the hull name, the budget line
         //and the first heading under the top edge
@@ -206,6 +265,7 @@ public class TurretLoadoutDialog extends BaseDialog{
         //the rail scrolls on its own now, so it opens at the slots too: a rail left where the
         //player left it hid the dorsal slots and the native hardpoints
         if(rail != null) rail.setScrollYForce(0f);
+        applyView();
         rebuild();
         show();
         //the pane width is only known once it is laid out, so the grid is rebuilt with the
@@ -259,63 +319,69 @@ public class TurretLoadoutDialog extends BaseDialog{
 
         UnitType type = unit.type;
 
-        list.add(type.localizedName).style(Styles.outlineLabel).left().padBottom(4f).row();
-        //wall plates share this budget, so the line reads turrets + plates against the total
-        list.add(Core.bundle.format("turret.loadout.budget",
-            (int)(unit.loadoutCost() + unit.wallLoadoutCost()), (int)type.dorsalBudget(),
-            unit.mountedTurrets() + unit.wallMounts.length, type.turretSlots.size))
-            .color(Color.lightGray).left().padBottom(6f).row();
-        list.image().color(Pal.accent).height(3f).growX().padBottom(8f).row();
-
-        //The filter bar sits above the catalogue: "show everything" is the big way back from
-        //either category, and the two category buttons keep weapons and support one tap apart.
-        list.add("@turret.loadout.categories").style(Styles.outlineLabel).left().padBottom(4f).row();
+        boolean minimal = minimalCatalogue();
+        if(!minimal){
+            list.add(type.localizedName).style(Styles.outlineLabel).left().padBottom(4f).row();
+            //wall plates share this budget, so the line reads turrets + plates against the total
+            list.add(Core.bundle.format("turret.loadout.budget",
+                (int)(unit.loadoutCost() + unit.wallLoadoutCost()), (int)type.dorsalBudget(),
+                unit.mountedTurrets() + unit.wallMounts.length, type.turretSlots.size))
+                .color(Color.lightGray).left().padBottom(6f).row();
+            list.image().color(Pal.accent).height(3f).growX().padBottom(8f).row();
+            list.add("@turret.loadout.categories").style(Styles.outlineLabel).left().padBottom(4f).row();
+        }
         rebuildFilters();
 
         if(filter != CatalogFilter.support){
-            list.image().color(Pal.accent).height(3f).growX().padTop(10f).padBottom(8f).row();
-
-            list.add("@turret.loadout.installed").style(Styles.outlineLabel).left().padBottom(4f).row();
+            if(!minimal){
+                list.image().color(Pal.accent).height(3f).growX().padTop(10f).padBottom(8f).row();
+                list.add("@turret.loadout.installed").style(Styles.outlineLabel).left().padBottom(4f).row();
+            }
             rebuildInstalled();
 
-            list.image().color(Pal.accent).height(3f).growX().padTop(10f).padBottom(8f).row();
-            //what the unit already carries, and the rule that follows from it - the catalogue below
-            //only offers turrets that run on that ammo. Both lines carry an explicit width: arc's
-            //wrap() keeps the single-line preferred width, so on a narrow pane (phones) the text
-            //would run past the edge and inflate the whole content table instead of wrapping
-            list.label(() -> Core.bundle.format("turret.loadout.ammo", ammoText(unit))).color(Color.lightGray)
-                .left().width(textWidth()).wrap().padBottom(2f).row();
-            list.add("@turret.loadout.ammo.rule").color(Color.lightGray).left().width(textWidth())
-                .wrap().padBottom(6f).row();
-            heading("@turret.loadout.available", turretKeys());
+            if(!minimal){
+                list.image().color(Pal.accent).height(3f).growX().padTop(10f).padBottom(8f).row();
+                //both lines carry an explicit width: arc's wrap() keeps the single-line preferred
+                //width, so on a narrow pane the text would inflate the content table
+                list.label(() -> Core.bundle.format("turret.loadout.ammo", ammoText(unit))).color(Color.lightGray)
+                    .left().width(textWidth()).wrap().padBottom(2f).row();
+                list.add("@turret.loadout.ammo.rule").color(Color.lightGray).left().width(textWidth())
+                    .wrap().padBottom(6f).row();
+                heading("@turret.loadout.available", turretKeys());
+            }
             rebuildTurretGrid();
 
-            list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-            heading("@weapon.module.available", weaponKeys());
-            list.add("@weapon.module.hint").color(Color.lightGray).left().width(textWidth())
-                .wrap().padBottom(6f).row();
+            if(!minimal){
+                list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
+                heading("@weapon.module.available", weaponKeys());
+                list.add("@weapon.module.hint").color(Color.lightGray).left().width(textWidth())
+                    .wrap().padBottom(6f).row();
+            }
             rebuildWeaponGrid();
         }
 
         if(filter != CatalogFilter.weapons){
-            //wall plates come after the turret catalogue because they take turret space: the player
-            //reads the two grids as one budget decision
-            list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-            heading("@support.loadout.available", wallKeys());
-            list.add("@support.category.armor.info").color(Color.lightGray).left().width(textWidth())
-                .wrap().padBottom(6f).row();
+            if(!minimal){
+                //wall plates come after the turret catalogue: the reader treats both as one budget
+                list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
+                heading("@support.loadout.available", wallKeys());
+                list.add("@support.category.armor.info").color(Color.lightGray).left().width(textWidth())
+                    .wrap().padBottom(6f).row();
+            }
             rebuildWallGrid();
 
-            list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-            list.add("@support.loadout.installed").style(Styles.outlineLabel).left().padBottom(4f).row();
-            //the HUD can switch modules off without reopening this dialog, so read the live state
-            list.label(() -> Core.bundle.get(supportStateKey())).color(Color.lightGray)
-                .left().width(textWidth()).wrap().padBottom(6f).row();
+            if(!minimal){
+                list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
+                list.add("@support.loadout.installed").style(Styles.outlineLabel).left().padBottom(4f).row();
+                //the HUD can switch modules off without reopening this dialog, so read live state
+                list.label(() -> Core.bundle.get(supportStateKey())).color(Color.lightGray)
+                    .left().width(textWidth()).wrap().padBottom(6f).row();
+            }
             rebuildSupportInstalled();
 
-            //A hull that already has an equivalent ability owns that effect permanently. Show it as
-            //a fixed module instead of letting the player install a second, conflicting copy.
-            if(hasNativeSupport(unit.type)){
+            //a hull with an equivalent built-in effect owns it permanently; the desktop dialog
+            //lists those locked rows, the minimal Android catalogue leaves them out
+            if(!minimal && hasNativeSupport(unit.type)){
                 list.add("@support.loadout.native").style(Styles.outlineLabel).left().padTop(10f).padBottom(4f).row();
 
                 for(SupportModuleCategory category : SupportModuleCategory.values()){
@@ -334,11 +400,12 @@ public class TurretLoadoutDialog extends BaseDialog{
                     .wrap().padBottom(4f).row();
             }
 
-            //the catalogue comes last, under its own heading and rule text
-            list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-            heading("@support.loadout.available", supportKeys());
-            list.add("@support.loadout.limit").color(Color.lightGray).left().width(textWidth())
-                .wrap().padBottom(6f).row();
+            if(!minimal){
+                list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
+                heading("@support.loadout.available", supportKeys());
+                list.add("@support.loadout.limit").color(Color.lightGray).left().width(textWidth())
+                    .wrap().padBottom(6f).row();
+            }
             rebuildSupportGrid();
         }
 
@@ -491,6 +558,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     }else{
                         armedSlot = armed ? -1 : index;
                         rebuild();
+                        if(!armed && splitScreens()) openCatalogue(false);
                     }
                 }, weapon != null ? new SlotDrag(weapon) : null);
 
@@ -550,6 +618,8 @@ public class TurretLoadoutDialog extends BaseDialog{
                     icon = Icon.add;
                     color = Pal.accent;
                     name = Core.bundle.get("support.category." + anchor.category.name());
+                    //on Android the support + is the way into the support catalogue
+                    if(splitScreens()) click = () -> openCatalogue(true);
                 }
 
                 slotBox(supportRow, icon, color, name, boxSize, slotImg,
@@ -735,7 +805,9 @@ public class TurretLoadoutDialog extends BaseDialog{
             });
         }
 
-        if(drag != null) box.addListener(drag);
+        //on Android an installed socket card is tap-to-remove only; dragging it across a screen
+        //that is not visible has no destination and interfered with the rail's scroll
+        if(drag != null && !splitScreens()) box.addListener(drag);
         return box;
     }
 
@@ -842,7 +914,7 @@ public class TurretLoadoutDialog extends BaseDialog{
         Seq<Installed> rows = new Seq<>(Installed.class);
         for(Installed row : grouped.values()) rows.add(row);
         if(rows.isEmpty()){
-            list.add("@turret.loadout.none").color(Color.lightGray).left().padBottom(4f).row();
+            if(!minimalCatalogue()) list.add("@turret.loadout.none").color(Color.lightGray).left().padBottom(4f).row();
             return;
         }
 
@@ -1228,7 +1300,7 @@ public class TurretLoadoutDialog extends BaseDialog{
             }).growX().pad(3f).row();
         }
 
-        if(supportCount == 0){
+        if(supportCount == 0 && !minimalCatalogue()){
             list.add("@support.loadout.none").color(Color.lightGray).left().padBottom(4f).row();
         }
 
@@ -1353,6 +1425,8 @@ public class TurretLoadoutDialog extends BaseDialog{
      * this hull right now" - the reason the section is empty, and not a missing catalogue.
      */
     private void lockedLine(String key){
+        //the minimal Android catalogue has no room for empty-section explanations
+        if(minimalCatalogue()) return;
         list.table(row -> {
             row.left();
             row.image(Icon.lockSmall).size(26f).padRight(8f).get().setColor(Pal.gray);
@@ -1619,7 +1693,9 @@ public class TurretLoadoutDialog extends BaseDialog{
                 mount.run();
             }
         });
-        if(placeAt != null) card.addListener(new CardDrag(icon, size, placeAt));
+        //Android uses tap-to-mount: sockets and catalogue are separate screens, so a card can
+        //no longer be dragged onto a visible slot. Leaving the drag here only fights scrolling.
+        if(placeAt != null && !splitScreens()) card.addListener(new CardDrag(icon, size, placeAt));
     }
 
     /**

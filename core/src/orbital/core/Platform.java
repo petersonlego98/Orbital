@@ -110,6 +110,19 @@ public interface Platform{
         return uuid;
     }
 
+    /** Requests a fresh Play Games auth code when the CloudSync bearer token was rejected. */
+    default void requestCloudAuth(){
+    }
+
+    /**
+     * @return whether connecting to or hosting a match with other players requires a platform
+     * sign-in first. Only the Android launcher opts in (Google Play Games); desktop, iOS and
+     * the headless server keep their current behaviour.
+     */
+    default boolean requireMultiplayerLogin(){
+        return false;
+    }
+
     /** Only used for iOS: open the share menu for a map or save. */
     default void shareFile(Fi file){
     }
@@ -129,6 +142,10 @@ public interface Platform{
 
     /** Stops forcing the app into landscape orientation.*/
     default void endForceLandscape(){
+    }
+
+    /** Sets the orientation the game wants: portrait normally, landscape only in 8x8. */
+    default void setGameOrientation(boolean landscape){
     }
 
     interface FileWriter{

@@ -21,6 +21,7 @@ import orbital.game.BattleRoyaleMode;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.ui.*;
+import orbital.ui.dialogs.BattleRoyalePreSetupDialog;
 
 import static orbital.Vars.*;
 import static orbital.gen.Tex.*;
@@ -31,6 +32,7 @@ public class MenuFragment{
     private MenuRenderer renderer;
     private Seq<MenuButton> customButtons = new Seq<>();
     public Seq<MenuButton> desktopButtons = null;
+    private boolean serviceButtonsAdded;
 
     public void build(Group parent){
         renderer = new MenuRenderer();
@@ -41,6 +43,17 @@ public class MenuFragment{
         parent.addChild(group);
 
         parent = group;
+
+        //platform overlays are shared by both the desktop and touch menu layouts
+        if(!serviceButtonsAdded){
+            serviceButtonsAdded = true;
+            if(service.hasAchievementsUI()){
+                addButton("@pgs.achievements", Icon.info, service::showAchievements);
+            }
+            if(service.hasLeaderboardsUI()){
+                addButton("@pgs.leaderboards", Icon.book, service::showLeaderboards);
+            }
+        }
 
         //The key art replaces the procedural terrain as the menu backdrop. The old renderer is
         //kept as a fallback so headless/early-startup runs without the loose textures still work.
@@ -218,52 +231,41 @@ public class MenuFragment{
         //viewport as UI scaling increases, which pushed the second row of buttons off-screen.
         container.setSize(Core.graphics.getWidth() / Scl.scl(1f), Core.graphics.getHeight() / Scl.scl(1f));
 
-        float size = 120f;
-        container.defaults().size(size).pad(5).padTop(4f);
-
-        //The mobile menu is limited to the modes that work well with touch controls: the
-        //star map, join/custom/load and the expedition remain available on desktop.
+        //Petrônio and Minerais are database entries, not game modes: they are reached from
+        //the info corner, so the main menu keeps only what can actually be played or opened.
         MobileButton
             testFeatures = new MobileButton(Icon.terrain, "Novidades", () -> checkPlay(TestNewFeaturesMode::start)),
-            petronio = new MobileButton(Icon.terrain, "@petronio.button", ui.petronio::show),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
-            battle = new MobileButton(Icon.units, "@mode.battleRoyale.name", () -> checkPlay(BattleRoyaleMode::start)),
+            battle = new MobileButton(Icon.units, "@mode.battleRoyale.name",
+            () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())),
             exit = new MobileButton(Icon.exit, "@quit", () -> Core.app.exit()),
             about = new MobileButton(Icon.info, "@about.button", ui.about::show);
 
-        Seq<MobileButton> customs = customButtons.map(b -> new MobileButton(b.icon, b.text, b.runnable == null ? () -> {} : b.runnable));
+        //Four corners of an X, centred in the space left below the wordmark. The logo keeps
+        //the top of the screen, and the expanding rows above/below keep this block centred.
+        float logoArea = logoHeight() / Scl.scl(1f);
+        float size = 120f;
+        float gap = 14f;
 
-        if(!Core.graphics.isPortrait()){
-            container.marginTop(60f);
-            //Every touch-friendly button shares one row, including the 8x8 mode. The editor
-            //stays out of the main menu (it lives in the map menu) and mods were removed.
-            container.add(testFeatures);
-            container.add(petronio);
-            container.add(tools);
-            container.add(battle);
-            // add custom buttons, if any, before the exit button
-            for(int i = 0; i < customs.size; i += 2){
-                container.add(customs.get(i));
-            }
-            container.add(ios ? about : exit);
-        }else{
-            container.marginTop(0f);
-            container.add(testFeatures);
-            container.row();
-            container.add(petronio);
-            container.row();
-            container.add(battle);
-            container.row();
-            container.add(tools);
-            container.row();
-            //Mods were removed: no menu button.
-            // add custom buttons
-            for(int i = 0; i < customs.size; i++){
-                container.add(customs.get(i));
-                if(i % 2 == 0) container.row();
-            }
-            container.add(ios ? about : exit);
+        Table grid = new Table();
+        grid.defaults().size(size).pad(gap / 2f);
+        grid.add(testFeatures).left();
+        grid.add(battle).right();
+        grid.row();
+        grid.add(tools).left();
+        grid.add(ios ? about : exit).right();
+
+        //Saved custom buttons keep their old slot, centred under the four corners.
+        for(MobileButton button : customButtons.map(b -> new MobileButton(b.icon, b.text, b.runnable == null ? () -> {} : b.runnable))){
+            grid.row();
+            grid.add(button).center().colspan(2);
         }
+
+        container.top();
+        container.add().height(logoArea + 8f).growX().row();
+        container.add().expandY().row();
+        container.add(grid).center().row();
+        container.add().expandY();
     }
 
     private void buildDesktop(){
@@ -288,15 +290,16 @@ public class MenuFragment{
                         new MenuButton("@starmap", Icon.planet, () -> checkPlay(ui.planet::show)),
                         new MenuButton("Expedição asteroidária", Icon.terrain, () -> checkPlay(ui.expedition::show)),
                         new MenuButton("@mode.testfeatures.name", Icon.terrain, () -> checkPlay(TestNewFeaturesMode::start)),
-                        new MenuButton("@mode.battleRoyale.name", Icon.units, () -> checkPlay(BattleRoyaleMode::start)),
+                        new MenuButton("@mode.battleRoyale.name", Icon.units,
+                            () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())),
                         new MenuButton("@joingame", Icon.add, () -> checkPlay(ui.join::show)),
                         new MenuButton("@customgame", Icon.terrain, () -> checkPlay(ui.custom::show)),
                         new MenuButton("@loadgame", Icon.download, () -> checkPlay(ui.load::show))
                     ),
                     new MenuButton("@database.button", Icon.menu,
-                        new MenuButton("@schematics", Icon.paste, ui.schematics::show),
                         new MenuButton("@database", Icon.book, ui.database::show),
                         new MenuButton("@petronio.button", Icon.terrain, ui.petronio::show),
+                        new MenuButton("@minerals.button", Icon.terrain, ui.minerals::show),
                         new MenuButton("@about.button", Icon.info, ui.about::show)
                     ),
                     steam ? new MenuButton("@workshop", Icon.steam, platform::openWorkshop) : null,

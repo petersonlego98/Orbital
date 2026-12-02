@@ -29,7 +29,7 @@ class FactoryEvolutionTest{
     @Test
     void airHullsHaveResearchTiers(){
         assertEquals(1, UnitTypes.mono.tier);
-        assertEquals(1, UnitTypes.flareDuo.tier, "the demo hull inherits the stock hull's tier");
+        assertEquals(1, UnitTypes.flare.tier);
         assertEquals(2, UnitTypes.poly.tier, "mono -> poly is the second evolution level");
         assertEquals(2, UnitTypes.horizon.tier);
         assertEquals(4, UnitTypes.quad.tier);

@@ -22,6 +22,7 @@ import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.ui.fragments.HudFragment;
 import orbital.world.*;
 import orbital.world.blocks.*;
 
@@ -55,7 +56,7 @@ public class MobileInput extends InputHandler implements GestureListener{
     /** Whether the player is currently shifting all placed tiles. */
     public boolean selecting;
     /** Various modes that aren't enums for some reason. This should be cleaned up. */
-    public boolean lineMode, schematicMode, rebuildMode, queueCommandMode;
+    public boolean lineMode, rebuildMode, queueCommandMode;
     /** Current place mode. */
     public PlaceMode mode = none;
     /** Whether no recipe was available when switching to break mode. */
@@ -105,6 +106,14 @@ public class MobileInput extends InputHandler implements GestureListener{
      */
     public boolean directSteering(){
         return analogActive || ControllerInput.moving();
+    }
+
+    /**
+     * Novidades has no hull stick: dragging is a camera gesture and the unit only walks to a
+     * destination ordered by a tap, so neither the touch stick nor a gamepad steers it there.
+     */
+    private boolean steersUnit(){
+        return !TestNewFeaturesMode.active() && directSteering();
     }
 
     /** Writes the steering vector into {@code out}: the stick when it is live, otherwise the gamepad. */
@@ -279,26 +288,22 @@ public class MobileInput extends InputHandler implements GestureListener{
             if(block != null && block.rotate){
                 rotation = Mathf.mod(rotation + 1, 4);
             }else{
-                schematicMode = !schematicMode;
-                if(schematicMode){
-                    block = null;
-                    mode = none;
-                }else{
-                    rebuildMode = false;
-                }
+                rebuildMode = !rebuildMode;
+                block = null;
+                mode = none;
             }
         }).update(i -> {
             boolean arrow = block != null && block.rotate;
 
             i.getImage().setRotationOrigin(!arrow ? 0 : rotation * 90, Align.center);
             i.getStyle().imageUp = arrow ? Icon.right : Icon.copy;
-            i.setChecked(!arrow && schematicMode);
+            i.setChecked(!arrow && rebuildMode);
         });
 
         //confirm button
         table.button(Icon.ok, Styles.clearNoneTogglei, () -> {
-            if(schematicMode){
-                rebuildMode = !rebuildMode;
+            if(rebuildMode){
+                rebuildMode = false;
             }else if(!player.dead()){
                 for(BuildPlan plan : selectPlans){
                     Tile tile = plan.tile();
@@ -331,8 +336,8 @@ public class MobileInput extends InputHandler implements GestureListener{
                 selectPlans.clear();
                 selecting = false;
             }
-        }).visible(() -> !selectPlans.isEmpty() || schematicMode || rebuildMode).update(i -> {
-            i.getStyle().imageUp = schematicMode || rebuildMode ? Icon.wrench : Icon.ok;
+        }).visible(() -> !selectPlans.isEmpty() || rebuildMode).update(i -> {
+            i.getStyle().imageUp = rebuildMode ? Icon.wrench : Icon.ok;
             i.setChecked(rebuildMode);
             i.setDisabled(() -> player.dead());
 
@@ -340,11 +345,7 @@ public class MobileInput extends InputHandler implements GestureListener{
     }
 
     public boolean showCancel(){
-        return !player.dead() && (player.unit().isBuilding() || block != null || mode == breaking || !selectPlans.isEmpty()) && !hasSchematic() && !ui.consolefrag.shown();
-    }
-
-    public boolean hasSchematic(){
-        return lastSchematic != null && !selectPlans.isEmpty();
+        return !player.dead() && (player.unit().isBuilding() || block != null || mode == breaking || !selectPlans.isEmpty()) && !ui.consolefrag.shown();
     }
 
     @Override
@@ -371,7 +372,8 @@ public class MobileInput extends InputHandler implements GestureListener{
 
         group.fill(t -> {
             //Battle royale has no command palette: the squad fights on its own.
-            t.visible(() -> !BattleRoyaleMode.active() && !hasSchematic() && !ui.consolefrag.shown()
+            t.visible(() -> !BattleRoyaleMode.active() && !HudFragment.compactHudActive()
+                && !ui.consolefrag.shown()
                 && !(state.isEditor() && Core.settings.getBool("editor-blocks-shown")));
             t.bottom().left();
 
@@ -403,33 +405,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             }).fillX().row();
         });
 
-        group.fill(t -> {
-            t.visible(() -> hasSchematic() && !ui.consolefrag.shown());
-            t.bottom().left();
-            t.table(Tex.pane, b -> {
-                b.defaults().size(50f);
 
-                ImageButtonStyle style = Styles.clearNonei;
-
-                b.button(Icon.save, style, this::showSchematicSave).disabled(f -> lastSchematic == null || lastSchematic.file != null);
-                b.button(Icon.cancel, style, () -> {
-                    selectPlans.clear();
-                    lastSchematic = null;
-                });
-                b.row();
-                b.button(Icon.flipX, style, () -> flipPlans(selectPlans, true));
-                b.button(Icon.flipY, style, () -> flipPlans(selectPlans, false));
-                b.row();
-                b.button(Icon.rotate, style, () -> rotatePlans(selectPlans, 1)).update(i -> {
-                    var img = i.getCells().first().get();
-
-                    img.setScale(-1f, 1f);
-                    //why the heck doesn't setOrigin work for scaling
-                    img.setTranslation(img.getWidth(), 0f);
-                });
-
-            }).margin(4f);
-        });
     }
 
     @Override
@@ -480,9 +456,7 @@ public class MobileInput extends InputHandler implements GestureListener{
 
     @Override
     public void drawTop(){
-        if(mode == schematicSelect){
-            drawSelection(lineStartX, lineStartY, lastLineX, lastLineY, Vars.maxSchematicSize);
-        }else if(mode == rebuildSelect){
+        if(mode == rebuildSelect){
             drawRebuildSelection(lineStartX, lineStartY, lastLineX, lastLineY);
         }
     }
@@ -587,13 +561,6 @@ public class MobileInput extends InputHandler implements GestureListener{
     }
 
     @Override
-    public void useSchematic(Schematic schem, boolean checkHidden){
-        selectPlans.clear();
-        selectPlans.addAll(schematics.toPlans(schem, World.toTile(Core.camera.position.x), World.toTile(Core.camera.position.y), checkHidden));
-        lastSchematic = schem;
-    }
-
-    @Override
     public boolean touchDown(int screenX, int screenY, int pointer, KeyCode button){
         if(state.isMenu() || locked()) return false;
 
@@ -614,10 +581,9 @@ public class MobileInput extends InputHandler implements GestureListener{
 
         //call tap events
         if(pointer == 0 && !selecting){
-            if(schematicMode && block == null){
-                mode = rebuildMode ? rebuildSelect : schematicSelect;
+            if(rebuildMode && block == null){
+                mode = rebuildSelect;
 
-                //engage schematic selection mode
                 int tileX = tileX(screenX);
                 int tileY = tileY(screenY);
                 lineStartX = tileX;
@@ -660,15 +626,6 @@ public class MobileInput extends InputHandler implements GestureListener{
             }
 
             lineMode = false;
-        }else if(mode == schematicSelect){
-            selectPlans.clear();
-            lastSchematic = schematics.create(lineStartX, lineStartY, lastLineX, lastLineY);
-            useSchematic(lastSchematic);
-            if(selectPlans.isEmpty()){
-                lastSchematic = null;
-            }
-            schematicMode = false;
-            mode = none;
         }else if(mode == rebuildSelect){
             rebuildArea(lineStartX, lineStartY, lastLineX, lastLineY);
             mode = none;
@@ -691,7 +648,7 @@ public class MobileInput extends InputHandler implements GestureListener{
         //get tile on cursor
         Tile cursor = tileAt(x, y);
 
-        if(Core.scene.hasMouse(x, y) || schematicMode) return false;
+        if(Core.scene.hasMouse(x, y)) return false;
 
         //handle long tap when player isn't building
         if(mode == none){
@@ -769,8 +726,20 @@ public class MobileInput extends InputHandler implements GestureListener{
 
         float worldx = Core.input.mouseWorld(x, y).x, worldy = Core.input.mouseWorld(x, y).y;
 
+        //Novidades: tapping the unit selects it and toggles the bottom module bar on Android;
+        //tapping a destination afterwards sends it there. Dragging never moves the unit in that
+        //mode - it only pans the camera.
+        boolean tappedUnit = TestFeaturesMoveControl.tappedUnit(x, y, count);
+        boolean wasAwaitingDestination = TestFeaturesMoveControl.awaitingDestination();
+        if(TestFeaturesMoveControl.handleTap(x, y, count)){
+            if(tappedUnit && !wasAwaitingDestination && ui != null && HudFragment.compactHudActive()){
+                ui.hudfrag.toggleCompactModuleBar();
+            }
+            return true;
+        }
+
         //Fixed-camera mode: tap picks the move destination or an allied unit.
-        if(FixedCameraControl.enabled() && !Core.scene.hasMouse(x, y) && count < 2){
+        if(FixedCameraControl.enabled() && !TestNewFeaturesMode.active() && !Core.scene.hasMouse(x, y) && count < 2){
             arc.math.geom.Vec2 world = Core.input.mouseWorld(x, y).cpy();
             if(FixedCameraControl.awaitingDestination()){
                 FixedCameraControl.moveTo(world);
@@ -894,7 +863,6 @@ public class MobileInput extends InputHandler implements GestureListener{
             queueCommandMode = false;
         }else{
             mode = none;
-            schematicMode = false;
         }
 
         //cannot rebuild and place at the same time
@@ -908,7 +876,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             payloadTarget = null;
         }
 
-        if(locked || block != null || scene.hasField() || hasSchematic()){
+        if(locked || block != null || scene.hasField()){
             commandMode = false;
         }
 
@@ -920,8 +888,13 @@ public class MobileInput extends InputHandler implements GestureListener{
             selectedUnits.clear();
         }
 
-        //zoom camera
-        if(!locked  && !scene.hasKeyboard() && !scene.hasScroll() && Math.abs(Core.input.axisTap(Binding.zoom)) > 0 && !Core.input.keyDown(Binding.rotatePlaced) && (Core.input.keyDown(Binding.diagonalPlacement) || ((!player.isBuilder() || !isPlacing() || !block.rotate) && selectPlans.isEmpty()))){
+        //zoom camera. On desktop the wheel is read from the zoom binding; on touch devices
+        //it is handled in scrolled() instead, because the Android backend puts a vertical
+        //wheel in the X component of the scroll event while KeyCode.scroll reads Y.
+        if(!mobile && !locked && !scene.hasKeyboard() && !scene.hasScroll()
+            && Math.abs(Core.input.axisTap(Binding.zoom)) > 0 && !Core.input.keyDown(Binding.rotatePlaced)
+            && (Core.input.keyDown(Binding.diagonalPlacement)
+            || ((!player.isBuilder() || !isPlacing() || !block.rotate) && selectPlans.isEmpty()))){
             renderer.scaleCamera(Core.input.axisTap(Binding.zoom));
         }
 
@@ -932,8 +905,8 @@ public class MobileInput extends InputHandler implements GestureListener{
             //the hull is not being steered by it
             ControllerInput.movement(Tmp.v2);
             Vec2 delta = Tmp.v1.setZero().add(
-                Core.input.axis(Binding.moveX) + (directSteering() ? 0f : Tmp.v2.x),
-                Core.input.axis(Binding.moveY) + (directSteering() ? 0f : Tmp.v2.y)
+                Core.input.axis(Binding.moveX) + (steersUnit() ? 0f : Tmp.v2.x),
+                Core.input.axis(Binding.moveY) + (steersUnit() ? 0f : Tmp.v2.y)
             ).nor().scl(Time.delta * camSpeed);
             Core.camera.position.add(delta);
             if(!delta.isZero()){
@@ -973,13 +946,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             mode = none;
         }
 
-        //stop schematic when in block mode
-        if(block != null){
-            schematicMode = false;
-        }
-
-        //stop select when not in schematic mode
-        if(!schematicMode && (mode == schematicSelect || mode == rebuildSelect)){
+        if(mode == rebuildSelect && block != null){
             mode = none;
         }
 
@@ -987,7 +954,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             mode = none;
         }
 
-        if(mode == schematicSelect || mode == rebuildSelect){
+        if(mode == rebuildSelect){
             lastLineX = rawTileX();
             lastLineY = rawTileY();
             autoPan();
@@ -1071,7 +1038,7 @@ public class MobileInput extends InputHandler implements GestureListener{
         deltaY *= scale;
 
         //can't pan in line mode with one finger or while dropping items!
-        if((lineMode && !Core.input.isTouched(1)) || droppingItem || schematicMode){
+        if((lineMode && !Core.input.isTouched(1)) || droppingItem){
             return false;
         }
 
@@ -1113,6 +1080,36 @@ public class MobileInput extends InputHandler implements GestureListener{
     public boolean panStop(float x, float y, int pointer, KeyCode button){
         shiftDeltaX = shiftDeltaY = 0f;
         return false;
+    }
+
+    /**
+     * The scene is registered before the game input handler, so a scroll over the map could be
+     * swallowed by a stale HUD focus. This processor is inserted first and only yields to a
+     * visible dialog, so a mouse wheel over the map always reaches the camera.
+     */
+    private final InputProcessor wheelZoom = new InputProcessor(){
+        @Override
+        public boolean scrolled(float amountX, float amountY){
+            if(!mobile) return false;
+            //Arc's Android backend puts a vertical wheel in X and leaves Y at zero
+            float wheel = amountX;
+            if(wheel == 0f || state.isMenu() || locked() || player == null || player.dead()) return false;
+            //a stale HUD scroll focus must not steal the wheel; only a visible dialog does
+            arc.scene.ui.Dialog dialog = scene.getDialog();
+            if(dialog != null && dialog.isShown()) return false;
+            if(Core.input.keyDown(Binding.rotatePlaced)) return false;
+            if(!Core.input.keyDown(Binding.diagonalPlacement)
+                && (player.isBuilder() && isPlacing() && block != null && block.rotate || !selectPlans.isEmpty())) return false;
+            renderer.scaleCamera(wheel);
+            return true;
+        }
+    };
+
+    @Override
+    public void add(){
+        super.add();
+        Core.input.getInputProcessors().remove(wheelZoom, true);
+        Core.input.getInputProcessors().insert(0, wheelZoom);
     }
 
     @Override
@@ -1190,7 +1187,7 @@ public class MobileInput extends InputHandler implements GestureListener{
         //direct steering (analog stick or gamepad): the hull answers the input at once, with
         //no camera step in between and no direction smoothing, so the ship feels like it has
         //no delay. The tilt is the throttle: half tilt is half speed.
-        boolean direct = directSteering();
+        boolean direct = steersUnit();
         if(direct){
             directVector(directVec);
             float tilt = Math.min(directVec.len(), 1f);
@@ -1210,6 +1207,17 @@ public class MobileInput extends InputHandler implements GestureListener{
             //direct branch above moves it instead.
             movement.setZero();
             unit.vel.approachDelta(Vec2.ZERO, unit.speed() * type.accel / 2f);
+        }else if(TestNewFeaturesMode.active()){
+            //Novidades: the camera is free and the unit holds position until the player orders
+            //a destination by tapping it, pressing Move and tapping the map.
+            Vec2 goal = TestFeaturesMoveControl.destination(unit);
+            if(goal == null){
+                movement.setZero();
+                unit.vel.approachDelta(Vec2.ZERO, unit.speed() * type.accel / 2f);
+            }else{
+                movement.set(goal).sub(unit).limit(speed);
+                movement.setAngle(Mathf.slerp(movement.angle(), unit.vel.angle(), 0.05f));
+            }
         }else{
             //original control: drag the map, the hull chases the middle of the screen
             movement.set(targetPos).sub(player).limit(speed);
@@ -1229,6 +1237,9 @@ public class MobileInput extends InputHandler implements GestureListener{
             player.boosting = directVec.len() > 0.9f;
         }else if(BattleRoyaleMode.active()){
             //dragging never boosts the unit in 8x8: the camera and the unit are independent
+            player.boosting = false;
+        }else if(TestNewFeaturesMode.active()){
+            //the ordered walk is deliberately plain movement: no boost from camera gestures
             player.boosting = false;
         }else{
             player.boosting = collisions.overlapsTile(rect, EntityCollisions::solid) || !unit.within(targetPos, 85f);

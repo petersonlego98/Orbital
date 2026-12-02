@@ -5,6 +5,11 @@
 dimensionamento atual do menu de módulos/encaixes no Android e revoga três medidas do §3.8.
 **Revisão 13 de novembro de 2026:** células, numeração e mira passam a valer **por grupo de
 módulos idênticos**, com o selo "×N" nas células com mais de uma cópia (§3.5 e §3.6).
+**Atualização em 1º de dezembro de 2026:** no Android fora da Batalha Real o HUD compacto
+substitui o clássico — a faixa de módulos só abre ao tocar a unidade no modo Novidades, e o
+martelo do canto superior abre o catálogo de construções; desktop e 8x8 mantêm o HUD clássico.
+Armas de mesmo tipo de tiro também passaram a formar um grupo combinado 2x2 com tiers
+selecionáveis (§3.5).
 **Escopo:** controles de toque para Android, controle físico (gamepad), teclas numéricas dos
 módulos, escolha de arma para atirar e regra de mira automática/manual.
 **Rótulos:** **[FATO]** = verificado no código, com arquivo/linha; **[IMPLEMENTADO]** = entregue
@@ -252,6 +257,8 @@ seleção no início de cada rodada.
 
 `rebuildTurretBar` numera as células na mesma ordem das teclas. A numeração é **por grupo de
 módulos idênticos** (13/11): dois Duo montados são um grupo, ocupam uma célula e um número só.
+Depois dessa revisão, armas do mesmo tipo de tiro também viraram um **grupo combinado** de slot
+2x2 com um ou mais tiers ativos; ele ocupa uma célula, um número e um custo dorsal só.
 
 ```java
 int index = 0;
@@ -522,11 +529,14 @@ O desenho do traço entre disparos (`draw`) passa a usar o ponto mirado no modo 
 | Comando de unidades | botão **Comando**, acima da faixa de módulos | idem | — |
 | Liga/desliga suporte | tocar a célula numerada | tecla numérica | — |
 
-A faixa de módulos fica no canto inferior esquerdo, acima dos botões de construção, e mostra
-para cada módulo: ícone, número, barra de recarga (arma) ou estado ativo/inativo (suporte). O
-módulo escolhido leva a estrela e a borda acesa; os demais módulos de arma ficam cinza enquanto
-existe uma escolha. O menu de módulos mostra o catálogo com **quatro cartões por linha** no
-toque e cabe inteiro na tela, com o trilho de encaixes rolando na própria coluna.
+No HUD clássico (desktop e Batalha Real/8x8), a faixa de módulos fica no canto inferior
+esquerdo, acima dos botões de construção; no HUD compacto do Android fora da Batalha Real ela
+só aparece ao tocar a unidade no modo Novidades. Para cada módulo ela mostra: ícone, número,
+barra de recarga (arma) ou estado ativo/inativo (suporte). O módulo escolhido leva a estrela e
+a borda acesa; os demais módulos de arma ficam cinza enquanto existe uma escolha. O menu de
+módulos mostra o catálogo com **quatro cartões por linha** no toque e cabe inteiro na tela, com
+o trilho de encaixes rolando na própria coluna. No HUD compacto, o martelo do canto superior
+esquerdo abre o catálogo de construções (`BuildCatalogDialog`), com filtros por categoria.
 
 ### 4.1 Onde ficam as opções no menu
 

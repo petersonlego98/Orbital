@@ -21,7 +21,7 @@ package orbital.type;
  * it can install.</p>
  */
 public final class DorsalVisual{
-    /** Measured side of the smallest hulls, in atlas pixels: mono/flare/alpha/mono-duo/flare-duo. */
+    /** Measured side of the smallest hulls, in atlas pixels: mono/flare/alpha. */
     public static final float smallestHullPx = 48f;
     /** Measured side of the largest hull, in atlas pixels: oct. */
     public static final float largestHullPx = 400f;

@@ -74,11 +74,7 @@ public class ErekirTechTree{
                             });
                         });
 
-                        node(unitCargoLoader, () -> {
-                            node(unitCargoUnloadPoint, () -> {
 
-                            });
-                        });
                     });
 
                     node(overflowDuct, Seq.with(new OnSector(aegis)), () -> {
@@ -103,7 +99,7 @@ public class ErekirTechTree{
 
                 node(reinforcedPayloadConveyor, Seq.with(new OnSector(atlas)), () -> {
                     //TODO should only be unlocked in unit sector
-                    node(payloadMassDriver, Seq.with(new Research(siliconArcFurnace), new OnSector(split)), () -> {
+                    node(payloadMassDriver, Seq.with( new OnSector(split)), () -> {
                         //TODO further limitations
                         node(payloadLoader, () -> {
                             node(payloadUnloader, () -> {
@@ -200,13 +196,9 @@ public class ErekirTechTree{
                 });
 
                 node(cliffCrusher, () -> {
-                    node(siliconArcFurnace, () -> {
                         node(electrolyzer, Seq.with(new OnSector(atlas)), () -> {
-                            node(oxidationChamber, Seq.with(new Research(tankRefabricator), new OnSector(marsh)), () -> {
 
-                                node(surgeCrucible, Seq.with(new OnSector(ravine)), () -> {
 
-                                });
                                 node(heatRedirector, Seq.with(new OnSector(ravine)), () -> {
                                     node(electricHeater, Seq.with(new OnSector(ravine), new Research(afflict)), () -> {
                                         node(slagHeater, Seq.with(new OnSector(caldera)), () -> {
@@ -219,13 +211,9 @@ public class ErekirTechTree{
                                             });
                                         });
 
-                                        node(carbideCrucible, Seq.with(new OnSector(crevice)), () -> {
-                                            node(phaseSynthesizer, Seq.with(new OnSector(karst)), () -> {
-                                                node(phaseHeater, Seq.with(new Research(phaseSynthesizer)), () -> {
+                                                node(phaseHeater, Seq.with(), () -> {
 
                                                 });
-                                            });
-                                        });
 
                                         node(heatRouter, () -> {
                                             node(smallHeatRedirector, () -> {
@@ -234,7 +222,6 @@ public class ErekirTechTree{
                                         });
                                     });
                                 });
-                            });
 
                             node(slagIncinerator, Seq.with(new OnSector(basin)), () -> {
 
@@ -243,12 +230,11 @@ public class ErekirTechTree{
                                 //node(heatReactor, () -> {});
                             });
                         });
-                    });
                 });
             });
 
 
-            node(breach, Seq.with(new Research(siliconArcFurnace), new Research(tankFabricator)), () -> {
+            node(breach, Seq.with( new Research(tankFabricator)), () -> {
                 node(berylliumWall, () -> {
                     node(berylliumWallLarge, () -> {
 
@@ -299,12 +285,6 @@ public class ErekirTechTree{
                     });
                 });
 
-
-                node(radar, Seq.with(new Research(beamNode), new Research(turbineCondenser), new Research(tankFabricator), new OnSector(SectorPresets.aegis)), () -> {
-                    node(planetDrill, () -> {
-
-                    });
-                });
             });
 
             node(coreCitadel, Seq.with(new SectorComplete(peaks)), () -> {
@@ -313,7 +293,7 @@ public class ErekirTechTree{
                 });
             });
 
-            node(tankFabricator, Seq.with(new Research(siliconArcFurnace), new Research(plasmaBore), new Research(turbineCondenser)), () -> {
+            node(tankFabricator, Seq.with( new Research(plasmaBore), new Research(turbineCondenser)), () -> {
                 node(UnitTypes.stell);
 
                 node(unitRepairTower, Seq.with(new OnSector(ravine), new Research(mechRefabricator)), () -> {
