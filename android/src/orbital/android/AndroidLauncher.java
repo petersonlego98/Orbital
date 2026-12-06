@@ -38,11 +38,14 @@ public class AndroidLauncher extends AndroidApplication{
     FileChooserDialog chooser;
     Runnable permCallback;
 
-    /** Native orientation of the active layout: landscape on x86/x64, portrait on ARM. */
+    /** Fixed orientation of the active layout: horizontal on x86/x64, vertical on ARM. */
     private int defaultOrientation(){
-        return Vars.desktopUI
-            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
+        return orientation(Vars.desktopUI);
+    }
+
+    /** Locked (no sensor) orientation; the layout setting decides which one. */
+    private int orientation(boolean landscape){
+        return landscape ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
     }
 
     @Override
@@ -134,8 +137,8 @@ public class AndroidLauncher extends AndroidApplication{
         });
         //without this, GameService never registers the achievement events on Android
         Vars.service.init();
-        //the touch layout is portrait except the 8x8 squad match; the desktop layout used on
-        //x86/x64 ABIs is landscape by default. The manifest no longer locks the orientation.
+        //Portrait is locked for the touch layout and landscape for the desktop layout; only the
+        //8x8 squad match temporarily overrides it. The manifest no longer locks the orientation.
         setRequestedOrientation(defaultOrientation());
         boolean tablet = !Vars.desktopUI && doubleScaleTablets && isTablet(this);
         if(tablet){
@@ -345,22 +348,18 @@ public class AndroidLauncher extends AndroidApplication{
 
             @Override
             public void beginForceLandscape(){
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                setRequestedOrientation(orientation(true));
             }
 
             @Override
             public void endForceLandscape(){
                 //restore the layout-owned orientation instead of forcing landscape forever
-                setRequestedOrientation(Vars.desktopUI || BattleRoyaleMode.active()
-                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                setRequestedOrientation(orientation(Vars.desktopUI || BattleRoyaleMode.active()));
             }
 
             @Override
             public void setGameOrientation(boolean landscape){
-                setRequestedOrientation(landscape || Vars.desktopUI
-                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                setRequestedOrientation(orientation(landscape || Vars.desktopUI));
             }
 
         }, new AndroidApplicationConfiguration(){{
