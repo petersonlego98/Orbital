@@ -1390,7 +1390,10 @@ public class HudFragment{
                 //drives the optional profiling battle; a no-op unless one was started by a flag
                 TestEnginePhase.update();
                 long signature = (testFeaturesPanelExpanded ? 1L : 0L)
-                    | (TestNewFeaturesMode.enemyBuildMenuEnabled() ? 2L : 0L);
+                    | (TestNewFeaturesMode.enemyBuildMenuEnabled() ? 2L : 0L)
+                    | (TestNewFeaturesMode.alwaysActiveEnabled() ? 4L : 0L)
+                    | (TestNewFeaturesMode.perfOverlayEnabled() ? 8L : 0L)
+                    | (long)TestNewFeaturesMode.buildMultiplier() * 16L;
                 if(testFeaturesContentSignature != signature){
                     testFeaturesContentSignature = signature;
                     rebuildTestFeaturesContent(content, width);
@@ -1425,6 +1428,32 @@ public class HudFragment{
         content.button("@mode.testfeatures.catalog.player", Icon.hammer, () -> openCatalog(false, true))
             .width(width).height(40f).left()
             .update(b -> b.setChecked(TestNewFeaturesMode.playerBuildToolArmed())).row();
+
+        //performance overlay: same readouts as the debug profiler, scoped to this session and
+        //disabled from here without touching the global "show performance" setting
+        content.button("@mode.testfeatures.overlay", Icon.chartBar, Styles.cleart,
+            () -> TestNewFeaturesMode.setPerfOverlay(!TestNewFeaturesMode.perfOverlayEnabled()))
+            .checked(b -> TestNewFeaturesMode.perfOverlayEnabled())
+            .width(width).height(32f).left().padTop(4f).row();
+        //keep every player building running: power, production and turrets stay active even
+        //when the local supply chain would otherwise idle them
+        content.button("@mode.testfeatures.alwaysactive", Icon.power, Styles.cleart,
+            () -> TestNewFeaturesMode.setAlwaysActive(!TestNewFeaturesMode.alwaysActiveEnabled()))
+            .checked(b -> TestNewFeaturesMode.alwaysActiveEnabled())
+            .width(width).height(32f).left().row();
+
+        //build multiplier: one click queues this many structures in the facing direction
+        Table mult = new Table();
+        mult.left();
+        content.add(mult).width(width).left().padTop(4f).row();
+        mult.add("@mode.testfeatures.buildmult").padRight(6f).left().color(Color.lightGray);
+        for(int n = 1; n <= 9; n++){
+            final int value = n;
+            mult.button(String.valueOf(n), Styles.flatToggleMenut, () -> TestNewFeaturesMode.setBuildMultiplier(value))
+                .checked(b -> TestNewFeaturesMode.buildMultiplier() == value)
+                .size(mobile ? 34f : 30f).pad(1f);
+            if(n == 5) mult.row();
+        }
 
         Table modules = new Table();
         modules.left();

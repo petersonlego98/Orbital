@@ -29,6 +29,12 @@ public final class TestNewFeaturesMode{
     public static final String rulesName = "test-new-features";
     /** Opt-in setting for the enemy-building tools in the test-mode HUD. Hidden by default. */
     public static final String enemyBuildMenuKey = "testfeatures.enemybuildmenu";
+    /** Setting: show the performance overlay while the Novidades mode is active. On by default. */
+    public static final String perfOverlayKey = "testfeatures.perfoverlay";
+    /** Setting: keep every player building running without waiting for local power or demand. Off by default. */
+    public static final String alwaysActiveKey = "testfeatures.alwaysactive";
+    /** Setting: how many structures one manual build click places in a row, 1..9. Default 1. */
+    public static final String buildMultiplierKey = "testfeatures.buildmult";
     /** Purpose-built 4-player sector: 256 tiles, one quadrant (128x128) per player. */
     public static final int mapSize = 256;
     /** Fixed seed for the showcase terrain, so every visit shows the same planet. */
@@ -193,6 +199,9 @@ public final class TestNewFeaturesMode{
         //buildings cost nothing in the showcase. This is team-scoped on purpose: the global
         //flag would also give unlimited build range and turn the mode into sandbox.
         applyFreeBuild(rules);
+        //the "keep buildings running" toggle is team-scoped cheat mode: producers, power and
+        //turrets keep their efficiency up without a local supply chain. It only applies here.
+        rules.teams.get(rules.defaultTeam).cheat = alwaysActiveEnabled();
         //unit creation is free, but the normal unit cap still applies
         rules.disableUnitCap = false;
 
@@ -1096,8 +1105,12 @@ public final class TestNewFeaturesMode{
     }
 
     /**
-     * Places one player structure through the normal build queue. This is strictly manual: the
-     * player picks the tile, and no routes or supply chains are generated.
+     * Places the selected player structure through the normal build queue. This is strictly
+     * manual: the player picks the tile, and no routes or supply chains are generated.
+     *
+     * <p>With the build multiplier above 1, one click queues a line of copies in the facing
+     * direction: multiblocks advance by their full size, single blocks by one tile. Occupied or
+     * invalid tiles are skipped; the click only fails when nothing could be queued.</p>
      */
     public static boolean queuePlayerBuild(Block block, int x, int y, int rotation, @Nullable Object config){
         if(!active() || block == null) return false;
@@ -1105,17 +1118,30 @@ public final class TestNewFeaturesMode{
         Unit unit = playerUnit();
         if(unit == null) return false;
 
-        //multiblocks are anchored at their center tile, so pull the cursor back into the map
-        if(block.isMultiblock()){
-            x = Mathf.clamp(x, (block.size - 1) / 2, world.width() - block.size / 2 - 1);
-            y = Mathf.clamp(y, (block.size - 1) / 2, world.height() - block.size / 2 - 1);
+        int count = buildMultiplier();
+        int stride = block.isMultiblock() ? block.size : 1;
+        Point2 direction = Geometry.d4[rotation & 3];
+        int placed = 0;
+
+        for(int k = 0; k < count; k++){
+            int nx = x + (k == 0 ? 0 : direction.x * stride * k);
+            int ny = y + (k == 0 ? 0 : direction.y * stride * k);
+
+            //multiblocks are anchored at their center tile, so pull the cursor back into the map
+            if(block.isMultiblock()){
+                nx = Mathf.clamp(nx, (block.size - 1) / 2, world.width() - block.size / 2 - 1);
+                ny = Mathf.clamp(ny, (block.size - 1) / 2, world.height() - block.size / 2 - 1);
+            }
+
+            //progression checks (planet, visibility, core radius) are off in the showcase;
+            //floor and overlap rules are still enforced so the ghost matches what gets built
+            if(!Build.validPlaceIgnoreUnits(block, player.team(), nx, ny, rotation, false, false)) continue;
+            unit.addBuild(new BuildPlan(nx, ny, rotation, block, config));
+            placed++;
         }
 
-        //progression checks (planet, visibility, core radius) are off in the showcase;
-        //floor and overlap rules are still enforced so the ghost matches what gets built
-        if(!Build.validPlaceIgnoreUnits(block, player.team(), x, y, rotation, false, false)) return false;
-        unit.addBuild(new BuildPlan(x, y, rotation, block, config));
-        //one click places one structure; the tool is cleared until the player picks again
+        if(placed == 0) return false;
+        //the tool is cleared after the click, same as the single-structure behaviour
         playerBuildBlock = null;
         return true;
     }
@@ -1123,6 +1149,53 @@ public final class TestNewFeaturesMode{
     /** @return whether the enemy-building tools are enabled in settings. */
     public static boolean enemyBuildMenuEnabled(){
         return Core.settings.getBool(enemyBuildMenuKey, false);
+    }
+
+    /** @return whether the performance overlay is shown while the Novidades mode runs. */
+    public static boolean perfOverlayEnabled(){
+        return Core.settings.getBool(perfOverlayKey, true);
+    }
+
+    /** Persists the performance-overlay toggle. */
+    public static void setPerfOverlay(boolean enabled){
+        Core.settings.put(perfOverlayKey, enabled);
+        Core.settings.manualSave();
+    }
+
+    /** @return whether player buildings must stay running without local supply/demand gating. */
+    public static boolean alwaysActiveEnabled(){
+        return Core.settings.getBool(alwaysActiveKey, false);
+    }
+
+    /**
+     * Flips the "keep buildings running" toggle. In an active session it updates the team rule
+     * immediately and wakes buildings that had fallen asleep; on the menu it only persists the
+     * value for the next visit.
+     */
+    public static void setAlwaysActive(boolean enabled){
+        Core.settings.put(alwaysActiveKey, enabled);
+        Core.settings.manualSave();
+        if(!active()) return;
+
+        if(player != null && player.team() != null){
+            player.team().rules().cheat = enabled;
+        }
+        if(enabled){
+            for(Tile tile : world.tiles){
+                if(tile.build != null) tile.build.noSleep();
+            }
+        }
+    }
+
+    /** @return how many structures one manual click places, clamped to 1..9. */
+    public static int buildMultiplier(){
+        return Mathf.clamp(Core.settings.getInt(buildMultiplierKey, 1), 1, 9);
+    }
+
+    /** Persists the build multiplier (1..9). */
+    public static void setBuildMultiplier(int multiplier){
+        Core.settings.putInt(buildMultiplierKey, Mathf.clamp(multiplier, 1, 9));
+        Core.settings.manualSave();
     }
 
     /** @return whether the enemy-building tool is armed, either placing or removing. */
