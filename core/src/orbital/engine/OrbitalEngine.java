@@ -19,6 +19,9 @@ import java.util.function.IntConsumer;
  * and can be changed at runtime; the old pool is drained before it is discarded.</p>
  */
 public final class OrbitalEngine implements AutoCloseable{
+    /** Setting that lets Android machines run the engine kernels on worker threads. Off by default. */
+    public static final String androidParallelKey = "orbitalandroidparallel";
+
     private static final Object lock = new Object();
     private static volatile OrbitalEngine instance;
 
@@ -44,13 +47,23 @@ public final class OrbitalEngine implements AutoCloseable{
         this(workers, OrbitalJobSystem.defaultBatchSize);
     }
 
-    /** @return true when this platform and machine can profit from the shared pool. */
+    /**
+     * @return true when this platform and machine can profit from the shared pool. iOS never uses
+     * it. Android uses it only when the player opted in with {@link #androidParallelKey}, so the
+     * default mobile behaviour stays the sequential one until it has been measured on a device.
+     */
     public static boolean parallelCapable(){
         try{
-            return !OS.isAndroid && !OS.isIos && OrbitalThreadConfig.availableProcessors() > 2;
+            if(OS.isIos) return false;
+            if(OS.isAndroid && !androidParallelEnabled()) return false;
+            return OrbitalThreadConfig.availableProcessors() > 2;
         }catch(Throwable unavailable){
             return false;
         }
+    }
+
+    static boolean androidParallelEnabled(){
+        return arc.Core.settings != null && arc.Core.settings.getBool(androidParallelKey, false);
     }
 
     /** Lazily creates the process-wide engine with the configured worker count. */

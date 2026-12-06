@@ -274,6 +274,12 @@ public class Renderer implements ApplicationListener{
         }
     }
 
+    /** Share of the screen size the bloom buffers use, from the bloomscale setting (25 to 100 percent). */
+    float bloomScale(){
+        int percent = Mathf.clamp(settings.getInt("bloomscale", 100), 25, 100);
+        return percent / 100f;
+    }
+
     void setupBloom(){
         try{
             if(bloom != null){
@@ -389,7 +395,8 @@ public class Renderer implements ApplicationListener{
         }
 
         if(bloom != null){
-            bloom.resize(graphics.getWidth(), graphics.getHeight());
+            float scale = bloomScale();
+            bloom.resize(Math.max(1, (int)(graphics.getWidth() * scale)), Math.max(1, (int)(graphics.getHeight() * scale)));
             bloom.setBloomIntensity(settings.getInt("bloomintensity", 6) / 4f + 1f);
             bloom.blurPasses = settings.getInt("bloomblur", 1);
             Draw.draw(Layer.bullet - 0.02f, bloom::capture);

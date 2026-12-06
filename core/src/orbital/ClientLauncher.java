@@ -75,6 +75,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         Events.fire(new ClientCreateEvent());
 
         orbital.diagnostics.CpuProfiler.maybeStart();
+        orbital.diagnostics.PerfRecorder.maybeStart();
         loadFileLogger();
         platform = this;
         maxTextureSize = Gl.getInt(Gl.maxTextureSize);

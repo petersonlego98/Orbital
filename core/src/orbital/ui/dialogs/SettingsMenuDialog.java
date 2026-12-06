@@ -475,6 +475,8 @@ public class SettingsMenuDialog extends BaseDialog{
 
         graphics.sliderPref("bloomintensity", 6, 0, 16, i -> (int)(i / 4f * 100f) + "%");
         graphics.sliderPref("bloomblur", 2, 1, 16, i -> i + "x");
+        //bloom is computed at this share of the screen size; lower is cheaper on mobile GPUs
+        graphics.sliderPref("bloomscale", 100, 25, 100, 25, i -> i + "%");
 
         graphics.sliderPref("fpscap", 120, 10, 245, 5, s -> {
             if(ios){
@@ -674,6 +676,16 @@ public class SettingsMenuDialog extends BaseDialog{
                         OrbitalEngine.reconfigure(value);
                     }
                 });
+
+            //Android keeps the engine sequential unless this is on; the per-subsystem toggles below
+            //only take effect while it is enabled, so the log can compare each one on its own
+            if(arc.util.OS.isAndroid){
+                advancedgraphics.checkPref(OrbitalEngine.androidParallelKey, false, value -> {
+                    if(value && !OrbitalEngine.parallelCapable()){
+                        ui.showInfo(bundle.get("settings.orbitalparallelai.unavailable"));
+                    }
+                });
+            }
 
             //parallel unit movement is opt-in: when on, the Orbital engine integrates unit
             //velocity for the tick and VelComp skips its own integration for flagged units
