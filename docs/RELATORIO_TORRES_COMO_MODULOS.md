@@ -293,7 +293,7 @@ pesquisa; `hasTier(group, tier)` testa se há definição naquele nível.
 | T1 | arc, duo, hail, scorch, mender, repair-point, walls pequenas, `mechanical-drill` |
 | T2 | lancer, scatter, swarmer, wave, mend-projector, `pneumatic-drill` |
 | T3 | breach, cyclone, diffuse, fuse, ripple, salvo, sublimado, tsunami, mass-driver, overdrive-projector, parallax, repair-turret, `laser-drill`, `plasma-bore` |
-| T4 | afflict, disperse, lustre, meltdown, scathe, titan, force-projector, overdrive-dome, regen-projector, segment, `blast-drill`, `impact-drill`, `large-plasma-bore` |
+| T4 | afflict, disperse, lustre, meltdown, scathe, titan, force-projector, overdrive-dome, regen-projector, segment, unit-repair-tower, `blast-drill`, `impact-drill`, `large-plasma-bore` |
 | T5 | foreshadow, malign, smite, spectre, shockwave-tower, shielded-wall, `eruption-drill` |
 
 Clicar no tier já selecionado limpa o filtro de volta para "Todos". Os botões

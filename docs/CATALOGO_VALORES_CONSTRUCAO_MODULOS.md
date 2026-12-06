@@ -113,14 +113,14 @@
 | `pointDefense` | Segment | `segment` | `PointDefenseTurret` | 2×2 | silício 130, tório 80, tecido de fase 40, titânio 40 | 284,0 | 4,73 | Não (somente módulo) | 3864 |
 | `unitRepair` | Repair Point | `repair-point` | `RepairTurret` | 1×1 | chumbo 30, cobre 30, silício 20 | 52,0 | 0,87 | Não (somente módulo) | 6428 |
 | `unitRepair` | Repair Turret | `repair-turret` | `RepairTurret` | 2×2 | silício 90, tório 80, plastânio 60 | 238,0 | 3,97 | Não (somente módulo) | 6438 |
-| `unitRepair` | Repair Tower | `unit-repair-tower` | `RepairTower` | 2×2 | grafite 90, silício 90, tungstênio 80 | 282,0 | 4,70 | Sim | 6620 |
+| `unitRepair` | Repair Tower | `unit-repair-tower` | `RepairTower` | 2×2 | grafite 90, silício 90, tungstênio 80 | 282,0 | 4,70 | Não (somente módulo) | 6340 |
 | `liquid` | Wave | `wave` | `LiquidTurret` | 2×2 | metavido 45, chumbo 75, cobre 25 | 132,5 | 2,21 | Não (somente módulo) | 3553 |
 | `liquid` | Tsunami | `tsunami` | `LiquidTurret` | 3×3 | metavido 100, chumbo 400, titânio 250, tório 100 | 790,0 | 13,17 | Não (somente módulo) | 3878 |
 | `transport` | Mass Driver | `mass-driver` | `MassDriver` | 3×3 | titânio 125, silício 75, chumbo 125, tório 50 | 327,5 | 5,46 | Não (somente módulo) | 2169 |
 
 **Observações de sobreposição:**
 
-- `parallax`, `segment`, `wave` e `tsunami` **não são mais colocáveis**: entram na lista de `Blocks.hideModuleOnlyTurrets()` e também são aceitos como módulos de suporte. `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` e `mass-driver` foram escondidos por `Blocks.hideSupportModules()`. `unit-repair-tower` continua sendo bloco de base **e** módulo.
+- `parallax`, `segment`, `wave` e `tsunami` **não são mais colocáveis**: entram na lista de `Blocks.hideModuleOnlyTurrets()` e também são aceitos como módulos de suporte. `mender`, `mend-projector`, `overdrive-projector`, `overdrive-dome`, `force-projector` e `mass-driver` foram escondidos por `Blocks.hideSupportModules()`. `unit-repair-tower` também deixou de aparecer no menu de construção: `hideNonAirUnitBlocks()` oculta todos os blocos da categoria `units` fora da linha da fábrica aérea, mas marca os suportes (`moduleOnly = true`) para continuarem no catálogo de módulos.
 - `build-tower` (`BuildTurret`, 3×3: silício 150, óxido 40, tório 60; 234 ticks / 3,90 s; linha 2000) **não tem categoria de suporte** e hoje não é módulo — apenas bloco de construção. A categoria `build` segue como proposta em `PROPOSTA_BUILD_SPEED_E_BUILD_TOWER.md`.
 
 ---

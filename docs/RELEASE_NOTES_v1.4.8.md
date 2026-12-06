@@ -63,7 +63,8 @@ todos os ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
   tabela explícita de tier para os blocos-módulo; definições desconhecidas caem
   em T1 e continuam visíveis. `ui/dialogs/TurretLoadoutDialog.java` ganha a
   linha All / T1 / T5, independente do filtro de categoria (armas, suporte,
-  perfuratriz).
+  perfuratriz). `unit-repair-tower` entra explicitamente em T4; módulos sem
+  entrada na tabela caem em T1 e continuam visíveis.
 - **Aviso de melhorias pagáveis no HUD** (`game/UpgradeAvailability.java`,
   `ui/fragments/HudFragment.java`): no topo central, lista prédios evoluíveis e
   módulos que o núcleo consegue pagar agora; até duas opções com ícone e nome,
@@ -126,10 +127,15 @@ todos os ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
 
 ## Verificação e pendências
 
-1. **[PENDÊNCIA] Revalidar `:tests:test`.** A última contagem registrada na
-   release 1.4.5 foi **855 testes, 0 falhas, 13 pulados**; a árvore posterior
-   adicionou e alterou testes de mineração, níveis, UI e estrelas. Rodar a
-   suíte e atualizar o número antes de publicar.
+1. **[VALIDADO] `:tests:test` verde.** Suíte local: **908 testes, 0 falhas,
+   0 erros, 6 pulados**. Foram corrigidas as 10 falhas de revisão inicial:
+   guarda `control != null` nos sons de `TractorAbility`, `RepairBeamAbility`,
+   `MiningModuleAbility` e `RepairFieldAbility` (headless não tem `Control`);
+   `unit-repair-tower` marcado `moduleOnly` para permanecer no catálogo de
+   suporte ao mesmo tempo que sai do menu de construção; tier T4 explícito na
+   tabela `ModuleTiers`; e assertiva obsoleta do DPI automático obrigatório
+   substituída pela checagem de que o diálogo não registra toggle manual.
+   O `:android:assembleDebug` também foi compilado para validação da árvore.
 2. **[PENDÊNCIA] Assinar a release.** `keystore.properties` não existe localmente;
    sem ele o APK/AAB de release sai sem assinatura. O workflow
    `.github/workflows/release-aab.yml` injeta os secrets do GitHub; a publicação
