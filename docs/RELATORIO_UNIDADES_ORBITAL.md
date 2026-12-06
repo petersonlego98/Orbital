@@ -329,6 +329,29 @@ As ondas de Gier podem sortear:
 
 Isso é importante: **o jogador já enfrenta um roster aéreo**. A proposta não introduz um domínio novo; ela torna o domínio existente jogável e personalizável.
 
+### 6.6 Fábricas aéreas evolutivas e comando de mina (árvore 1.4.8)
+
+**[FATO]** A linha de fábricas aéreas evolui de tamanho físico, não só de nível
+interno (`world/blocks/units/UnitFactory.java`, definições em
+`content/Blocks.java`): `airFactoryL3`, `airFactoryL4` e `airFactoryL5` são
+variantes ocultas de 5×5, 7×7 e 9×9. O campo `levelBlocks` troca o prédio no
+crescimento (`growInto`); o `canLevelUp()` exige que toda a nova pegada esteja
+livre, e a troca conserva itens, líquidos, payload, progresso, plano atual,
+comando e a proporção de saúde.
+
+**[FATO]** `Blocks.hideNonAirUnitBlocks()` mantém apenas a fábrica aérea visível
+no menu de construção; demais fábricas, reconstruidores e blocos de unidade não
+aéreos ficam `hidden`, mas continuam com definição, receitas e sprites intactos
+para saves existentes, mapas e árvore tecnológica.
+
+**[FATO]** Toda casca controlável com capacidade de mina recebe o comando de mina
+(`type/UnitType.java`), e a perfuratriz montada age como o bloco real: mina a
+área da pegada, soma velocidade e emite poeira/som do bloco durante o corte
+(`entities/abilities/MiningModuleAbility.java`, `entities/comp/MinerComp.java`).
+Os detalhes visuais do módulo montado estão em
+`RELATORIO_TORRES_COMO_MODULOS.md` (4.7 e 10.2); a ordem de mineração por
+mineral está em `CONTROLES_JOGADOR_E_MODULOS.md` (3.14).
+
 ---
 
 ## 7. A conversão para o espaço

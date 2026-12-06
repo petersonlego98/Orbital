@@ -46,7 +46,7 @@ de filtro marcado.
 | Catálogo de construções | `core/src/orbital/ui/dialogs/BuildCatalogDialog.java` | filtros em 3 colunas; cards com moldura `border(Color)`; barra de rolagem sem desenho; grid de 4 colunas |
 | Battle Royale Multiplayer (pré-partida) | `core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java` | seletor 1x1–8x8 em 4 colunas; opções bots/esperar uma por linha; confirmação no fim |
 | Menu de encaixes da unidade | `core/src/orbital/ui/dialogs/TurretLoadoutDialog.java` | X no cabeçalho, rodapé vazio |
-| Evolução das construções | `core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java` | lista → detalhe; cabeçalho com voltar/fechar |
+| Evolução das construções | `core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java` | lista → detalhe no padrão do menu de módulos (painel escuro, molduras cyan, card e caixa de evolução inteiros clicáveis); cabeçalho com voltar/fechar |
 
 ## 4. Battle Royale Multiplayer — organização específica
 

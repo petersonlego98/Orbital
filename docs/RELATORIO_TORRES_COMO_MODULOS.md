@@ -274,6 +274,32 @@ A tabela abaixo é a fonte para a regra de encaixe. O tamanho em tiles define a 
 - **5x5 é o limite.** Smite só cabe em Eclipse e Oct, por orçamento.
 - **9x9 não é módulo.** Malign deve continuar sendo fortaleza de mapa, chefe ou peça de cenário.
 
+### 4.7 Filtro de pesquisa por tier (T1–T5)
+
+O catálogo do `TurretLoadoutDialog` tem hoje dois filtros independentes:
+
+1. **Categoria** — armas, suporte e perfuratrizes (sozinha, o soquete de mina
+   abre direto no filtro de perfuratriz).
+2. **Tier de pesquisa** — `Todos`, `T1`, `T2`, `T3`, `T4` e `T5`.
+
+A tabela de tier dos blocos-módulo vive em `core/src/orbital/game/ModuleTiers.java`
+(`blockTiers`): cada entrada cita o nome real do bloco. Uma definição ausente na
+tabela cai em **T1**, para que blocos de modpacks não desapareçam do filtro. As
+armas nativas de casco (`WeaponModules.Group`) carregam tier próprio por linha de
+pesquisa; `hasTier(group, tier)` testa se há definição naquele nível.
+
+| Tier | Exemplos da tabela atual |
+|---|---|
+| T1 | arc, duo, hail, scorch, mender, repair-point, walls pequenas, `mechanical-drill` |
+| T2 | lancer, scatter, swarmer, wave, mend-projector, `pneumatic-drill` |
+| T3 | breach, cyclone, diffuse, fuse, ripple, salvo, sublimado, tsunami, mass-driver, overdrive-projector, parallax, repair-turret, `laser-drill`, `plasma-bore` |
+| T4 | afflict, disperse, lustre, meltdown, scathe, titan, force-projector, overdrive-dome, regen-projector, segment, `blast-drill`, `impact-drill`, `large-plasma-bore` |
+| T5 | foreshadow, malign, smite, spectre, shockwave-tower, shielded-wall, `eruption-drill` |
+
+Clicar no tier já selecionado limpa o filtro de volta para "Todos". Os botões
+permanecem visíveis mesmo quando a categoria não tem entrada no nível, para o
+jogador ver onde a pesquisa ainda precisa chegar.
+
 ---
 
 ## 5. A regra de encaixe
@@ -662,6 +688,15 @@ A cobertura em tempo real é o que transforma a regra em ferramenta de design vi
 - **Munição:** barra fina ao lado da torre, não sobre o casco.
 - **Calor:** brilho no cano.
 - **Recarga:** pequeno anel ou pulso.
+- **Perfuratriz montada:** o rotor gira, o aro de calor segue o aquecimento e o
+  sprite do minério extraído aparece sobre o módulo; perfuratrizes de impacto
+  (BurstDrill) ainda dão tremor e som no corte. Os feixes (`plasma-bore`) ficam
+  mudos aqui porque o som do feixe já é o do casco.
+- **Projetor de reparo / overdrive:** pulso aditivo no topo enquanto a habilidade
+  está ativa, com a mesma lógica de warmup dos blocos `MendProjector` e
+  `OverdriveProjector`.
+- **Projetor de força:** o brilho do topo aumenta conforme o escudo absorve
+  dano (stress = 1 − `shield / scaledMax`), no mesmo espírito do `ForceBuild`.
 
 ### 10.3 HUD da unidade selecionada
 

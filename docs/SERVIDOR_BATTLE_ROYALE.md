@@ -17,7 +17,9 @@ No console do servidor:
 host-br
 ```
 
-O comando `host-br` carrega o mapa 8x8 (512x512), com **8 regiões de spawn e 8 times por padrão**, sem núcleos, aplica regras sem IA e mantém a partida **pausada até todas as vagas serem ocupadas** (8 nesse comando). O 9º jogador é recusado. Na partida hospedada pelo menu, a contagem vem do pré-setup (1–8) e a espera é por essa contagem; o modo com bots não usa lobby e preenche as vagas com IAs.
+O comando `host-br` carrega o mapa Battle Royale com grade de 8 bolsos (512×512 na partida de 8), **8 regiões de spawn e 8 times por padrão**, sem núcleos, aplica regras sem IA e mantém a partida **pausada até todas as vagas serem ocupadas** (8 nesse comando). O 9º jogador é recusado. Na partida hospedada pelo menu, a contagem vem do pré-setup (1–8) e a espera é por essa contagem; o modo com bots não usa lobby e preenche as vagas com IAs.
+
+O tamanho do setor acompanha a quantidade de jogadores (`game/BattleRoyaleMode.java`, `mapWidth()`/`mapHeight()`): cada bolso mantém 128×256 tiles, e o mapa é montado como `colunas × linhas` desses bolsos. Assim, 1 jogador carrega 128×256 tiles, 2 carregam 256×256, 4 carregam 256×512 e 8 continuam em 512×512. No início da partida, o servidor registra no log o número de participantes, a largura/altura em tiles e a divisão de bolsos (`[battle-royale] @ players, @x@ tile sector (@x@ pockets)`).
 
 ## Entrar na partida
 

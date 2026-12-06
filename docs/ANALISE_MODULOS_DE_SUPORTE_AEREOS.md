@@ -6,6 +6,8 @@
 **Base consultada:** definições de blocos e unidades, sistema de slots/orçamento dorsal, adaptador de torreta, habilidades de unidade, atlas de sprites e gerador de IO de entidades.  
 **Estado atual:** fase 1 (encaixe físico), fase 2 (efeitos funcionais), fase 3 (escala visual por casco), fase 4 (proporção unificada, derivada das medidas de **todos** os cascos, para **torretas + módulos de suporte**) e fase 5 (ícones de suporte no HUD inferior com selo **ativo/inativo** e alternância por clique) **commitadas** (`14900c021c`); fase 6 (recalibração das posições dorsais sobre a silhueta real + colisão por tamanho desenhado) implementada e verificada por build/testes, aguardando revisão visual em jogo. Persistência em saves/sync segue fora de escopo.
 
+> **Atualização 03/12/2026 (Péterson):** as fases 4/6 usavam uma escala de desenho reduzida que fazia um módulo 5×5 parecer um 1×1 no casco. A regra foi substituída: `DorsalGeometry.footprint(size)` e `DorsalVisual.scale()` agora usam **um tile dorsal de 3 unidades de mundo**, e o sprite é desenhado ocupando exatamente esse mesmo quadrado. Um módulo 1×1, 2×2, 3×3 (etc.) tem o mesmo tamanho no desenho e no espaço de encaixe; `visualFootprint()` deixou de ter uma noção separada. Os offsets calibrados na fase 6 continuam válidos — todos os 865 testes passaram após a mudança. O texto das seções abaixo descreve o histórico das fases 4/6; a regra vigente é a desta nota.
+
 ---
 
 ## 0. Decisões de escopo (confirmadas por Péterson)

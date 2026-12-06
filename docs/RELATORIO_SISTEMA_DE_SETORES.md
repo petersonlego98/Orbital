@@ -140,6 +140,34 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 | Rotas no mapa | Arcos de importação e exportação | Ativo | Médio |
 | Recursos conhecidos | Varredura do terreno para listar o que existe no setor | Ativo | Médio |
 
+### 3.4.1 Depósitos finitos e raridade (árvore de desenvolvimento 1.4.8)
+
+Os minérios deixaram de ser infinitos no terreno: cada tile de depósito guarda
+um saldo próprio salvo em `Tile.extraData` (`engine/world/OreReserves.java`).
+Quando o saldo zera, o overlay de minério é removido; em rede o desconto fica
+com a simulação autoritativa, e os clientes apenas acompanham o resultado.
+
+| Raridade | Dureza | Unidades por tile | Papel |
+|---|---|---:|---|
+| Comum (`common`) | 1–2 | 400 | Minérios do dia a dia de qualquer setor |
+| Rara (`rare`) | 3–4 | 200 | Depósitos mais profundos e menos frequentes |
+| Lendária (`legendary`) | 5–6 | 100 | Minerais de topo, incluindo Petrônio |
+
+A raridade (`type/ItemRarity.java`) também guia a geração do terreno: thresholds
+de ruído e chance de aparecimento por classe, e agrupamentos menores na vitrine
+para os minérios raros e lendários.
+
+- A perfuratriz (`world/blocks/production/Drill.java`) mostra uma barra de
+  reserva ao vivo (`bar.orereserve`) e o restante do minério ao selecionar a
+  estrutura; quando o depósito acaba, ela muda sozinha para o próximo minério
+  dominante.
+- `fissile-matter` e `dormant-cyst` saíram de `hidden` (dureza 5) com blocos de
+  mineração próprios (`content/Items.java`, `content/Blocks.java`); Petrônio
+  (dureza 6) é o minério universal curinga.
+- Unidades controláveis recebem o comando de mina; o diálogo
+  `ui/dialogs/MiningOrderDialog.java` escolhe o mineral alvo (ou "todos") e é
+  compartilhado pelo tablet de comando e pela faixa compacta do Android.
+
 ### 3.5 Progressão e conquista
 
 | Função | O que já existe | Estado | Potencial |
@@ -258,7 +286,9 @@ Isso só acontece **com o jogo aberto** e, na prática, só para o **planeta atu
 - iluminação de dia/noite em Quatia;
 - relógio de expedição, coleta de carga e inventário global;
 - Battle Royale Multiplayer de 1 a 8 jogadores com bots, lobbies EOS/P2P e loot autoritativo;
-- notificações e HUD.
+- depósitos finitos por raridade, perfuratriz com saldo ao vivo e ordem de mineração por mineral;
+- fábrica aérea evolutiva por nível (variantes físicas ocultas de 5×5 a 9×9) e filtro T1–T5 no catálogo de módulos;
+- notificações e HUD, incluindo o aviso de melhorias que o núcleo consegue pagar agora.
 
 **O que está pronto no motor, mas dorme no Orbital:**
 
@@ -543,7 +573,21 @@ Este anexo é para a equipe de desenvolvimento; não é necessário para a leitu
 
 ---
 
-## 10. Conclusão
+## 10. Identidade visual dos setores de Quatia
+
+**[DECISÃO]** O globo de Quatia passou a exibir **apenas o número do setor aberto do jogador**: os
+ícones, desenhos e os demais setores ficam ocultos (`PlanetDialog.renderProjections` +
+`drawSectorNumber`, filtrados por `SquadSectorRegistry.quatiaOpen`). Setores trancados não recebem
+rótulo, hover, dica nem entram na lista de bases. Os nomes também saíram dos lugares de setor de
+Quatia — dica ao pairar, painel do setor, lista de bases, diálogo de estatísticas e painel de
+lançamento usam `#id`. Outros planetas mantêm a apresentação anterior.
+
+**[DECISÃO]** A interface do Mapa Estelar ficou mais limpa: o botão **Dificuldade** no topo da tela
+foi ocultado e o diálogo de **Estatísticas** não oferece mais o botão **Abandonar**.
+
+---
+
+## 11. Conclusão
 
 O sistema de setores já é uma fundação forte para Orbital. Ele resolve persistência, mapa, progressão, economia resumida, expedições e parte do combate. O caminho mais seguro não é criar um sistema novo, e sim **reaproveitar o modelo de setor** e adaptar as camadas que hoje pertencem à campanha do Mindustry.
 

@@ -130,6 +130,7 @@
 **[FATO]** O catálogo `WeaponModules` (`core/src/orbital/content/WeaponModules.java`) não define receita: `Definition` guarda `size`, `cost` (pegada dorsal em px²), `name`, `ship`, `shot` e `tier`, e `copy()` apenas duplica a arma da unidade (linhas 61–89). **Não existe item de construção nem tempo associado.**
 
 - **[FATO]** O campo `cost` exibido na UI é **espaço dorsal** (`size × 32 ao quadrado`, `TurretSlot.pxTile = 32`), não economia — mesma correção registrada em `docs/RELATORIO_AUDITORIA_A1_MODULOS.md`, seção 6.
+- **[FATO]** A classificação de tier dos blocos-módulo já existe como tabela explícita: `core/src/orbital/game/ModuleTiers.java` (`blockTiers`, T1–T5; definições ausentes caem em T1), e `TurretLoadoutDialog` expõe o filtro All/T1–T5. Isso é organização de catálogo, ainda não custo de construção.
 - **[PROPOSTA — depende da etapa A3]** Se esses módulos passarem a ser construídos, o valor de partida precisa vir de uma tabela nova (por tier T1–T5, com curva ~quadrática conforme `PLANO_ETAPAS_MODULOS.md`, etapa A3). Continua sem custo de construção ou instalação; o que existe hoje é a evolução de nível (`ModuleLevels`), com itens do núcleo, tempo e níveis persistidos — não um custo por tier. Qualquer número para a tabela A3 seria invenção, por isso está fora das tabelas acima.
 
 ---
@@ -155,6 +156,7 @@
 - `core/src/orbital/content/Items.java` — custos unitários dos itens
 - `core/src/orbital/content/WeaponModules.java` — catálogo derivado de armas, sem receita
 - `core/src/orbital/type/SupportModuleCategory.java` — categorias e blocos aceitos
+- `core/src/orbital/game/ModuleTiers.java` — tabela T1–T5 dos blocos-módulo e filtro de catálogo
 - `core/src/orbital/entities/units/SupportMount.java` — conversão bloco → habilidade
 - `core/src/orbital/world/Block.java` — fórmula de `buildTime` (linhas 1459–1471), exibição (linha 666), `moduleOnly` (linhas 369–375)
 - `core/src/orbital/world/blocks/ConstructBlock.java` — `buildCost = block.buildTime × rules.buildCostMultiplier` (linha 451)

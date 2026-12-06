@@ -13,17 +13,21 @@ O projeto preserva a base de automação, construção, mapas, mods e multiplaye
 herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias.
 
 > **Estado atual:** protótipo jogável em desenvolvimento. No Windows, a última
-> versão instalável publicada é a **v1.1.0**; no Android, a build atual é a
-> **v1.4.5** (`versionCode` 145), gerada pelo módulo `android`. Mecânicas,
-> conteúdo e balanceamento podem mudar sem aviso, e a build **pode conter bugs**.
+> versão instalável publicada é a **v1.1.0**; no Android, a última versão
+> publicada é a **v1.4.5** (`versionCode` 145). A árvore local de desenvolvimento
+> está na **v1.4.8** (`versionCode` 148, módulo `android`), ainda sem release
+> publicada — veja [docs/RELEASE_NOTES_v1.4.8.md](docs/RELEASE_NOTES_v1.4.8.md).
+> Mecânicas, conteúdo e balanceamento podem mudar sem aviso, e a build **pode
+> conter bugs**.
 
 ---
 
 ## Versões instaláveis
 
 Ambas as plataformas são geradas a partir do mesmo código-fonte, mas a
-numeração de release evolui de forma independente: a build Android atual é a
-**v1.4.5**; o instalador Windows publicado mais recente é a **v1.1.0**.
+numeração de release evolui de forma independente: a última versão Android
+publicada é a **v1.4.5**; a árvore local de desenvolvimento é a **v1.4.8**
+(`versionCode` 148); o instalador Windows publicado mais recente é a **v1.1.0**.
 
 ### Windows — `Orbital-1.1.0-win64-usuario.zip`
 
@@ -42,10 +46,12 @@ de Trabalho e registra o desinstalador em *Aplicativos e recursos*. O
 `Uninstall.exe` também funciona com duplo clique. Detalhes, limitações e
 validação em [docs/INSTALADOR_SEM_ADMIN.md](docs/INSTALADOR_SEM_ADMIN.md).
 
-### Android — `com.orbital.peterson` (`versionName` 1.4.5, `versionCode` 145)
+### Android — `com.orbital.peterson` (publicada: `versionName` 1.4.5, `versionCode` 145; dev local: 1.4.8 / 148)
 
-O APK é gerado pelo módulo `android`; os detalhes da release estão em
-[docs/RELEASE_NOTES_v1.4.5.md](docs/RELEASE_NOTES_v1.4.5.md):
+O APK é gerado pelo módulo `android`. Detalhes da última publicação:
+[docs/RELEASE_NOTES_v1.4.5.md](docs/RELEASE_NOTES_v1.4.5.md); notas da árvore
+de desenvolvimento atual, ainda não publicada:
+[docs/RELEASE_NOTES_v1.4.8.md](docs/RELEASE_NOTES_v1.4.8.md):
 
 ```powershell
 .\gradlew.bat :android:assembleDebug
@@ -119,8 +125,23 @@ inventário global e para a expansão das colônias.
 - **Ambiente de teste de módulos**, um mapa isolado para escolher uma fuselagem
   aérea, montar módulos dorsais e defender o núcleo contra ondas aéreas, sem
   criar um save de campanha.
+- **Minérios com reserva finita e raridade.** Depósitos comuns, raros e
+  legendários esgotam por tile; a perfuratriz mostra o saldo restante e muda de
+  alvo quando o minério acaba. Há os minérios novos `fissile-matter` e
+  `dormant-cyst` e o minério universal `petrônio`.
+- **Pedidos de mineração por alvo.** Toda casca controlável recebe o comando de
+  mina; o diálogo de ordens escolhe um mineral específico ou "todos", e funciona
+  no tablet de comando (x86) e na faixa compacta do Android.
+- **Níveis de módulo e fábrica aérea evolutiva.** O catálogo de módulos traz
+  filtro de pesquisa T1–T5, e a fábrica aérea sobe de nível crescendo para
+  variantes ocultas de 5×5, 7×7 e 9×9. O aviso no topo do HUD lista as
+  melhorias que o núcleo consegue pagar na hora.
+- **Preferência de layout de interface.** Em Configurações → Gráficos, a opção
+  de layout fica Automático (detecção por ABI), ARM (toque/retrato) ou x86
+  (desktop); a troca exige reiniciar o jogo.
 - **Base herdada do Mindustry** para automação, transporte, defesa, editor de
   mapas, mods e multiplayer.
+
 Atualmente, **Quatia** é o setor pacífico de produção e **Gier** é a frente de
 expedição ativa. As campanhas originais de **Serpulo** e **Erekir** estão
 desativadas; os corpos continuam no mapa estelar como elementos visuais.
@@ -261,6 +282,7 @@ Os documentos de design ficam em:
 - [Licenciamento de assets](docs/LICENCIAMENTO_ASSETS.md)
 - [Guia de compilação do executável](docs/BUILD_EXECUTAVEL.md)
 - [SDK EOS no Android](docs/PROVISIONAMENTO_EOS_SDK.md)
+- [Notas da build de desenvolvimento 1.4.8 (não publicada)](docs/RELEASE_NOTES_v1.4.8.md)
 - [Layout vertical dos menus do HUD compacto](docs/LAYOUT_VERTICAL_MENUS.md)
 - [Auditoria de licenças (novembro de 2026)](docs/auditoria-licencas-2026-11.md)
 - [Substituição de assets incompatíveis por MIT](docs/SUBSTITUICAO_ASSETS_MIT.md)

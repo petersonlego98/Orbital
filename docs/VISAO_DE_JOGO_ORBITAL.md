@@ -144,6 +144,8 @@ A interface deve informar claramente o prazo antes de o jogador iniciar uma expe
 
 Os planetas fornecem uma atividade de construção e produção de recursos. As cadeias de produção devem ser compreensíveis no início e ganhar variedade conforme o jogador expande.
 
+Na árvore atual, os depósitos minerais são finitos: cada tile guarda um saldo próprio por raridade — comum, rara ou lendária — e a extração reduz o terreno até o minério desaparecer. A raridade combina com o uso futuro dos recursos (expansão, melhoria de naves e preparo de expedições) e evita que o jogador apenas acumule o minério mais abundante.
+
 ### 6.2 Recursos de expedição
 
 As mineradoras enviadas às estrelas vermelhas coletam recursos de asteroides. O objetivo confirmado é transportar esses recursos para o inventário global do jogador.
@@ -222,6 +224,7 @@ A intenção é competir com uma experiência diferente, não reproduzir nomes, 
 - Recolher a carga drena o núcleo, transfere os itens para o inventário global e salva o setor imediatamente.
 - Na retirada, a carga restante no núcleo é recolhida automaticamente antes do save, evitando duplicação.
 - Finalizar a expedição fora de Gier avisa que a carga continua na base e só pode ser recolhida entrando na expedição.
+- A mineração das naves usa depósitos finitos por raridade e aceita ordens por mineral alvo; a fábrica aérea evolui de nível e cresce fisicamente, e o HUD avisa as melhorias que o núcleo consegue pagar na hora.
 
 O inventário global ainda não é consumido por custos de construção, fabricação de naves ou preparação de expedições. A personalização da nave por torretas, módulos dorsais e placas já existe (`TurretLoadoutDialog`); a economia de equipamentos e as naves de apoio dedicadas continuam como etapas posteriores. A pilotagem e a mineração usam os sistemas de unidade e `MinerAI` já existentes no motor.
 

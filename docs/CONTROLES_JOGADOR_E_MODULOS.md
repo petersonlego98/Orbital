@@ -515,12 +515,144 @@ O desenho do traço entre disparos (`draw`) passa a usar o ponto mirado no modo 
 
 ---
 
+### 3.12 Rota por paradas no modo Novidades (06/12/2026)
+
+**[IMPLEMENTADO]** `core/src/orbital/input/TestFeaturesMoveControl.java` passou de um destino
+único para uma **rota com até 15 paradas**. O gesto é: tocar a nave → **Mover** → tocar cada
+parada → **Mover** outra vez para despachar. A dica no topo mostra
+`Distância X · Ys · paradas N/15` enquanto se escolhe a próxima parada.
+
+**[DECISÃO]** Mecânica copiada, apresentação própria: a rota é planejada antes da partida, o
+curso fica **travado** depois do despacho e cada parada é consumida na ordem. Nenhum nome,
+ícone ou texto do jogo de referência entrou no código — a interface usa apenas palavras já
+presentes no Orbital (`Mover`, `paradas`) e os sprites e o HUD permanecem os mesmos.
+
+**[FATO]** São alvos válidos **módulos caídos, unidades aliadas, construções, minérios e líquidos**:
+`destinationFor` devolve o centro do alvo ou `null` para terreno vazio. Um toque sem alvo não cria
+parada: a própria dica mostra `testfeatures.move.invalid` por 2 s. A prévia de tempo e distância
+só aparece com o cursor sobre um alvo válido.
+
+**[FATO]** A mira (`Lines.circle` + quatro traços) desenhada em `HudFragment` ficou exclusiva do
+modo de câmera fixa (`FixedCameraControl`); o seletor de paradas do Novidades usa apenas a dica
+de texto, deixando a mira livre para outra função.
+
+**[FATO]** `MobileInput.updateMovement` e `DesktopInput.updateMovement` chamam o mesmo
+`TestFeaturesMoveControl.steer(...)`; a rota vale no toque e com mouse, e o WASD/gamepad não
+desviam uma nave já despachada. A ordem de mineração chama `cancelMove()`, que descarta a rota.
+
+**[FATO]** O tempo exibido não é `distância / velocidade`. `routeSeconds` percorre a física real
+do movimento em passos de 1/60 s: aceleração (`moveAt`, limitada a `accel * |movimento| * dt`),
+arrasto (`vel * (1 - drag * dt)`), suavização da direção (`Mathf.slerp(..., 0.05f)`) e, em cascos
+não onmidirecionais, a rotação por `rotateSpeed`. Soma o trecho até a parada sob o cursor e todas
+as paradas já planejadas. O resultado é cacheado por 0,2 s porque a dica é lida a cada quadro.
+Pressuposto: velocidade, piso e status não mudam durante a viagem; colisões e efeitos externos
+não entram na conta.
+
+**[DECISÃO — PENDÊNCIA]** **Custo de movimento não implementado.** Não há consumo de item,
+energia ou qualquer outro recurso ao despachar a rota; `paradas N/15` é apenas o limite de
+planejamento. A economia de movimento e o custo de entrada em expedições ficam para a etapa que
+depende de persistência/autoridade de servidor (Plano C). Implementar um custo agora exigiria
+sincronizar saldo entre cliente e servidor e mudaria o equilíbrio das partidas locais.
+
+**[FATO]** `Renderer.minScale()` agora desce até `sectorFitScale(...)`, a escala em que as duas
+bordas do setor cabem na tela (em 256×256 no celular, ~0,35 — antes o piso era 1,5, ou 0,5 com o
+slider de ampliação no máximo). Cutscenes mantêm o limite próprio (`minZoom`).
+
+**[FATO]** Contratos em `TestFeaturesMoveControlTest`: ordem das paradas, travamento após
+partida, limite de 15, cancelamento, tempo de chegada igual à física (teste com passo
+independente) e soma do tempo das paradas extras.
+
+---
+
+### 3.13 Setores abertos pelo Mapa Estelar
+
+**[FATO]** Em setores (`state.rules.sector != null`) o controle por câmera foi desligado: arrastar
+o mapa só move a câmera, a unidade mantém a posição (`MobileInput.updateMovement`). O
+acompanhamento automático da câmera também fica fora (`followCameraBox` no toque, `lerpDelta` no
+desktop, e o ramo `detach-camera`).
+
+**[FATO]** O toque duplo que possui uma nave ou **`Call.buildingControlSelect` no núcleo** — que
+limpa a unidade atual e pede um respawn — foi desligado nesses setores, no toque e no desktop.
+As partidas sem setor (Novidades, Batalha Real, sandbox) mantêm o comportamento anterior.
+
+**[FATO]** O mapa de Quatia agora abre **somente os setores entregues aos esquadrões** — um setor
+para cada grupo de até 4 jogadores (`SquadSectorRegistry.quatiaOpen`). Fora de esquadrão, fica
+livre apenas o setor inicial (`openSectors = 1`); os demais aparecem trancados e `playSelected()`
+recusa o lançamento. O setor do jogador e o setor já aberto são exceções.
+
+**[FATO]** Ao abrir o Mapa Estelar, o planeta agora continua centralizando o setor do jogador
+(`PlanetDialog.focusSector` + reaplicação em `act()`), mesmo enquanto a vitrine de setores novos
+ou a rotação do planeta tentarem desviar a câmera. Um arrasto manual cancela essa centralização.
+
+**[FATO]** Um toque simples na nave do jogador passou a selecioná-la e abrir a **barra de módulos
+inferior** também em setor (antes só no Novidades). É a mesma barra: Mover, minar e módulos
+montados; arrastar o mapa continua sem mover a nave.
+
+**[FATO]** No diálogo do setor em tela estreita, o botão **Árvore Tecnológica** passou para uma
+linha própria com `colspan(2).center()`, centralizado abaixo de **Voltar** / **Ver o Sistema**,
+em vez de ficar preso à coluna direita e estourar a borda.
+
+---
+
+### 3.14 Ordem de mineração por mineral (06/12/2026)
+
+**[FATO]** Toda casca controlável com capacidade de mina recebe
+`UnitCommand.mineCommand` (`type/UnitType.java`): o comando não depende de o
+casco voar ou impulsionar, para que o pedido de mina esteja disponível mesmo em
+unidades de apoio.
+
+**[FATO]** O diálogo `ui/dialogs/MiningOrderDialog.java` é compartilhado pelo
+tablet de comando (`UnitCommandTablet`, desktop/x86) e pela faixa compacta de
+módulos do Android. Ele lista os minérios que a unidade selecionada pode minerar
+filtrando `canMine(item)`, capacidade de piso/muralha (`mineFloor`,
+`mineWalls`) e existência de pose (`ItemUnitStance`); a opção **todos os
+minerais** passa `null` ao consumidor. O número de colunas segue a largura útil
+da tela (2 a 8) e, quando nada é minerável, o diálogo mostra `@none.found`.
+
+**[FATO]** A ordem de mineração cancela a rota pendente do Novidades
+(`TestFeaturesMoveControl.cancelMove()`, ver 3.12): uma nave não pode manter o
+planejamento de deslocamento e o alvo de mina ao mesmo tempo.
+
+**[FATO]** Os depósitos agora são finitos (`engine/world/OreReserves.java`,
+raridade em `type/ItemRarity.java`); a unidade desenha o restante do depósito sob
+o feixe e a perfuratriz montada mina a área real do bloco
+(`entities/comp/MinerComp.java`, `entities/abilities/MiningModuleAbility.java`).
+
+### 3.15 Preferência de layout da interface e aviso de melhorias (06/12/2026)
+
+**[FATO]** `core/UiLayoutPreference.java` guarda a chave `uilayout` com três
+valores: `auto` (detecção do launcher por ABI), `arm` (interface de toque/retrato)
+e `x86` (interface desktop). `apply()` roda em `Vars.loadSettings()` antes de
+`Vars.mobile` ser resolvido; os modos explícitos forçam `Vars.desktopUI` e
+`Vars.testMobile` correspondentes. A troca **exige reinício**, pois HUD, menu e
+orientação do Android são construídos uma vez. A opção fica em
+Configurações → Gráficos (`setting.uilayout.*` nos bundles).
+
+**[FATO]** A escala de DPI passou a ser automática mandatória (`Vars.java`): o
+valor manual antigo não prevalece, e o fallback fixo só aparece quando não há
+provedor DPI (testes headless).
+
+**[FATO]** O topo central do HUD mostra as melhorias pagáveis agora
+(`game/UpgradeAvailability.java`, `ui/fragments/HudFragment.java`): prédios
+evoluíveis (com `UnitFactoryBuild.canLevelUp()` ou custo de `BuildingLevels`) e
+módulos/pesquisas que cabem no núcleo. Com até duas opções, elas aparecem com
+ícone e nome; acima disso, só o contador por tipo (`upgrade.available.modules`,
+`upgrade.available.buildings` ou `upgrade.available.total`). A lista é
+reconstruída só quando a assinatura muda, com throttling de 0,5 s; no HUD
+compacto ela desce abaixo dos cantos para não cobrir status e leituras do núcleo.
+
+---
+
 ## 4. Como o jogador usa
 
 | Ação | Toque (Android) | Teclado/mouse | Controle físico |
 |---|---|---|---|
 | Mover a nave | stick analógico (canto inferior direito) | WASD | analógico esquerdo / d-pad |
+| Ordenar rota no Novidades | nave → **Mover** → tocar paradas → **Mover** | nave → **Mover** → cliques → **Mover** | — |
+| Ordenar mineral da mina | faixa/tablet → **Minar** → escolher minério ou "todos" | igual, pelo tablet de comando | — |
+| Trocar layout da interface | Configurações → Gráficos → **Layout da UI** → reiniciar | igual | — |
 | Mover o mapa | arrastar em qualquer lugar | arrastar com botão do meio / setas com pan | — |
+| Afastar até ver o setor inteiro | pinça / scroll | scroll | — |
 | Escolher o módulo que atira | tocar a célula numerada da faixa (estrela) | tecla numérica do módulo | — |
 | Voltar a atirar com todos | tocar a mesma célula / tecla outra vez | idem | — |
 | Mira manual | arrastar no mapa / mirar e tocar | mouse | analógico direito |

@@ -14,6 +14,17 @@
 
 > **Conclusão que o baseline pedia confirmar:** tiers T1–T5 **já existem no código** como derivação das linhas de pesquisa (Serpulo/Erekir e níveis N0–N4 das aéreas, deslocados para T1–T5). O que **não existe** é custo ou gate por tier de casco (compatibilidade por tier) e persistência do loadout da unidade; a economia que existe hoje é de **nível de módulo**, não de tier T1–T5. Os tiers de origem agora formam grupos combinados (um slot 2x2, vários tiers ativos), e a validação de encaixe usa o grupo, não a definição 1x1 legada.
 
+> **Atualização 06/12/2026 (árvore de desenvolvimento 1.4.8):** a tabela
+> `core/src/orbital/game/ModuleTiers.java` tornou explícito o tier T1–T5 dos
+> blocos-módulo, e `TurretLoadoutDialog` expõe o filtro All/T1–T5 ao lado do
+> filtro de categoria (armas, suporte, perfuratriz). Permanece **[PENDÊNCIA]**
+> o custo de construção por tier e o gate de compatibilidade por casco: não há
+> receita de módulo, só organização de catálogo e evolução por nível
+> (`ModuleLevels.affordability(cost, have)` agora é reutilizável, e o HUD mostra
+> as melhorias pagáveis em `UpgradeAvailability`). A fábrica aérea também cresce
+> fisicamente de nível (`UnitFactory.levelBlocks`), fora da economia de módulos
+> em si.
+
 Rótulos: **[FATO]** = já verificado no código; **[PROPOSTA]** = decisão de design a confirmar antes de implementar; **[PENDÊNCIA]** = aberta no baseline.
 
 ---
