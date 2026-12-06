@@ -459,6 +459,52 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         ids.chunked(1000, values -> Call.setUnitStance(Vars.player, values, stance, enable));
     }
 
+    /**
+     * Puts the player's own hull into mining mode, without going through the RTS command RPC.
+     *
+     * <p>The command tablet normally sends orders through {@code Call.setUnitCommand}, which only
+     * applies to units controlled by a {@link orbital.ai.types.CommandAI}. In the feature-test
+     * mode the hull the player is flying is controlled by the {@link Player}, so that RPC silently
+     * drops the order - the MINE button looked like it did nothing. This is the local counterpart:
+     * it picks the same closest ore the miner AI would use and parks it on {@code unit.mineTile},
+     * which {@code MinerComp.update()} consumes on the next tick regardless of the controller.
+     * It also cancels the fixed-camera walk, so a pending Move order cannot drag the hull away
+     * from the deposit.</p>
+     *
+     * @return the ore that was selected, or null when the hull cannot reach any deposit
+     */
+    public static @Nullable Tile commandLocalMine(Unit unit, @Nullable Item item){
+        if(unit == null || !unit.isValid() || !unit.canMine()) return null;
+
+        Tile ore = null;
+        Item chosen = item;
+
+        if(chosen != null){
+            ore = indexer.findClosestOre(unit.x, unit.y, chosen);
+            if(ore == null && unit.type.mineWalls) ore = indexer.findClosestWallOre(unit.x, unit.y, chosen);
+        }else{
+            float bestDst = Float.MAX_VALUE;
+            for(Item candidate : indexer.getAllPresentOres()){
+                if(!unit.canMine(candidate)) continue;
+                Tile tile = indexer.findClosestOre(unit.x, unit.y, candidate);
+                if(tile == null && unit.type.mineWalls) tile = indexer.findClosestWallOre(unit.x, unit.y, candidate);
+                if(tile == null) continue;
+                float dst = tile.dst2(unit.x, unit.y);
+                if(dst < bestDst){
+                    bestDst = dst;
+                    ore = tile;
+                    chosen = candidate;
+                }
+            }
+        }
+
+        if(ore == null || !unit.validMine(ore, false)) return null;
+
+        unit.mineTile = ore;
+        orbital.input.TestFeaturesMoveControl.cancelMove();
+        return ore;
+    }
+
     public static void setUnitCommandChunked(IntSeq ids, UnitCommand command){
         ids.chunked(1000, values -> Call.setUnitCommand(Vars.player, values, command));
     }
@@ -1159,6 +1205,21 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     public void buildPlacementUI(Table table){
 
+    }
+
+    /** Cancels the current placement selection; platforms without placement ignore it. */
+    public void cancelPlacement(){
+
+    }
+
+    /** Toggles whether placement is paused; platforms without placement ignore it. */
+    public void togglePlacementPause(){
+
+    }
+
+    /** @return whether the placement controls should be shown right now. */
+    public boolean showCancel(){
+        return false;
     }
 
     public void buildUI(Group group){

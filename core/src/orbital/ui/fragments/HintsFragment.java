@@ -143,14 +143,17 @@ public class HintsFragment{
             t.left();
             t.table(Styles.black5, cont -> {
                 cont.actions(Actions.alpha(0f), Actions.alpha(1f, 1f, Interp.smooth));
-                cont.margin(6f).add(hint.text()).width(Vars.mobile ? 270f : 400f).left().labelAlign(Align.left).wrap();
+                //Phone hints are read at arm's length; give the overlay real padding and a
+                //wider text column instead of shrinking the global UI scale.
+                cont.margin(Vars.mobile ? 10f : 6f).add(hint.text())
+                    .width(Vars.mobile ? 320f : 400f).left().labelAlign(Align.left).wrap();
             });
             t.row();
             t.button("@hint.skip", Styles.nonet, () -> {
                 if(current != null){
                     complete();
                 }
-            }).size(112f, 40f).left();
+            }).size(Vars.mobile ? 140f : 112f, Vars.mobile ? 56f : 40f).left();
         });
 
         this.current = hint;

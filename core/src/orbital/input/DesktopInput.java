@@ -261,7 +261,7 @@ public class DesktopInput extends InputHandler{
                 }
 
                 Core.camera.position.add(Tmp.v1.setZero().add(Core.input.axis(Binding.moveX), Core.input.axis(Binding.moveY)).nor().scl(camSpeed));
-            }else if((!player.dead() || spectating != null) && !panning){
+            }else if((!player.dead() || spectating != null) && !panning && state.rules.sector == null){
                 //TODO do not pan
                 Team corePanTeam = state.won ? state.rules.waveTeam : player.team();
                 Position coreTarget = state.gameOver && !state.rules.pvp && corePanTeam.data().lastCore != null ? corePanTeam.data().lastCore : null;
@@ -401,7 +401,7 @@ public class DesktopInput extends InputHandler{
             }
         }
 
-        if(!scene.hasMouse() && !locked && state.rules.possessionAllowed && !BattleRoyaleMode.active()){
+        if(!scene.hasMouse() && !locked && state.rules.possessionAllowed && !BattleRoyaleMode.active() && state.rules.sector == null){
             if(Core.input.keyDown(Binding.control) && Core.input.keyTap(Binding.select)){
                 Unit on = selectedUnit();
                 var build = selectedControlBuild();
@@ -928,7 +928,10 @@ public class DesktopInput extends InputHandler{
         float ya = Core.input.axis(Binding.moveY);
         boolean boosted = (unit instanceof Mechc && unit.isFlying());
 
-        if(settings.getBool("detach-camera") && !(FixedCameraControl.enabled() && !TestNewFeaturesMode.active())){
+        //a planned route owns the movement until its last stop; WASD cannot divert it mid-course
+        if((TestNewFeaturesMode.active() || state.rules.sector != null) && orbital.input.TestFeaturesMoveControl.steer(unit, movement, speed)){
+            //route leg already in movement
+        }else if(settings.getBool("detach-camera") && state.rules.sector == null && !(FixedCameraControl.enabled() && !TestNewFeaturesMode.active())){
             Vec2 targetPos = camera.position;
 
             movement.set(targetPos).sub(player).limit(speed);

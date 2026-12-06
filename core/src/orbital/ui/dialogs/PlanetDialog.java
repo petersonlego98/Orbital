@@ -31,6 +31,7 @@ import orbital.graphics.g3d.*;
 import orbital.input.*;
 import orbital.io.*;
 import orbital.maps.*;
+import orbital.net.online.SquadSectorRegistry;
 import orbital.type.*;
 import orbital.type.Planet.*;
 import orbital.ui.*;
@@ -64,6 +65,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public float presetShow = 0f;
     public boolean showed = false, sectorsShown;
     public String searchText = "";
+    /** Sector the map keeps centred until the player drags or picks another sector. */
+    private @Nullable Sector focusSector;
 
     public Table sectorTop = new Table(), notifs = new Table(), expandTable = new Table();
     public Label hoverLabel = new Label("");
@@ -115,6 +118,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             if(showing() && newPresets.peek() != state.planet.getLastSector()) return;
 
             newPresets.clear();
+            //a manual spin cancels the automatic centring on the player's sector
+            focusSector = null;
 
             //system view: orbit the star itself, and keep the view above the orbital plane
             if(state.systemView){
@@ -244,9 +249,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         newPresets.reverse();
         updateSelected();
 
-        if(state.planet.getLastSector() != null){
-            lookAt(state.planet.getLastSector());
-        }
+        //Open the map facing the sector the player is actually in, squad sectors included.
+        Sector focus = Vars.state.rules.sector != null && Vars.state.rules.sector.planet == state.planet
+            ? Vars.state.rules.sector : state.planet.getLastSector();
+        focusSector = state.systemView ? null : focus;
+        if(!state.systemView && focus != null) lookAt(focus);
 
         return super.show();
     }
@@ -258,9 +265,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         if(Core.graphics.isPortrait()){
             buttons.add(sectorTop).colspan(2).fillX().row();
+            //Three 200f buttons are ~990px on a 720px phone. The row was centred in
+            //the stack, so it overflowed both edges: the back arrow and the right
+            //button were cut off. Keep two per row and centre the third.
             addBack();
             addSystem();
-            addTech();
+            //a 2-column row would pin the third button to the right column; span both so it
+            //stays centred under the pair above instead of overflowing the phone screen
+            buttons.row().add(new Table(t -> addTech(t))).colspan(2).center();
         }else{
             addBack();
             addSystem();
@@ -280,7 +292,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     void addTech(){
-        buttons.button("@techtree", Icon.tree, () -> ui.research.show()).size(200f, 54f).visible(() -> mode == look).pad(2).bottom();
+        addTech(buttons);
+    }
+
+    void addTech(Table table){
+        table.button("@techtree", Icon.tree, () -> ui.research.show()).size(200f, 54f).visible(() -> mode == look).pad(2).bottom();
     }
 
     public void showOverview(){
@@ -379,7 +395,15 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         zoom = Mathf.clamp(zoom, state.planet.minZoom, state.planet.maxZoom);
     }
 
+    /** @return the squad's own sector when the map is opened from squad play. */
+    @Nullable Sector lockedToSector(){
+        return Vars.state.rules.sector != null && Vars.state.rules.sector.squadSeed >= 0 ? Vars.state.rules.sector : null;
+    }
+
     boolean canSelect(Sector sector){
+        if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return false;
+        //Quatia: only the sectors handed out to squads (one per group of 4 players) stay open
+        if(!SquadSectorRegistry.quatiaOpen(sector)) return false;
         if(mode == select) return sector.hasBase() && launchSector != null && sector.planet == launchSector.planet;
 
         //sectors with addStartingItems = true can't be landed on, as they override the core and items of the interplanetary accelerator
@@ -516,8 +540,18 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     @Override
     public void renderProjections(Planet planet){
         float iw = 64f/4f;
+        //Quatia shows no sector names or drawings: the number is the only label on the globe
+        boolean numbered = planet == Planets.qatia;
 
         for(Sector sec : planet.sectors){
+            if(numbered){
+                //Quatia hides everything but the player's own sector
+                if(SquadSectorRegistry.quatiaOpen(sec)){
+                    planets.drawPlane(sec, () -> drawSectorNumber(sec));
+                }
+                continue;
+            }
+
             if(sec != hovered){
                 var preficon = sec.icon();
                 var icon =
@@ -538,20 +572,13 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             }
 
             if(debugShowNumbers && (sec.hasEnemyBase() || sec.preset != null)){
-                planets.drawPlane(sec, () -> {
-                    Fonts.outline.getData().setScale(0.5f);
-                    Fonts.outline.setColor(sec.preset == null ? Color.scarlet : Color.white);
-
-                    Fonts.outline.draw(sec.id + "", 0f, 0f, Align.center);
-                    Fonts.outline.setColor(Color.white);
-                    Fonts.outline.getData().setScale(1f);
-                });
+                planets.drawPlane(sec, () -> drawSectorNumber(sec));
             }
         }
 
         Draw.reset();
 
-        if(hovered != null && state.uiAlpha > 0.01f){
+        if(hovered != null && state.uiAlpha > 0.01f && !numbered){
             planets.drawPlane(hovered, () -> {
                 Draw.color(hovered.isAttacked() ? Pal.remove : Color.white, Pal.accent, Mathf.absin(5f, 1f));
                 Draw.alpha(state.uiAlpha);
@@ -570,6 +597,16 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         }
 
         Draw.reset();
+    }
+
+    /** Draws a sector's number, the only label Quatia's map uses. */
+    private void drawSectorNumber(Sector sec){
+        Fonts.outline.getData().setScale(0.5f);
+        Fonts.outline.setColor(sec.hasEnemyBase() ? Color.scarlet : Color.white);
+
+        Fonts.outline.draw(sec.id + "", 0f, 0f, Align.center);
+        Fonts.outline.setColor(Color.white);
+        Fonts.outline.getData().setScale(1f);
     }
 
     boolean selectable(Planet planet){
@@ -605,6 +642,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
                         if(hovered != null && (canSelect(hovered) || debugSelect)){
                             selected = hovered;
+                            //a direct pick replaces the automatic centring of the player's sector
+                            focusSector = null;
                         }
 
                         if(selected != null){
@@ -703,9 +742,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             t.top().left();
             ScrollPane pane = new ScrollPane(null, Styles.smallPane);
             t.add(pane).colspan(2).row();
+            //the difficulty button is not part of the star map anymore
             t.button("@campaign.difficulty", Icon.bookSmall, () -> {
                 Vars.ui.campaignRules.show(state.planet);
-            }).margin(12f).size(208f, 40f).padTop(12f).visible(() -> state.planet.allowCampaignRules && mode != planetLaunch).row();
+            }).margin(12f).size(208f, 40f).padTop(12f).visible(() -> false).row();
             t.add().height(64f); //padding for close button
             Table starsTable = new Table(Styles.black);
             pane.setWidget(starsTable);
@@ -771,7 +811,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         notifs.clear();
 
-        var all = state.planet.sectors.select(Sector::hasBase);
+        var all = state.planet.sectors.select(s -> s.hasBase() && SquadSectorRegistry.quatiaOpen(s));
         all.sort(Structs.comps(Structs.comparingBool(s -> !s.isAttacked()), Structs.comparingInt(s -> s.save == null ? 0 : -(int)s.save.meta.timePlayed)));
 
         notifs.pane(p -> {
@@ -804,13 +844,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                                     head.image(Icon.warningSmall).update(i -> {
                                         i.color.set(Pal.accent).lerp(Pal.remove, Mathf.absin(Time.globalTime, 9f, 1f));
                                     }).padRight(4f);
-                                }else if(sec.preset != null && sec.preset.requireUnlock){
+                                }else if(sec.preset != null && sec.preset.requireUnlock && sec.planet != Planets.qatia){
                                     head.image(sec.preset.uiIcon).size(iconSmall).padRight(4f);
                                 }
 
-                                String ic = sec.iconChar() == null ? "" : sec.iconChar() + " ";
+                                String ic = sec.planet == Planets.qatia ? "#" + sec.id :
+                                    (sec.iconChar() == null ? "" : sec.iconChar() + " ") + sec.name();
 
-                                head.add(ic + sec.name()).growX().wrap(true);
+                                head.add(ic).growX().wrap(true);
                             }).growX().row();
 
                             if(sec.isAttacked()){
@@ -867,6 +908,19 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             clampZoom();
 
             selected = null;
+
+            //Quatia's map only shows the player's sector: pick it up on entry and keep it centred
+            if(planet == Planets.qatia){
+                Sector focus = Vars.state.rules.sector != null && Vars.state.rules.sector.planet == planet
+                    ? Vars.state.rules.sector
+                    : planet.sectors.select(SquadSectorRegistry::quatiaOpen).first();
+                if(focus != null){
+                    focusSector = focus;
+                    selected = focus;
+                    lookAt(focus);
+                }
+            }
+
             updateSelected();
             rebuildExpand();
             if(!planet.mapView){
@@ -961,7 +1015,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                         }
                     }
                 }else{
-                    tx.append("[accent][[ [white]").append(hovered.name()).append("[accent] ]");
+                    tx.append("[accent][[ [white]").append(hovered.planet == Planets.qatia ? "#" + hovered.id : hovered.name()).append("[accent] ]");
                 }
             }
             hoverLabel.invalidateHierarchy();
@@ -971,6 +1025,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         if(launching && selected != null){
             lookAt(selected, 0.1f);
+        }else if(focusSector != null && !state.systemView && focusSector.planet == state.planet){
+            //the preset showcase and the planet rotation both fight the initial look: re-apply
+            //the focus every frame until the player drags or picks another sector
+            lookAt(focusSector, 0.11f);
         }
 
         if(showing()){
@@ -1009,6 +1067,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             hovered = selected = null;
         }
 
+        //Quatia hides locked sectors from the map: no label, no hover, no hint
+        if(hovered != null && hovered.planet == Planets.qatia && !SquadSectorRegistry.quatiaOpen(hovered)){
+            hovered = null;
+        }
+
         state.zoom = Mathf.lerpDelta(state.zoom, zoom, 0.4f);
         state.uiAlpha = Mathf.lerpDelta(state.uiAlpha, Mathf.num(state.zoom < 1.9f), 0.1f);
     }
@@ -1042,8 +1105,22 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         }
     }
 
+    /** Sector resource icons, wrapped so a phone never clips them off the screen. */
+    private void addResourceIcons(Table table, Seq<UnlockableContent> resp){
+        if(resp == null || resp.isEmpty()) return;
+
+        table.left();
+        int cols = Math.max(3, (int)(Core.graphics.getWidth() / Scl.scl(52f)));
+        int i = 0;
+        for(UnlockableContent c : resp){
+            if(c == null) continue;
+            table.image(c.uiIcon).padRight(3).scaling(Scaling.fit).size(iconSmall);
+            if(++i % cols == 0) table.row();
+        }
+    }
+
     void showStats(Sector sector){
-        BaseDialog dialog = new BaseDialog(sector.name());
+        BaseDialog dialog = new BaseDialog(sector.planet == Planets.qatia ? "#" + sector.id : sector.name());
 
         dialog.cont.pane(c -> {
             c.defaults().padBottom(5);
@@ -1066,14 +1143,9 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 c.add(Core.bundle.get("sectors.threat") + " [accent]" + sector.displayThreat()).left().row();
             }
 
-            if(sector.save != null && sector.info.resources.any()){
+            if(sector.save != null && sector.info.resources.any() && sector.planet != Planets.qatia){
                 c.add("@sectors.resources").left().row();
-                c.table(t -> {
-                    for(UnlockableContent uc : sector.info.resources){
-                        if(uc == null) continue;
-                        t.image(uc.uiIcon).scaling(Scaling.fit).padRight(3).size(iconSmall);
-                    }
-                }).padLeft(10f).left().row();
+                c.table(t -> addResourceIcons(t, sector.info.resources)).padLeft(10f).left().row();
             }
 
             boolean lockdown = sector.isAttacked() && !sector.isBeingPlayed();
@@ -1129,10 +1201,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         dialog.addCloseButton();
 
-        if(sector.hasBase()){
-            dialog.buttons.button("@sector.abandon", Icon.cancel, () -> abandonSectorConfirm(sector, dialog::hide));
-        }
-
         dialog.show();
     }
 
@@ -1187,7 +1255,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         stable.background(Styles.black6);
 
         stable.table(title -> {
-            title.add("[accent]" + sector.name() + (debugSelect && (sector.info.name != null || sector.preset != null) ? " [lightgray](" + sector.id + ")" : "")).padLeft(3);
+            title.add("[accent]" + (sector.planet == Planets.qatia ? "#" + sector.id : sector.name()) + (debugSelect && (sector.info.name != null || sector.preset != null) ? " [lightgray](" + sector.id + ")" : "")).padLeft(3);
             if(sector.preset == null || (!sector.preset.requireUnlock)){
                 title.add().growX();
 
@@ -1266,7 +1334,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                     });
                     buttons.button("@back", Icon.left, this::hide).size(210f, 64f);
                 }}.show();
-            }).size(40f).tooltip("@sector.changeicon");
+            }).size(40f).tooltip("@sector.changeicon").visible(() -> sector.planet != Planets.qatia);
         }).row();
 
         stable.image().color(Pal.accent).fillX().height(3f).pad(3f).row();
@@ -1299,14 +1367,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             stable.row();
         }
 
-        if(sector.save != null && sector.info.resources.any()){
+        if(sector.save != null && sector.info.resources.any() && sector.planet != Planets.qatia){
             stable.table(t -> {
-                t.add("@sectors.resources").padRight(4);
-                for(UnlockableContent c : sector.info.resources){
-                    if(c == null) continue; //apparently this is possible.
-                    t.image(c.uiIcon).padRight(3).scaling(Scaling.fit).size(iconSmall);
-                }
-            }).padLeft(10f).fillX().row();
+                t.add("@sectors.resources").left().row();
+                addResourceIcons(t, sector.info.resources);
+            }).padLeft(10f).left().row();
         }
 
         stable.row();
@@ -1350,6 +1415,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean isLocked(Sector sector){
+        if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return true;
+        if(!SquadSectorRegistry.quatiaOpen(sector)) return true;
         return sector.preset != null && sector.preset.locked() && !sector.hasBase() && sector.preset.techNode != null;
     }
 
@@ -1359,6 +1426,9 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     void playSelected(){
         if(selected == null) return;
+
+        //locked map: the selection cannot point at a closed sector
+        if(!SquadSectorRegistry.quatiaOpen(selected)) return;
 
         Sector sector = selected;
 

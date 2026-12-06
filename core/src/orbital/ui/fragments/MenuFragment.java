@@ -234,6 +234,7 @@ public class MenuFragment{
         //Petrônio and Minerais are database entries, not game modes: they are reached from
         //the info corner, so the main menu keeps only what can actually be played or opened.
         MobileButton
+            starmap = new MobileButton(Icon.planet, "@starmap", () -> checkPlay(ui.planet::show)),
             testFeatures = new MobileButton(Icon.terrain, "Novidades", () -> checkPlay(TestNewFeaturesMode::start)),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
             battle = new MobileButton(Icon.units, "@mode.battleRoyale.name",
@@ -250,15 +251,17 @@ public class MenuFragment{
         Table grid = new Table();
         grid.defaults().size(size).pad(gap / 2f);
         grid.add(testFeatures).left();
-        grid.add(battle).right();
+        grid.add(battle).center();
+        grid.add(starmap).right();
         grid.row();
         grid.add(tools).left();
+        grid.add().center();
         grid.add(ios ? about : exit).right();
 
-        //Saved custom buttons keep their old slot, centred under the four corners.
+        //Saved custom buttons keep their old slot, centred under the mode buttons.
         for(MobileButton button : customButtons.map(b -> new MobileButton(b.icon, b.text, b.runnable == null ? () -> {} : b.runnable))){
             grid.row();
-            grid.add(button).center().colspan(2);
+            grid.add(button).center().colspan(3);
         }
 
         container.top();

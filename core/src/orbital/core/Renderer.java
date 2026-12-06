@@ -533,7 +533,20 @@ public class Renderer implements ApplicationListener{
     }
 
     public float minScale(){
-        return control.input.logicCutscene ? Scl.scl(minZoom) : Scl.scl(minZoomInGame);
+        if(control.input.logicCutscene) return Scl.scl(minZoom);
+
+        float fitted = wholeSectorScale();
+        return fitted > 0f ? Math.min(Scl.scl(minZoomInGame), fitted) : Scl.scl(minZoomInGame);
+    }
+
+    /** @return camera scale at which the entire sector fits on both screen axes, or 0 when unknown. */
+    public static float sectorFitScale(float screenWidth, float screenHeight, int tilesWide, int tilesHigh){
+        if(screenWidth <= 0f || screenHeight <= 0f || tilesWide <= 0 || tilesHigh <= 0) return 0f;
+        return Math.min(screenWidth / (tilesWide * (float)tilesize), screenHeight / (tilesHigh * (float)tilesize));
+    }
+
+    private float wholeSectorScale(){
+        return world == null ? 0f : sectorFitScale(Core.graphics.getWidth(), Core.graphics.getHeight(), world.width(), world.height());
     }
 
     public float maxScale(){

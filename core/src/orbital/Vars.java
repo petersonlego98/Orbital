@@ -520,6 +520,9 @@ public class Vars implements Loadable{
         settings.setAutosave(false);
         settings.load();
 
+        //the layout choice has to win over the launcher's ABI detection before mobile is resolved
+        UiLayoutPreference.apply();
+
         //this should not be necessary, but in case Binding is initialized before Settings#load(), do that here
         for(KeyBind bind : KeyBind.all){
             bind.load();
@@ -543,20 +546,16 @@ public class Vars implements Loadable{
         //touch screens, 100% on desktop and on desktop-layout x86 Android builds) is used when
         //auto mode is off or no provider exists.
         //An explicit UI-scale choice disables the automatic mode in the settings menu.
-        boolean automaticDpi = DpiPreference.available() && settings.getBool(DpiPreference.key, true);
+        //Automatic DPI is mandatory: the scale is always the one detected for this display,
+        //regardless of a stored manual value or an old "autodpi=false" preference. Phones are
+        //held close and a manual 100% made every overlay unreadable. The platform fallback is
+        //only used when no DPI provider exists at all (e.g. headless tests).
         int fallbackScale = Vars.android && !desktopUI ? 125 : 100;
-        int defaultUiScale = automaticDpi ? DpiPreference.recommendedScale(fallbackScale) : fallbackScale;
-        int uiscale = settings.getInt("uiscale", defaultUiScale);
-        if(automaticDpi){
-            // Keep the scale the user had before automatic DPI was introduced, so turning the
-            // option off later restores it instead of falling back to 100%.
-            if(settings.getInt(DpiPreference.manualScaleKey, 0) <= 0){
-                DpiPreference.setManualScale(uiscale);
-            }
-            uiscale = DpiPreference.recommendedScale(uiscale);
-        }
-        //persist it so the slider and the next launch see the same value
+        int uiscale = DpiPreference.available() ? DpiPreference.recommendedScale(fallbackScale) : fallbackScale;
         settings.put("uiscale", uiscale);
+        settings.put(DpiPreference.key, true);
+        //No manual scale means no "you changed the scale, restart?" prompt either.
+        settings.put("uiscalechanged", false);
 
         Scl.setProduct(Math.max(uiscale, 25) / 100f);
 

@@ -1,3 +1,4 @@
+import arc.math.Mathf;
 import arc.math.geom.Vec2;
 import orbital.content.*;
 import orbital.entities.units.*;
@@ -105,6 +106,114 @@ public class TestFeaturesMoveControlTest{
     }
 
     @Test
+    void stopsArePlannedBeforeDepartureAndFollowedInOrder(){
+        TestFeaturesMoveControl.select(pilotUnit);
+        TestFeaturesMoveControl.armMove();
+        TestFeaturesMoveControl.addStop(new Vec2(300f, 100f));
+        TestFeaturesMoveControl.addStop(new Vec2(500f, 100f));
+
+        assertEquals(2, TestFeaturesMoveControl.stopCount());
+        assertTrue(TestFeaturesMoveControl.awaitingDestination(), "the pick stays open until Move is pressed again");
+        assertNull(TestFeaturesMoveControl.destination(pilotUnit), "the ship holds position while the route is planned");
+
+        TestFeaturesMoveControl.armMove();
+        assertFalse(TestFeaturesMoveControl.awaitingDestination());
+        assertEquals(300f, TestFeaturesMoveControl.destination(pilotUnit).x, 0.01f);
+
+        pilotUnit.set(300f, 100f);
+        assertEquals(500f, TestFeaturesMoveControl.destination(pilotUnit).x, 0.01f, "reaching a stop advances to the next");
+        pilotUnit.set(500f, 100f);
+        assertNull(TestFeaturesMoveControl.destination(pilotUnit));
+        assertEquals(0, TestFeaturesMoveControl.stopCount());
+    }
+
+    @Test
+    void courseIsLockedAfterDeparture(){
+        TestFeaturesMoveControl.select(pilotUnit);
+        TestFeaturesMoveControl.armMove();
+        TestFeaturesMoveControl.addStop(new Vec2(300f, 100f));
+        TestFeaturesMoveControl.armMove();
+
+        TestFeaturesMoveControl.armMove();
+        assertFalse(TestFeaturesMoveControl.awaitingDestination(), "no retarget while the route runs");
+        TestFeaturesMoveControl.addStop(new Vec2(900f, 100f));
+        assertEquals(1, TestFeaturesMoveControl.stopCount(), "no stop can be added mid-course");
+    }
+
+    @Test
+    void routeHasAStopLimit(){
+        TestFeaturesMoveControl.select(pilotUnit);
+        TestFeaturesMoveControl.armMove();
+        for(int i = 0; i < 20; i++){
+            TestFeaturesMoveControl.addStop(new Vec2(200f + i * 10f, 200f));
+        }
+        assertEquals(15, TestFeaturesMoveControl.stopCount());
+    }
+
+    @Test
+    void cancelMoveDropsThePlannedRoute(){
+        TestFeaturesMoveControl.select(pilotUnit);
+        TestFeaturesMoveControl.armMove();
+        TestFeaturesMoveControl.addStop(new Vec2(300f, 100f));
+        TestFeaturesMoveControl.cancelMove();
+
+        assertEquals(0, TestFeaturesMoveControl.stopCount());
+        assertNull(TestFeaturesMoveControl.destination(pilotUnit));
+        assertFalse(TestFeaturesMoveControl.awaitingDestination());
+    }
+
+    @Test
+    void destinationCanBeAnAlliedShip(){
+        Unit ally = UnitTypes.mono.spawn(Team.sharded, 302f, 303f);
+        Vec2 point = TestFeaturesMoveControl.destinationFor(ally.x + 2f, ally.y);
+        assertNotNull(point, "a friendly ship must be a valid stop");
+        assertEquals(ally.x, point.x, 0.01f, "the stop must be the ship, not the tile centre");
+        assertEquals(ally.y, point.y, 0.01f);
+    }
+
+    @Test
+    void arrivalTimeFollowsTheMovementPhysics(){
+        Vec2 goal = new Vec2(400f, 100f);
+        pilotUnit.set(100f, 100f);
+        pilotUnit.vel.setZero();
+
+        float predicted = TestFeaturesMoveControl.routeSeconds(pilotUnit, goal);
+
+        //independent stepping of the same equations: acceleration, drag and direction smoothing
+        float dt = 1f / 60f, elapsed = 0f;
+        Vec2 pos = new Vec2(pilotUnit.x, pilotUnit.y);
+        Vec2 vel = new Vec2();
+        Vec2 move = new Vec2(), delta = new Vec2();
+        while(Mathf.dst(pos.x, pos.y, goal.x, goal.y) > 15f && elapsed < 600f){
+            move.set(goal).sub(pos).limit(pilotUnit.speed());
+            move.setAngle(Mathf.slerp(move.angle(), vel.angle(), 0.05f));
+            delta.set(move).sub(vel).limit(pilotUnit.type().accel * move.len() * dt);
+            vel.add(delta);
+            pos.add(vel.x * dt, vel.y * dt);
+            vel.scl(Math.max(1f - pilotUnit.drag() * dt, 0f));
+            elapsed += dt;
+        }
+
+        assertEquals(elapsed, predicted, 0.05f, "the HUD time must be the real arrival time");
+    }
+
+    @Test
+    void routeTimeIncludesEveryStop(){
+        pilotUnit.set(100f, 100f);
+        pilotUnit.vel.setZero();
+        Vec2 next = new Vec2(200f, 100f);
+
+        TestFeaturesMoveControl.select(pilotUnit);
+        TestFeaturesMoveControl.armMove();
+        TestFeaturesMoveControl.addStop(new Vec2(300f, 100f));
+        float withStop = TestFeaturesMoveControl.routeSeconds(pilotUnit, next);
+        TestFeaturesMoveControl.cancelMove();
+        float alone = TestFeaturesMoveControl.routeSeconds(pilotUnit, next);
+
+        assertTrue(withStop > alone, "a planned stop must add its travel time to the preview");
+    }
+
+    @Test
     void destinationSnapsToBuildingsAndOreTiles(){
         Tile built = world.tile(20, 20);
         built.setBlock(Blocks.duo, Team.sharded, 0);
@@ -113,16 +222,21 @@ public class TestFeaturesMoveControlTest{
         assertEquals(built.build.y, onBuilding.y, 0.01f);
 
         Tile ore = world.tile(30, 30);
-        ore.setFloor((orbital.world.blocks.environment.Floor)Blocks.sand);
+        ore.setOverlay(Blocks.oreCopper);
         Vec2 onOre = TestFeaturesMoveControl.destinationFor(ore.worldx() + 3f, ore.worldy());
         assertEquals(ore.worldx(), onOre.x, 0.01f, "a tapped ore tile must snap to its centre");
         assertEquals(ore.worldy(), onOre.y, 0.01f);
 
-        Tile plain = world.tile(40, 40);
+        Tile liquid = world.tile(40, 40);
+        liquid.setFloor((orbital.world.blocks.environment.Floor)Blocks.water);
+        Vec2 onLiquid = TestFeaturesMoveControl.destinationFor(liquid.worldx() + 3f, liquid.worldy());
+        assertEquals(liquid.worldx(), onLiquid.x, 0.01f, "a liquid tile must snap to its centre");
+        assertEquals(liquid.worldy(), onLiquid.y, 0.01f);
+
+        Tile plain = world.tile(50, 50);
         plain.setFloor((orbital.world.blocks.environment.Floor)Blocks.stone);
-        Vec2 raw = TestFeaturesMoveControl.destinationFor(plain.worldx() + 3f, plain.worldy() + 2f);
-        assertEquals(plain.worldx() + 3f, raw.x, 0.01f, "empty ground keeps the tapped point");
-        assertEquals(plain.worldy() + 2f, raw.y, 0.01f);
+        assertNull(TestFeaturesMoveControl.destinationFor(plain.worldx() + 3f, plain.worldy() + 2f),
+            "empty ground is not a stop");
     }
 
     @Test

@@ -123,7 +123,19 @@ public class UnitCommandTablet extends Table{
         float height = Float.isNaN(availableHeight)
             ? (Core.scene == null ? 800f : Core.scene.getHeight()) / scale
             : availableHeight;
-        return calculateSide(width, height, maxSide);
+        return Math.min(calculateSide(width, height, maxSide), desiredSide());
+    }
+
+    /** @return a square sized by whole command boxes: one box for ALL plus one per unit group. */
+    private float desiredSide(){
+        float box = mobile ? 150f : 190f;
+        int perSide = boxPerSide();
+        return Mathf.clamp(box * perSide + 16f + tileGap * 2, box, maxSide);
+    }
+
+    /** @return how many command boxes fit on one side of the square board. */
+    private int boxPerSide(){
+        return Mathf.clamp((int)Math.ceil(Math.sqrt(Math.max(1, present.size + 1))), 1, 4);
     }
 
     /**
@@ -176,12 +188,9 @@ public class UnitCommandTablet extends Table{
         return Math.max(0f, side - 16f - 14f);
     }
 
-    /** Number of square tiles per row, chosen so a tile stays readable. */
+    /** One row per box, so the board grows by whole command boxes as groups appear. */
     private int tileColumns(){
-        float inner = deckInner();
-        float target = mobile ? 150f : 190f;
-        int min = inner < 260f ? 1 : 2;
-        return Mathf.clamp(Mathf.round(inner / target), min, 4);
+        return boxPerSide();
     }
 
     /**
@@ -352,6 +361,8 @@ public class UnitCommandTablet extends Table{
         //queued build plans. Toggling off returns it to the move command,
         //whose command() call clears any plan the group was still holding.
         compactOrder(pad, group, Icon.hammer, "@tablet.order.build", () -> toggleConstruction(group), b -> allConstructing(group), b -> noBuilders(group), icon);
+        //mining is a command plus a stance: the button opens a chooser for all or one ore
+        compactOrder(pad, group, UnitCommand.mineCommand.getIcon(), "@tablet.order.mine", () -> openMine(group), b -> allMining(group), b -> noMiners(group), icon);
     }
 
     private void compactOrder(Table row, @Nullable UnitType group, Drawable icon, String tooltipKey, Runnable action, Boolf<ImageButton> checked, Boolf<ImageButton> disabled, float size){
@@ -463,6 +474,27 @@ public class UnitCommandTablet extends Table{
         return any;
     }
 
+    /** @return whether at least one unit of this group can take the mining command. */
+    private boolean noMiners(@Nullable UnitType group){
+        for(Unit unit : units){
+            if(group != null && unit.type != group) continue;
+            if(unit.type.allowCommand(unit, UnitCommand.mineCommand)) return false;
+        }
+        return true;
+    }
+
+    /** @return whether every miner-capable unit of this group is already mining. */
+    private boolean allMining(@Nullable UnitType group){
+        boolean any = false;
+        for(Unit unit : units){
+            if(group != null && unit.type != group) continue;
+            if(!unit.type.allowCommand(unit, UnitCommand.mineCommand)) continue;
+            any = true;
+            if(!(unit.controller() instanceof CommandAI ai) || ai.currentCommand() != UnitCommand.mineCommand) return false;
+        }
+        return any;
+    }
+
     private boolean isFollowing(@Nullable UnitType group){
         return group == null ? followingAll : followingAll || followGroups.contains(group);
     }
@@ -503,6 +535,15 @@ public class UnitCommandTablet extends Table{
 
         Unit self = player.unit();
 
+        //The hull the pilot is flying keeps the Player controller, not a CommandAI, so it was
+        //excluded from the tablet entirely. In the feature-test mode that is the hull the player
+        //wants to command most often (e.g. the oct). Include it in the roster: map orders still go
+        //only to the commandable group, but the local orders (mine, modules) work on it too.
+        if(self != null && self.isValid() && self.team == player.team() && self.type.allowCommand(self, UnitCommand.mineCommand)){
+            units.add(self);
+            present.add(self.type);
+        }
+
         for(Unit unit : Groups.unit){
             if(unit.team != player.team() || unit == self || !unit.isCommandable()) continue;
 
@@ -538,6 +579,8 @@ public class UnitCommandTablet extends Table{
         lastPresent.clear();
         lastPresent.addAll(present);
 
+        //the board is sized by its boxes, so a new group changes the tablet's preferred size
+        refreshSide();
         if(expanded){
             rebuildGroups();
         }
@@ -627,6 +670,11 @@ public class UnitCommandTablet extends Table{
             return;
         }
 
+        openModules(pick);
+    }
+
+    /** Opens the same equipment screen for one concrete hull, including the piloted hull. */
+    private void openModules(Unit pick){
         if(loadout == null){
             loadout = new TurretLoadoutDialog();
         }
@@ -816,6 +864,67 @@ public class UnitCommandTablet extends Table{
         }
 
         ui.showInfoToast(Core.bundle.get(on ? "tablet.sent.build" : "tablet.build.off"), 2f);
+    }
+
+    /** Opens the ore chooser: every mineral, or one specific ore for the group. */
+    private void openMine(@Nullable UnitType group){
+        collect();
+        if(noMiners(group)){
+            ui.showInfoToast("@tablet.mine.none", 2f);
+            return;
+        }
+
+        Unit sample = null;
+        for(Unit unit : units){
+            if(group == null || unit.type == group){ sample = unit; break; }
+        }
+        if(sample == null) return;
+
+        new MiningOrderDialog(sample, item -> sendMine(group, item)).show();
+    }
+
+    /** Sends the mining command to the group; a null item means automatic mining of every ore. */
+    private void sendMine(@Nullable UnitType group, @Nullable Item item){
+        collect();
+        IntSeq ids = minerIdsFor(group);
+        Unit self = player.unit();
+
+        //The piloted hull is not controlled by CommandAI, so the RPC cannot reach it. Apply the
+        //same order locally before reporting failure: in the feature-test mode it is usually the
+        //only hull the player has, and it must mine when the tablet says so.
+        boolean selfMined = self != null && self.isValid() && self.team == player.team()
+            && (group == null || self.type == group)
+            && self.type.allowCommand(self, UnitCommand.mineCommand)
+            && InputHandler.commandLocalMine(self, item) != null;
+
+        if(ids.isEmpty() && !selfMined){
+            ui.showInfoToast("@tablet.mine.none", 2f);
+            return;
+        }
+
+        if(ids.size > 0){
+            InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand);
+            InputHandler.setUnitStanceChunked(ids, item == null ? UnitStance.mineAuto : ItemUnitStance.getByItem(item), true);
+        }
+        clearFollow(group);
+        if(pendingGroup == group){
+            pending = null;
+            pendingGroup = null;
+        }
+
+        ui.showInfoToast(Core.bundle.format("tablet.sent.mine",
+            item == null ? Core.bundle.get("tablet.mine.all") : item.localizedName), 2f);
+    }
+
+    private IntSeq minerIdsFor(@Nullable UnitType group){
+        actionIds.clear();
+        for(Unit unit : units){
+            if(unit == player.unit()) continue;
+            if(group == null || unit.type == group){
+                if(unit.type.allowCommand(unit, UnitCommand.mineCommand)) actionIds.add(unit.id);
+            }
+        }
+        return actionIds;
     }
 
     private void recall(@Nullable UnitType group){

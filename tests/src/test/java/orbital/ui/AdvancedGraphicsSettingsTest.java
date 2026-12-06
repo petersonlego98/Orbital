@@ -7,6 +7,7 @@ import java.util.regex.*;
 
 import orbital.core.DpiPreference;
 import orbital.core.RendererPreference;
+import orbital.core.UiLayoutPreference;
 import orbital.core.WindowPreference;
 
 import org.junit.jupiter.api.*;
@@ -99,12 +100,12 @@ class AdvancedGraphicsSettingsTest{
             "the resolution row must use the shared preference key");
         assertTrue(source.contains("WindowPreference.apply(WindowResolution.parse(value))"),
             "choosing a resolution must apply it through the desktop provider");
-        assertTrue(source.contains("advancedgraphics.checkPref(DpiPreference.key"),
-            "the automatic DPI option must register in Advanced Graphics");
+        //automatic DPI is mandatory: Vars forces autodpi=true on launch, so the dialog must not
+        //register a manual toggle for it (no checkPref row, no availability guard)
+        assertFalse(source.contains("checkPref(DpiPreference.key"),
+            "automatic DPI is mandatory: the settings dialog must not register a manual autodpi toggle");
         assertTrue(Pattern.compile("if\\(!mobile && WindowPreference\\.provider != null\\)", Pattern.DOTALL)
             .matcher(source).find(), "the resolution row must be desktop-only and require a provider");
-        assertTrue(Pattern.compile("if\\(!mobile && DpiPreference\\.available\\(\\)\\)", Pattern.DOTALL)
-            .matcher(source).find(), "the DPI row must only appear where a scale provider exists");
     }
 
     //the label of each button is "setting.<key>.<value>", so the stored values must match the
@@ -143,6 +144,45 @@ class AdvancedGraphicsSettingsTest{
 
     private static int nameLength(){
         return value("setting." + RendererPreference.key + ".name").length();
+    }
+
+    @Test
+    void layoutSwitchHasLabelsInEveryBundle(){
+        List<String> required = List.of(
+        "setting." + UiLayoutPreference.key + ".name",
+        "setting." + UiLayoutPreference.key + ".description",
+        "setting." + UiLayoutPreference.key + ".auto",
+        "setting." + UiLayoutPreference.key + ".arm",
+        "setting." + UiLayoutPreference.key + ".x86",
+        "settings." + UiLayoutPreference.key + ".restart"
+        );
+
+        for(String locale : new String[]{"", "_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            for(String key : required){
+                assertTrue(localeKeys.contains(key), "missing bundle entry in bundle" + locale + ": " + key);
+            }
+        }
+    }
+
+    @Test
+    void layoutValuesNormalizeToKnownChoices(){
+        assertEquals(UiLayoutPreference.auto, UiLayoutPreference.normalize(null));
+        assertEquals(UiLayoutPreference.auto, UiLayoutPreference.normalize("vulkan"));
+        assertEquals(UiLayoutPreference.arm, UiLayoutPreference.normalize(" ARM "));
+        assertEquals(UiLayoutPreference.x86, UiLayoutPreference.normalize("X86"));
+    }
+
+    @Test
+    void theDialogRegistersTheLayoutSwitchForEveryPlatform(){
+        String source = read(dialog);
+
+        assertTrue(source.contains("advancedgraphics.pref(new SettingsTable.OptionsSetting(UiLayoutPreference.key"),
+            "the layout switch must live in Advanced Graphics");
+        assertTrue(source.contains("bundle.get(\"settings.uilayout.restart\")"),
+            "changing the layout must warn that a restart is required");
+        assertFalse(Pattern.compile("if\\(!mobile\\)\\{\\s*menu\\.button\\(\"@settings.advancedgraphics\"", Pattern.DOTALL)
+            .matcher(source).find(), "the ARM layout must be able to reach Advanced Graphics to switch back");
     }
 
     @Test

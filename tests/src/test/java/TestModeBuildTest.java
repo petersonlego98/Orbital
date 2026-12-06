@@ -10,6 +10,7 @@ import orbital.entities.units.*;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.input.*;
+import orbital.type.*;
 import orbital.world.*;
 import org.junit.jupiter.api.*;
 
@@ -198,5 +199,57 @@ public class TestModeBuildTest{
         InputHandler.setUnitCommandChunked(ids, UnitCommand.moveCommand);
         assertEquals(UnitCommand.moveCommand, ai.currentCommand());
         assertNull(oct.buildPlan(), "turning construction mode off leaves no plan behind");
+    }
+
+    @Test
+    void miningCommandAndAutomaticStanceAreAppliedByTheTabletHelpers(){
+        //every player-controllable hull must take the mine command, not just boost/flying ones
+        for(UnitType type : content.units()){
+            if(!type.playerControllable || type.mineTier <= 0) continue;
+            Unit probe = type.spawn(Team.sharded, 24 * 8f, 24 * 8f);
+            assertTrue(type.allowCommand(probe, UnitCommand.mineCommand),
+                type.name + " must be able to mine (commands=" + type.commands + ")");
+            probe.remove();
+        }
+
+        Unit mono = UnitTypes.mono.spawn(Team.sharded, 24 * 8f, 24 * 8f);
+        assertTrue(mono.controller() instanceof CommandAI, "mono is RTS-commandable on the player team");
+        CommandAI ai = (CommandAI)mono.controller();
+
+        IntSeq ids = new IntSeq();
+        ids.add(mono.id);
+
+        //the same helpers the tablet's MINERAR button uses for "all minerals"
+        InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand);
+        InputHandler.setUnitStanceChunked(ids, UnitStance.mineAuto, true);
+        assertEquals(UnitCommand.mineCommand, ai.currentCommand(), "the group is now mining");
+        assertTrue(ai.hasStance(UnitStance.mineAuto), "all minerals is the default mining stance");
+    }
+
+    /** The piloted hull is a Player, not a CommandAI: the tablet must reach it through the local route. */
+    @Test
+    void pilotedHullReceivesTheMineOrderLocally(){
+        Tile core = world.tile(20, 20);
+        core.setBlock(Blocks.coreShard, Team.sharded);
+
+        //one copper deposit next to the core; overlays are indexed on world load, not on
+        //TileOverlayChangeEvent, so feed the indexer explicitly the same way the generator does
+        Tile ore = world.tile(24, 20);
+        ore.setOverlay(Blocks.oreCopper);
+        Vars.indexer.addIndex(ore);
+
+        Unit oct = UnitTypes.oct.spawn(Team.sharded, 21 * 8f, 20 * 8f);
+        Vars.player.unit(oct);
+        Vars.player.set(oct);
+        assertFalse(oct.isCommandable(), "the piloted hull has the Player controller");
+        assertTrue(InputHandler.commandLocalMine(oct, Items.copper) != null,
+            "the tablet's local route must choose the nearby copper");
+
+        //MinerComp mines whenever mineTile is set, independent of the unit's controller
+        assertEquals(ore, oct.mineTile);
+        assertTrue(UnitTypes.oct.commands.contains(UnitCommand.mineCommand),
+            "oct must advertise the mine command to the tablet");
+        assertFalse(oct.controller() instanceof orbital.ai.types.CommandAI,
+            "a deactivated/empty stance is not needed on the piloted hull");
     }
 }

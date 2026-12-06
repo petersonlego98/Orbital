@@ -8,6 +8,7 @@ import orbital.core.GameState.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.ui.Styles;
 
 import static orbital.Vars.*;
 
@@ -33,6 +34,16 @@ public class BaseDialog extends Dialog{
         //the first rows ended up off the top of the screen.
         setCentered(false);
         this.title.setAlignment(Align.center);
+        //A full-screen dialog opened on top of another one (Idioma/Sobre/Dados over
+        //Configurações) sits at the same stage origin. Without an opaque strip behind
+        //its own title, the previous dialog's title is still visible and the two
+        //labels are painted over each other ("Con[Idioma]ções"). The dialog's own
+        //windowEmpty background is translucent, so it has to be solid black here.
+        titleTable.background(Styles.black);
+        //The same applies to the content area: windowEmpty is translucent, so dialogs
+        //stacked over the settings menu (Sobre, Idioma, Dados) showed the old rows
+        //through the new text. Keep the window frame, make the content opaque.
+        cont.background(Styles.black);
         titleTable.row();
         titleImage = titleTable.image(Tex.whiteui, Pal.accent).growX().height(3f).pad(4f).get();
 
@@ -103,8 +114,11 @@ public class BaseDialog extends Dialog{
     }
 
     public void addCloseButton(float width){
-        buttons.defaults().size(width, 64f);
-        buttons.button("@back", Icon.left, this::hide).size(width, 64f);
+        //Overlay buttons have to be comfortably tappable on a phone; the global UI scale
+        //stays the DPI-detected one, only the overlay control grows.
+        float height = mobile ? 76f : 64f;
+        buttons.defaults().size(width, height);
+        buttons.button("@back", Icon.left, this::hide).size(width, height);
 
         addCloseListener();
     }

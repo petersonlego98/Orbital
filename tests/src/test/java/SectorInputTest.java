@@ -1,0 +1,73 @@
+import org.junit.jupiter.api.*;
+
+import java.io.File;
+import java.nio.file.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** Sectors opened from the star map keep a free camera and a fixed possession state. */
+public class SectorInputTest{
+
+    @Test
+    void touchInputDoesNotDriveTheUnitFromTheCameraOrFollowIt() throws Exception{
+        String source = source("core/src/orbital/input/MobileInput.java");
+        assumeTrue(source != null, "input source not reachable from this working directory");
+
+        assertTrue(source.contains("}else if(state.rules.sector != null){"),
+            "dragging the camera must not move the unit in a sector");
+        assertTrue(source.contains("}else if(state.rules.sector == null){"),
+            "the camera must not follow the unit in a sector");
+        assertTrue(source.contains("!BattleRoyaleMode.active() && state.rules.sector == null && buildingTapped != null"),
+            "tapping the core must not respawn a new unit in a sector");
+    }
+
+    @Test
+    void desktopInputKeepsTheCameraFreeInSectors() throws Exception{
+        String source = source("core/src/orbital/input/DesktopInput.java");
+        assumeTrue(source != null, "input source not reachable from this working directory");
+
+        assertTrue(source.contains("!panning && state.rules.sector == null"),
+            "the desktop camera must not chase the unit in a sector");
+        assertTrue(source.contains("!BattleRoyaleMode.active() && state.rules.sector == null"),
+            "possession must be disabled in a sector");
+        assertTrue(source.contains("settings.getBool(\"detach-camera\") && state.rules.sector == null"),
+            "detached camera must not drive the unit in a sector");
+    }
+
+    @Test
+    void sectorUnitTapOpensTheCompactModuleBar() throws Exception{
+        String control = source("core/src/orbital/input/TestFeaturesMoveControl.java");
+        String hud = source("core/src/orbital/ui/fragments/HudFragment.java");
+        assumeTrue(control != null && hud != null, "sources not reachable from this working directory");
+
+        assertTrue(control.contains("TestNewFeaturesMode.active() || state.rules.sector != null"),
+            "unit selection must work in a sector, not only in Novidades");
+        assertTrue(hud.contains("TestNewFeaturesMode.active() || state.rules.sector != null) && shown()"),
+            "the compact module bar must open in a sector");
+    }
+
+    @Test
+    void sectorMenuCentresTheThirdButtonOnPortraitPhones() throws Exception{
+        String source = source("core/src/orbital/ui/dialogs/PlanetDialog.java");
+        assumeTrue(source != null, "planet dialog source not reachable from this working directory");
+
+        assertTrue(source.contains("buttons.row().add(new Table(t -> addTech(t))).colspan(2).center();"),
+            "the tech-tree button must be centred under the two sector buttons");
+    }
+
+    private static String source(String relative){
+        File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        for(int i = 0; i < 5 && dir != null; i++, dir = dir.getParentFile()){
+            File file = new File(dir, relative);
+            if(file.isFile()){
+                try{
+                    return Files.readString(file.toPath());
+                }catch(java.io.IOException e){
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+}

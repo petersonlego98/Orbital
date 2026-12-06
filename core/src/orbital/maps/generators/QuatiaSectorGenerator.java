@@ -77,7 +77,8 @@ public class QuatiaSectorGenerator implements WorldGenerator{
             Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
             Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
             Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
-            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium,
+            Blocks.oreFissileMatter, Blocks.oreDormantCyst
         };
 
         for(int i = 0; i < 4; i++){
@@ -202,7 +203,8 @@ public class QuatiaSectorGenerator implements WorldGenerator{
             Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
             Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
             Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
-            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium,
+            Blocks.oreFissileMatter, Blocks.oreDormantCyst
         };
         float[] scales = {30f, 34f, 38f, 44f, 52f, 56f, 60f, 64f, 68f, 72f, 76f, 80f, 84f, 88f, 92f, 96f, 100f, 104f, 108f, 112f, 116f, 120f, 124f, 128f};
         for(int i = 0; i < deposits.length; i++){

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.*;
 import java.nio.file.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The command tablet is pure hud, so its contract is the shipped text: every label, hint and
@@ -20,7 +21,8 @@ public class UnitCommandTabletTest{
         "tablet.title", "tablet.toggle", "tablet.status", "tablet.filter.all",
         "tablet.order.move", "tablet.order.attack", "tablet.order.patrol", "tablet.order.follow",
         "tablet.order.stop", "tablet.order.hold", "tablet.order.recall", "tablet.order.cancel",
-        "tablet.order.build", "tablet.sent.build", "tablet.build.off", "tablet.build.none",
+        "tablet.order.build", "tablet.order.mine", "tablet.mine.all", "tablet.mine.none",
+        "tablet.sent.build", "tablet.sent.mine", "tablet.build.off", "tablet.build.none",
         "tablet.hint.move", "tablet.hint.attack", "tablet.hint.patrol",
         "tablet.follow.on", "tablet.idle", "tablet.none",
         "tablet.sent.move", "tablet.sent.attack", "tablet.sent.patrol",
@@ -59,6 +61,37 @@ public class UnitCommandTabletTest{
                     "missing " + key + " in " + file);
             }
         }
+    }
+
+    /** The MINE button sends the mining command and the chosen ore stance through existing RPCs. */
+    @Test
+    void mineButtonChoosesAllOrOneOre() throws Exception{
+        Path src = Path.of("src/orbital/ui/fragments/UnitCommandTablet.java");
+        if(!Files.isRegularFile(src)) src = Path.of("../core/src/orbital/ui/fragments/UnitCommandTablet.java");
+        assumeTrue(Files.isRegularFile(src), "tablet source not reachable from this working directory");
+        String text = Files.readString(src);
+
+        assertTrue(text.contains("UnitCommand.mineCommand.getIcon()"), "the order pad has a MINE button");
+        assertTrue(text.contains("InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand)"),
+            "the group must receive the mining command");
+        assertTrue(text.contains("ItemUnitStance.getByItem(item)"), "a single ore selects its item stance");
+        assertTrue(text.contains("UnitStance.mineAuto"), "the chooser must offer all minerals");
+    }
+
+    /** In the test mode the hull the player flies has a Player controller, not a CommandAI. */
+    @Test
+    void mineButtonAlsoReachesThePilotedHull() throws Exception{
+        Path src = Path.of("src/orbital/ui/fragments/UnitCommandTablet.java");
+        if(!Files.isRegularFile(src)) src = Path.of("../core/src/orbital/ui/fragments/UnitCommandTablet.java");
+        assumeTrue(Files.isRegularFile(src), "tablet source not reachable from this working directory");
+        String text = Files.readString(src);
+
+        assertTrue(text.contains("InputHandler.commandLocalMine(self, item)"),
+            "the piloted hull must get a local mine order, the RPC ignores its id");
+        assertTrue(text.contains("if(unit == player.unit()) continue;"),
+            "the piloted hull must not be sent through the CommandAI RPC");
+        assertTrue(text.contains("if(self != null && self.isValid() && self.team == player.team()"),
+            "the pilot's hull must be included in the command tablet roster");
     }
 
     /** All the orders the user asked for are offered by the tablet. */

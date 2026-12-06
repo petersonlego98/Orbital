@@ -85,7 +85,10 @@ public class SettingsMenuDialog extends BaseDialog{
         cont.remove();
         buttons.remove();
 
-        menu = new Table(Tex.button);
+        //The panel is owned by the pane's content table below. Giving it to each child
+        //instead left the setting tables transparent, so the main menu showed through
+        //every submenu (logo, "custom build" and the mode buttons behind the sliders).
+        menu = new Table();
 
         game = new SettingsTable();
         constructions = new SettingsTable();
@@ -94,9 +97,9 @@ public class SettingsMenuDialog extends BaseDialog{
         sound = new SettingsTable();
         dev = new SettingsTable();
 
-        prefs = new Table();
+        prefs = new Table(Tex.button);
         prefs.top();
-        prefs.margin(14f);
+        prefs.margin(mobile ? 20f : 14f);
 
         rebuildMenu();
 
@@ -346,35 +349,21 @@ public class SettingsMenuDialog extends BaseDialog{
         return categories;
     }
 
-    /** Shared handler for the automatic DPI switch on desktop and Android. */
-    private void onDpiToggle(boolean automatic){
-        int fallback = android ? 125 : 100;
-        if(automatic){
-            //The current value is the manual scale the user had before enabling automatic mode;
-            //keep it for when the option is turned off again.
-            DpiPreference.setManualScale(settings.getInt("uiscale", fallback));
-        }else{
-            //The persisted uiscale currently holds the detected DPI value. Restore the manual
-            //choice so turning this option off has a visible effect after restart.
-            settings.put("uiscale", DpiPreference.manualScale(fallback));
-        }
-        ui.showInfo(bundle.get("settings.autodpi.restart"));
-    }
-
     void rebuildMenu(){
         menu.clearChildren();
 
         TextButtonStyle style = Styles.flatt;
 
-        float marg = 8f, isize = iconMed;
+        float marg = mobile ? 14f : 8f, isize = iconMed;
 
-        menu.defaults().size(300f, 60f);
+        //Mobile rows are taller so the label and icon are not squeezed into a strip;
+        //the panel and its content keep the DPI-detected global scale.
+        menu.defaults().size(mobile ? 340f : 300f, mobile ? 76f : 60f);
         menu.button("@settings.game", Icon.settings, style, isize, () -> visible(0)).marginLeft(marg).row();
         menu.button("@settings.constructions", Icon.hammer, style, isize, () -> visible(1)).marginLeft(marg).row();
         menu.button("@settings.graphics", Icon.image, style, isize, () -> visible(2)).marginLeft(marg).row();
-        if(!mobile){
-            menu.button("@settings.advancedgraphics", Icon.terminal, style, isize, () -> visible(3)).marginLeft(marg).row();
-        }
+        //the layout switch lives here, so the area has to be reachable from the touch UI too
+        menu.button("@settings.advancedgraphics", Icon.terminal, style, isize, () -> visible(3)).marginLeft(marg).row();
         menu.button("@settings.sound", Icon.volumeUp, style, isize, () -> visible(4)).marginLeft(marg).row();
         menu.button("@settings.language", Icon.chat, style, isize, ui.language::show).marginLeft(marg).row();
         //the controls menu is now relevant on the phone too: the analog stick, the module
@@ -471,25 +460,16 @@ public class SettingsMenuDialog extends BaseDialog{
             }
         });
 
-        int[] lastUiScale = {settings.getInt("uiscale", android && !desktopUI ? 125 : 100)};
-
-        graphics.sliderPref("uiscale", android && !desktopUI ? 125 : 100, 25, 300, 5, s -> {
-            //if the user changed their UI scale, but then put it back, don't consider it 'changed'
-            boolean modified = s != lastUiScale[0];
-            Core.settings.put("uiscalechanged", modified);
-            // A manual UI scale takes precedence over the automatically detected DPI.
-            if(modified && DpiPreference.available()){
-                DpiPreference.setAutomatic(false);
-                DpiPreference.setManualScale(s);
+        //UI scale is now always derived from the display DPI in Vars.loadSettings(); there is no
+        //manual slider or toggle left to desynchronise it. Show the detected value read-only so
+        //the reason the overlays look the way they do is still visible in settings.
+        graphics.pref(new SettingsTable.Setting("uiscaleautomatic"){
+            @Override
+            public void add(SettingsTable table){
+                table.add("[lightgray]" + bundle.get("setting.autodpi.name") + ": [accent]" + settings.getInt("uiscale") + "%")
+                    .left().pad(12f).row();
             }
-            return s + "%";
         });
-
-        //Advanced Graphics does not exist on touch devices, so the DPI switch lives next to the
-        //UI-scale slider there. Both platforms share the same preference and restart notice.
-        if(mobile && DpiPreference.available()){
-            graphics.checkPref(DpiPreference.key, true, this::onDpiToggle);
-        }
 
         graphics.sliderPref("screenshake", 4, 0, 8, i -> (i / 4f) + "x");
 
@@ -615,6 +595,13 @@ public class SettingsMenuDialog extends BaseDialog{
             graphics.checkPref("macnotch", false);
         }
 
+        //layout switch is available on every platform: ARM and x86 are explicit choices, with
+        //auto keeping the launcher's ABI detection. Both interfaces need a restart to rebuild.
+        advancedgraphics.pref(new SettingsTable.OptionsSetting(UiLayoutPreference.key, UiLayoutPreference.auto,
+            new String[]{UiLayoutPreference.auto, UiLayoutPreference.arm, UiLayoutPreference.x86}, value -> {
+                ui.showInfo(bundle.get("settings.uilayout.restart"));
+            }));
+
         if(!mobile){
             Core.settings.put("swapdiagonal", false);
         }
@@ -655,10 +642,6 @@ public class SettingsMenuDialog extends BaseDialog{
                         ui.showInfo(bundle.get("settings.windowresolution.failed"));
                     }
                 }));
-        }
-
-        if(!mobile && DpiPreference.available()){
-            advancedgraphics.checkPref(DpiPreference.key, true, this::onDpiToggle);
         }
 
         //renderer choice is desktop-only: Vulkan has no mobile backend and the preference has to be
@@ -1099,14 +1082,20 @@ public class SettingsMenuDialog extends BaseDialog{
 
             @Override
             public void add(SettingsTable table){
+                //Use the same row width as the sliders below. The old cell only had a
+                //minWidth, so a long label grew the cell (and the whole table) past the
+                //pane and was cut off by the screen edge.
+                float rowWidth = Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f);
+                //Button overhead: 10f margin on each side, 32f icon, 8f padRight, -4f padLeft.
+                float labelWidth = rowWidth - 56f;
                 Table box = Elems.check(title, () -> settings.getBool(name), value -> {
                     settings.put(name, value);
                     if(changed != null){
                         changed.get(value);
                     }
-                });
+                }, labelWidth);
 
-                addDesc(table.add(box).minWidth(Math.min(500f, Core.graphics.getWidth() / 1.2f / Scl.scl(1f))).fillX().height(45f).left().padTop(7f).get());
+                addDesc(table.add(box).width(rowWidth).fillX().minHeight(mobile ? 58f : 45f).left().padTop(mobile ? 10f : 7f).get());
                 table.row();
             }
         }

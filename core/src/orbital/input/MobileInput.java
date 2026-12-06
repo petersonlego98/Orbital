@@ -349,21 +349,30 @@ public class MobileInput extends InputHandler implements GestureListener{
     }
 
     @Override
+    public void cancelPlacement(){
+        if(!player.dead()){
+            player.unit().clearBuilding();
+        }
+        selectPlans.clear();
+        mode = none;
+        block = null;
+    }
+
+    @Override
+    public void togglePlacementPause(){
+        isBuilding = !isBuilding;
+    }
+
+    @Override
     public void buildUI(Group group){
 
         group.fill(t -> {
-            t.visible(this::showCancel);
+            //the compact HUD keeps these attached to the build icon, so only the classic layout needs them here
+            t.visible(() -> showCancel() && !HudFragment.compactHudActive());
             t.bottom().left();
-            t.button(Icon.cancel, Styles.cleari, () -> {
-                if(!player.dead()){
-                    player.unit().clearBuilding();
-                }
-                selectPlans.clear();
-                mode = none;
-                block = null;
-            }).width(155f/2f).height(50f).margin(12f);
+            t.button(Icon.cancel, Styles.cleari, this::cancelPlacement).width(155f/2f).height(50f).margin(12f);
 
-            t.button(Icon.pause, Styles.clearTogglei, () -> isBuilding = !isBuilding).width(155f/2f).checked(b -> {
+            t.button(Icon.pause, Styles.clearTogglei, this::togglePlacementPause).width(155f/2f).checked(b -> {
                 boolean paused = !isBuilding;
                 b.getStyle().imageUp = !paused ? Icon.pause : Icon.play;
                 return paused;
@@ -796,10 +805,10 @@ public class MobileInput extends InputHandler implements GestureListener{
                 payloadTarget = null;
 
                 //control a unit/block detected on first tap of double-tap
-                if(!BattleRoyaleMode.active() && unitTapped != null && state.rules.possessionAllowed && unitTapped.isAI() && unitTapped.team == player.team() && !unitTapped.dead && unitTapped.playerControllable()){
+                if(!BattleRoyaleMode.active() && state.rules.sector == null && unitTapped != null && state.rules.possessionAllowed && unitTapped.isAI() && unitTapped.team == player.team() && !unitTapped.dead && unitTapped.playerControllable()){
                     Call.unitControl(player, unitTapped);
                     recentRespawnTimer = 1f;
-                }else if(!BattleRoyaleMode.active() && buildingTapped != null && state.rules.possessionAllowed){
+                }else if(!BattleRoyaleMode.active() && state.rules.sector == null && buildingTapped != null && state.rules.possessionAllowed){
                     Call.buildingControlSelect(player, buildingTapped);
                     recentRespawnTimer = 1f;
                 }else if(!checkConfigTap() && !tryBeginMine(cursor)){
@@ -1198,25 +1207,29 @@ public class MobileInput extends InputHandler implements GestureListener{
             //free for the finger that is dragging.
             if(BattleRoyaleMode.active()){
                 Core.camera.position.lerp(Tmp.v3.set(unit.getX(), unit.getY()), 0.25f);
-            }else{
+            }else if(state.rules.sector == null){
                 followCameraBox(unit);
             }
+            //sectors opened from the star map keep a free camera; the stick never drags it along
         }else if(BattleRoyaleMode.active()){
             //8x8: dragging moves the camera alone - the unit is never pulled toward it. With
             //the stick idle the unit simply holds its position; when the stick is tilted the
             //direct branch above moves it instead.
             movement.setZero();
             unit.vel.approachDelta(Vec2.ZERO, unit.speed() * type.accel / 2f);
-        }else if(TestNewFeaturesMode.active()){
-            //Novidades: the camera is free and the unit holds position until the player orders
-            //a destination by tapping it, pressing Move and tapping the map.
-            Vec2 goal = TestFeaturesMoveControl.destination(unit);
-            if(goal == null){
+        }else if(state.rules.sector != null){
+            //star-map sectors: dragging only pans the camera; a planned route is the only
+            //thing allowed to move the unit
+            if(!TestFeaturesMoveControl.steer(unit, movement, speed)){
                 movement.setZero();
                 unit.vel.approachDelta(Vec2.ZERO, unit.speed() * type.accel / 2f);
-            }else{
-                movement.set(goal).sub(unit).limit(speed);
-                movement.setAngle(Mathf.slerp(movement.angle(), unit.vel.angle(), 0.05f));
+            }
+        }else if(TestNewFeaturesMode.active()){
+            //Novidades: the camera is free and the unit holds position until the player plans a
+            //route by tapping it, pressing Move and tapping the stops; the last press sends it.
+            if(!TestFeaturesMoveControl.steer(unit, movement, speed)){
+                movement.setZero();
+                unit.vel.approachDelta(Vec2.ZERO, unit.speed() * type.accel / 2f);
             }
         }else{
             //original control: drag the map, the hull chases the middle of the screen

@@ -1,10 +1,13 @@
 package orbital.input;
 
 import arc.Core;
+import arc.math.*;
 import arc.math.geom.Vec2;
+import arc.struct.Seq;
+import arc.util.*;
 import arc.util.Nullable;
 import orbital.core.World;
-import orbital.game.TestNewFeaturesMode;
+import orbital.game.*;
 import orbital.gen.*;
 import orbital.world.*;
 
@@ -25,11 +28,18 @@ import static orbital.Vars.*;
 public final class TestFeaturesMoveControl{
     /** Distance at which the unit is considered to have arrived. */
     private static final float attractDst = 15f;
+    /** Stops a player may plan before the course is locked; transport movement costs are a later step. */
+    private static final int maxStops = 15;
 
     private static @Nullable Unit selectedUnit;
     private static @Nullable Unit walkingUnit;
-    private static @Nullable Vec2 destination;
+    private static final Seq<Vec2> stops = new Seq<>();
     private static boolean awaitingDestination;
+
+    //scratch state for the arrival simulation; the HUD asks for it every frame
+    private static final Vec2 simPos = new Vec2(), simVel = new Vec2(), simMove = new Vec2(), simDelta = new Vec2();
+    private static long etaKey;
+    private static float etaTime, etaSeconds, invalidHintUntil;
     /** Whether the tap-opened bottom module bar is shown on the Android compact HUD. */
     private static boolean moduleBarOpen;
 
@@ -40,9 +50,10 @@ public final class TestFeaturesMoveControl{
     public static void clear(){
         selectedUnit = null;
         walkingUnit = null;
-        destination = null;
+        stops.clear();
         awaitingDestination = false;
         moduleBarOpen = false;
+        invalidHintUntil = 0f;
     }
 
     public static boolean moduleBarOpen(){
@@ -77,42 +88,147 @@ public final class TestFeaturesMoveControl{
      * UI widgets, so only a touch on the world outside the unit closes the control bar.</p>
      */
     public static void select(@Nullable Unit unit){
-        if(TestNewFeaturesMode.active() && unit != null && unit == playerUnit()) selectedUnit = unit;
+        if(compactControls() && unit != null && unit == playerUnit()) selectedUnit = unit;
         else selectedUnit = null;
         if(unit == null) moduleBarOpen = false;
     }
 
-    /** Arms the destination pick for the selected unit. */
+    /**
+     * Starts a new route, or sends the planned one. Taps add stops until this button is pressed
+     * again; once the unit departs its course stays locked until the last stop is reached.
+     */
     public static void armMove(){
-        if(selected()) awaitingDestination = true;
+        if(!selected() || walkingUnit != null) return;
+        if(awaitingDestination){
+            awaitingDestination = false;
+            dispatch(playerUnit());
+        }else{
+            stops.clear();
+            awaitingDestination = true;
+            invalidHintUntil = 0f;
+        }
     }
 
     public static void cancelMove(){
         awaitingDestination = false;
+        stops.clear();
+        walkingUnit = null;
+    }
+
+    /** @return the number of stops in the current route. */
+    public static int stopCount(){
+        return stops.size;
+    }
+
+    /** Adds a stop to the route being planned; ignored after departure or at the stop limit. */
+    public static void addStop(Vec2 pos){
+        if(!awaitingDestination() || pos == null || stops.size >= maxStops) return;
+        stops.add(pos.cpy());
+    }
+
+    /** @return the pick hint with an estimate for the next stop. */
+    public static String hintText(){
+        if(Time.time < invalidHintUntil) return Core.bundle.get("testfeatures.move.invalid");
+
+        String hint = Core.bundle.get("testfeatures.move.choose");
+        if(!awaitingDestination()) return hint;
+
+        Unit unit = playerUnit();
+        if(unit == null) return hint;
+
+        Vec2 cursor = Core.input.mouseWorld();
+        Vec2 point = destinationFor(cursor.x, cursor.y);
+        if(point == null) return hint;
+
+        float dist = Mathf.dst(unit.x, unit.y, point.x, point.y) / tilesize;
+        return hint + "\n[lightgray]" + Core.bundle.format("testfeatures.move.preview",
+            Mathf.round(dist), Mathf.round(routeSeconds(unit, point)), stops.size + 1, maxStops);
+    }
+
+    /**
+     * Seconds until the last stop of the planned route, including the stop under the cursor.
+     * Steps the same acceleration, drag and direction smoothing the movement code uses, from the
+     * unit's current position and velocity. Floors and boosts are assumed constant for the trip.
+     */
+    public static float routeSeconds(Unit unit, Vec2 next){
+        if(unit == null || next == null) return 0f;
+
+        long key = Mathf.round(unit.x) * 31L + Mathf.round(unit.y);
+        key = key * 31L + Mathf.round(next.x) * 17L + Mathf.round(next.y);
+        for(int i = 0; i < stops.size; i++){
+            key = key * 31L + Mathf.round(stops.get(i).x) * 17L + Mathf.round(stops.get(i).y);
+        }
+        if(key != etaKey || Time.time - etaTime > 0.2f){
+            etaKey = key;
+            etaTime = Time.time;
+            etaSeconds = simulateRoute(unit, next);
+        }
+        return etaSeconds;
+    }
+
+    private static float simulateRoute(Unit unit, Vec2 next){
+        float speed = unit.speed();
+        if(speed <= 0f) return 0f;
+
+        float step = 1f / 60f, seconds = 0f;
+        float accel = unit.type().accel;
+        float drag = unit.drag();
+        float turn = unit.type().rotateSpeed * step * unit.speedMultiplier();
+        float rotation = unit.rotation;
+        simPos.set(unit.x, unit.y);
+        simVel.set(unit.vel);
+
+        for(int i = -1; i < stops.size && seconds < 600f; i++){
+            Vec2 goal = i < 0 ? next : stops.get(i);
+            while(!simPos.within(goal, attractDst) && seconds < 600f){
+                simMove.set(goal).sub(simPos).limit(speed);
+                if(unit.type().omniMovement){
+                    simMove.setAngle(Mathf.slerp(simMove.angle(), simVel.angle(), 0.05f));
+                }else{
+                    rotation = Angles.moveToward(rotation, simMove.angle(), turn);
+                    simMove.set(rotation, simMove.len());
+                }
+                simDelta.set(simMove).sub(simVel).limit(accel * simMove.len() * step);
+                simVel.add(simDelta);
+                simPos.add(simVel.x * step, simVel.y * step);
+                simVel.scl(Math.max(1f - drag * step, 0f));
+                seconds += step;
+            }
+        }
+        return seconds;
+    }
+
+    /** @return whether the compact unit controls are active in this mode. */
+    private static boolean compactControls(){
+        return TestNewFeaturesMode.active() || state.rules.sector != null;
     }
 
     /** @return whether a map tap landed on the player's own unit. */
     public static boolean tappedUnit(float x, float y, int count){
-        if(!TestNewFeaturesMode.active() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
+        if(!compactControls() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
         Unit unit = playerUnit();
         return unit != null && unit.within(Core.input.mouseWorld(x, y), Math.max(unit.hitSize / 2f, 17f) + 6f);
     }
 
     /**
-     * Consumes a touch tap that belongs to this control: one on the unit selects it, one after
-     * Move sets the destination. Taps elsewhere are left to the normal input handling.
+     * Consumes a touch tap that belongs to this control: one on the unit selects it, taps after
+     * Move add stops. Taps elsewhere are left to the normal input handling.
      */
     public static boolean handleTap(float x, float y, int count){
-        if(!TestNewFeaturesMode.active() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
+        if(!compactControls() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
 
         if(awaitingDestination()){
             Unit unit = playerUnit();
             if(unit != null){
                 Vec2 point = Core.input.mouseWorld(x, y);
-                order(unit, destinationFor(point.x, point.y));
+                Vec2 goal = destinationFor(point.x, point.y);
+                if(goal != null){
+                    addStop(goal);
+                }else{
+                    invalidHintUntil = Time.time + 2f;
+                }
             }
-            //keep the unit selected so the Move button stays available for another order
-            awaitingDestination = false;
+            //keep picking: pressing Move again sends the whole route at once
             return true;
         }
 
@@ -122,42 +238,89 @@ public final class TestFeaturesMoveControl{
     }
 
     /**
-     * Resolves a world point to an actual destination: buildings and ore tiles are snapped to
-     * their centre so tapping them is a precise order, while empty ground keeps the raw point.
-     * Purely geometric - it never changes the camera or the world.
+     * Resolves a world point to an actual stop: a dropped module, an allied unit, a building,
+     * an ore deposit or a liquid floor. Each snaps to its centre; empty ground is not a stop.
      */
-    public static Vec2 destinationFor(float worldx, float worldy){
-        Vec2 out = new Vec2(worldx, worldy);
-        if(world == null) return out;
+    public static @Nullable Vec2 destinationFor(float worldx, float worldy){
+        DroppedModule drop = BattleRoyaleLoot.findAt(worldx, worldy, 20f);
+        if(drop != null) return new Vec2(drop.x, drop.y);
+
+        Unit ally = alliedUnitAt(worldx, worldy);
+        if(ally != null) return new Vec2(ally.x, ally.y);
+
+        if(world == null) return null;
         Tile tile = world.tile(World.toTile(worldx), World.toTile(worldy));
-        if(tile == null) return out;
-        if(tile.build != null){
-            out.set(tile.build.x, tile.build.y);
-        }else if(tile.drop() != null || tile.wallDrop() != null || tile.overlay().itemDrop != null){
-            out.set(tile.worldx(), tile.worldy());
+        if(tile == null) return null;
+        if(tile.build != null) return new Vec2(tile.build.x, tile.build.y);
+        if(tile.overlay().itemDrop != null || tile.wallDrop() != null
+            || tile.floor().liquidDrop != null){
+            return new Vec2(tile.worldx(), tile.worldy());
         }
-        return out;
+        return null;
     }
 
-    /** Sends {@code unit} to {@code pos} using local movement. */
+    /** @return the closest friendly unit under the point, never the unit being ordered. */
+    private static @Nullable Unit alliedUnitAt(float worldx, float worldy){
+        Unit ordered = playerUnit();
+        if(player == null) return null;
+
+        Unit best = null;
+        float bestDst = 0f;
+        for(Unit unit : Groups.unit){
+            if(unit == null || unit == ordered || unit.dead || !unit.isValid() || unit.team() != player.team()) continue;
+            float dst = Mathf.dst(worldx, worldy, unit.x, unit.y);
+            if(dst > Math.max(unit.hitSize / 2f, 17f) + 6f || (best != null && dst >= bestDst)) continue;
+            best = unit;
+            bestDst = dst;
+        }
+        return best;
+    }
+
+    /** Sends {@code unit} to {@code pos} as a one-stop route. */
     public static void order(Unit unit, Vec2 pos){
         if(unit == null || pos == null) return;
+        stops.clear();
+        stops.add(pos.cpy());
+        awaitingDestination = false;
+        dispatch(unit);
+    }
+
+    private static void dispatch(Unit unit){
+        if(unit == null || stops.isEmpty()) return;
         walkingUnit = unit;
-        destination = pos.cpy();
         if(ui != null) ui.showInfoToast(Core.bundle.get("testfeatures.move.sent"), 2f);
     }
 
     /**
-     * @return the pending destination for {@code unit}, or null when it holds position. Arrival
-     * clears the order, so a finished walk never pulls the unit back.
+     * @return the next stop for {@code unit}, or null when it holds position. Reaching a stop
+     * advances the route; a finished one never pulls the unit back.
      */
     public static @Nullable Vec2 destination(Unit unit){
-        if(destination == null || walkingUnit == null || unit == null || unit != walkingUnit) return null;
-        if(unit.dead || !unit.isValid() || unit.within(destination, attractDst)){
+        if(stops.isEmpty() || walkingUnit == null || unit == null || unit != walkingUnit) return null;
+        if(unit.dead || !unit.isValid()){
             walkingUnit = null;
-            destination = null;
+            stops.clear();
             return null;
         }
-        return destination;
+
+        Vec2 goal = stops.first();
+        if(unit.within(goal, attractDst)){
+            stops.remove(0);
+            if(stops.isEmpty()) walkingUnit = null;
+            return destination(unit);
+        }
+        return goal;
+    }
+
+    /**
+     * @return true when a route owns this unit's movement; {@code movement} then holds the leg.
+     *         Callers brake on false so a finished route never pulls the unit back.
+     */
+    public static boolean steer(Unit unit, Vec2 movement, float speed){
+        Vec2 goal = destination(unit);
+        if(goal == null) return false;
+        movement.set(goal).sub(unit).limit(speed);
+        movement.setAngle(Mathf.slerp(movement.angle(), unit.vel.angle(), 0.05f));
+        return true;
     }
 }

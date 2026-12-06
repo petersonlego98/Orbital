@@ -36,7 +36,11 @@ public class AboutDialog extends BaseDialog{
         buttons.clear();
 
         float h = Core.graphics.isPortrait() ? 90f : 80f;
-        float w = Core.graphics.isPortrait() ? 400f : 650f;
+        //The old fixed 400f/650f ignored the pane's real width. At 165% UI scale on a
+        //720px-wide phone 400f is 660px while the pane only offers ~626px, so the last
+        //~34px of every paragraph was clipped ("Foca[do]", truncated repo URLs).
+        //Leave room for the dialog padding, the 12f insets and the scrollbar.
+        float w = Math.min(Core.graphics.getWidth() / Scl.scl(1f) - 60f, Core.graphics.isPortrait() ? 400f : 650f);
 
         Table in = new Table();
         in.margin(12f);
