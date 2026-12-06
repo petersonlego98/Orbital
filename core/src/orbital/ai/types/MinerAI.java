@@ -60,9 +60,11 @@ public class MinerAI extends AIController{
                 }
 
                 if(ore != null){
-                    moveTo(ore, unit.type.mineRange / 2f, 20f);
+                    //the drill module's reach must apply to targeting too, not just validMine()
+                    float range = unit.type.mineRange + unit.miningRangeBonus();
+                    moveTo(ore, range / 2f, 20f);
 
-                    if(unit.within(ore, unit.type.mineRange) && unit.validMine(ore)){
+                    if(unit.within(ore, range) && unit.validMine(ore)){
                         unit.mineTile = ore;
                     }
                 }

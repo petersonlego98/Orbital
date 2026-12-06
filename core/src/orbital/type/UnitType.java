@@ -25,6 +25,7 @@ import orbital.entities.abilities.*;
 import orbital.type.weapons.*;
 import orbital.entities.part.*;
 import orbital.entities.units.*;
+import orbital.engine.world.*;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -32,6 +33,8 @@ import orbital.graphics.MultiPacker.*;
 import orbital.logic.*;
 import orbital.ui.*;
 import orbital.world.*;
+import orbital.world.blocks.production.*;
+import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.environment.*;
 import orbital.world.blocks.payloads.*;
@@ -46,6 +49,7 @@ public class UnitType extends UnlockableContent implements Senseable{
     public static final float shadowTX = -12, shadowTY = -13;
     private static final Vec2 legOffset = new Vec2();
     private static final Seq<UnitStance> tmpStances = new Seq<>();
+    private static final Seq<Tile> tmpMineTiles = new Seq<>();
 
     /** Environmental flags that are *all* required for this unit to function. 0 = any environment */
     public int envRequired = 0;
@@ -1243,6 +1247,12 @@ public class UnitType extends UnlockableContent implements Senseable{
             }
         }
 
+        //every player-controllable hull has universal mining in this fork, so the mine command
+        //must not depend on the hull being able to boost or fly
+        if(mineTier > 0 && !commands.contains(UnitCommand.mineCommand)){
+            commands.add(UnitCommand.mineCommand);
+        }
+
         if(defaultCommand == null && commands.size > 0){
             defaultCommand = commands.first();
         }
@@ -1778,6 +1788,15 @@ public class UnitType extends UnlockableContent implements Senseable{
             Lines.poly(unit.mineTile.worldx(), unit.mineTile.worldy(), 4, tilesize / 2f * Mathf.sqrt2, Time.time);
         }
 
+        //remaining deposit under the beam, draining in real time at the mining speed
+        Item drop = unit.mineTile.overlay().itemDrop;
+        if(drop != null){
+            Block drill = unit.miningDrill();
+            int left = drill == null ? OreReserves.remaining(unit.mineTile)
+                : OreReserves.remaining(unit.mineTile.getLinkedTilesAs(drill, tmpMineTiles), drop);
+            Drawf.text(String.valueOf(left), unit.mineTile.worldx(), unit.mineTile.worldy() + tilesize, drop.color, 1f);
+        }
+
         Draw.color();
     }
 
@@ -1979,6 +1998,102 @@ public class UnitType extends UnlockableContent implements Senseable{
                 float w = block.region.width * block.region.scl() * Draw.xscl * mount.visualScale;
                 float h = block.region.height * block.region.scl() * Draw.yscl * mount.visualScale;
                 Draw.rect(block.region, wx, wy, w, h, block instanceof Turret ? headRotation : hull);
+            }
+
+            //drill modules animate like their block while the carrier's laser cuts: the bit
+            //spins, the heat rim/glow follows the mining warmup and the hopper shows the item
+            //being mined - the same overlays DrillBuild/BeamDrillBuild draw
+            if(block instanceof Drill drill && drill.region.found()){
+                float scale = block.region.width * block.region.scl() * Draw.xscl * mount.visualScale;
+                float scaleY = block.region.height * block.region.scl() * Draw.yscl * mount.visualScale;
+
+                if(drill.drawRim && drill.rimRegion.found() && mount.drillWarmup > 0.01f){
+                    Draw.color(drill.heatColor, mount.drillWarmup * 0.6f * (1f - 0.3f + Mathf.absin(Time.time, 3f, 0.3f)));
+                    Draw.blend(Blending.additive);
+                    Draw.rect(drill.rimRegion, wx, wy, scale, scaleY, hull);
+                    Draw.blend();
+                    Draw.color();
+                }
+
+                if(drill.rotatorRegion.found()){
+                    Draw.rect(drill.rotatorRegion, wx, wy, scale, scaleY, mount.drillSpin * drill.rotateSpeed);
+                }
+
+                if(drill.topRegion.found()){
+                    Draw.rect(drill.topRegion, wx, wy, scale, scaleY, hull);
+                }
+
+                Item mined = unit.mineTile() == null ? null : unit.getMineResult(unit.mineTile());
+                if(drill.drawMineItem && drill.itemRegion.found() && mined != null){
+                    Draw.color(mined.color);
+                    Draw.rect(drill.itemRegion, wx, wy, scale, scaleY, hull);
+                    Draw.color();
+                }
+
+                if(drill instanceof BurstDrill burst && burst.glowRegion.found() && mount.drillWarmup > 0.01f){
+                    Draw.blend(Blending.additive);
+                    Draw.color(Tmp.c2.set(burst.glowColor).a(Mathf.pow(mount.drillWarmup, 3f) * burst.glowColor.a));
+                    Draw.rect(burst.glowRegion, wx, wy, scale, scaleY, hull);
+                    Draw.blend();
+                    Draw.color();
+                }
+            }else if(block instanceof BeamDrill beam && beam.region.found()){
+                float scale = beam.region.width * beam.region.scl() * Draw.xscl * mount.visualScale;
+                float scaleY = beam.region.height * beam.region.scl() * Draw.yscl * mount.visualScale;
+
+                if(beam.topRegion.found()){
+                    Draw.rect(beam.topRegion, wx, wy, scale, scaleY, hull);
+                }
+
+                //pulse heat glow while mining, exactly like BeamDrillBuild.draw
+                if(beam.glowRegion.found() && mount.drillWarmup > 0.01f){
+                    Draw.z(Layer.blockAdditive);
+                    Draw.blend(Blending.additive);
+                    Draw.color(Tmp.c1.set(beam.heatColor),
+                        mount.drillWarmup * beam.heatColor.a * (1f - beam.heatPulse + Mathf.absin(beam.heatPulseScl, beam.heatPulse)));
+                    Draw.rect(beam.glowRegion, wx, wy, scale, scaleY, hull);
+                    Draw.blend();
+                    Draw.color();
+                }
+            }
+
+            //projector modules pulse their additive top while the field runs, exactly like
+            //MendBuild/OverdriveBuild.draw: warmup comes from the ability's running strength
+            else if(block instanceof MendProjector mend && mend.topRegion.found() && mount.feedbackWarmup > 0.01f){
+                float scale = block.region.width * block.region.scl() * Draw.xscl * mount.visualScale;
+                float scaleY = block.region.height * block.region.scl() * Draw.yscl * mount.visualScale;
+                Draw.z(Layer.blockAdditive);
+                Draw.blend(Blending.additive);
+                Draw.color(mend.baseColor, mount.feedbackWarmup * (0.30f + Mathf.absin(Time.time, 4f, 0.12f)));
+                Draw.rect(mend.topRegion, wx, wy, scale, scaleY, hull);
+                Draw.blend();
+                Draw.color();
+            }else if(block instanceof OverdriveProjector drive && drive.topRegion.found() && mount.feedbackWarmup > 0.01f){
+                float scale = block.region.width * block.region.scl() * Draw.xscl * mount.visualScale;
+                float scaleY = block.region.height * block.region.scl() * Draw.yscl * mount.visualScale;
+                Draw.z(Layer.blockAdditive);
+                Draw.blend(Blending.additive);
+                Draw.color(drive.baseColor, mount.feedbackWarmup * (0.30f + Mathf.absin(Time.time, 4f, 0.12f)));
+                Draw.rect(drive.topRegion, wx, wy, scale, scaleY, hull);
+                Draw.blend();
+                Draw.color();
+            }
+
+            //the force projector glows harder as its shield absorbs damage, like ForceBuild.draw
+            if(block instanceof ForceProjector force && force.topRegion.found()
+                && mount.ability instanceof ForceFieldAbility shield && unit.shield > 0f){
+                float maxShield = shield.scaledMax(unit);
+                float stress = maxShield > 0f ? 1f - unit.shield / maxShield : 0f;
+                if(stress > 0.01f){
+                    float scale = block.region.width * block.region.scl() * Draw.xscl * mount.visualScale;
+                    float scaleY = block.region.height * block.region.scl() * Draw.yscl * mount.visualScale;
+                    Draw.z(Layer.blockAdditive);
+                    Draw.blend(Blending.additive);
+                    Draw.color(Color.white, stress * 0.75f);
+                    Draw.rect(force.topRegion, wx, wy, scale, scaleY, hull);
+                    Draw.blend();
+                    Draw.color();
+                }
             }
 
             //the liquid overlay, drawn on top of the head exactly like the block's tank

@@ -11,6 +11,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.engine.world.OreReserves;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -116,6 +117,17 @@ public class Drill extends Block{
 
         addBar("drillspeed", (DrillBuild e) ->
              new Bar(() -> Core.bundle.format("bar.drillspeed", Strings.fixed(e.lastDrillSpeed * 60 * e.timeScale(), 2)), () -> Pal.ammo, () -> e.warmup));
+
+        //Live deposit size: OreReserves.consume decrements the tile reserve per item produced,
+        //so this number drops in real time at the current mining speed.
+        addBar("orereserve", (DrillBuild e) -> new Bar(
+            () -> e.dominantItem == null ? Core.bundle.get("bar.noresources") : Core.bundle.format("bar.orereserve", e.dominantItem.localizedName, OreReserves.remaining(e.tile.getLinkedTilesAs(Drill.this, tempTiles), e.dominantItem)),
+            () -> e.dominantItem == null ? Pal.ammo : e.dominantItem.color,
+            () -> {
+                if(e.dominantItem == null || e.dominantItems <= 0) return 0f;
+                int left = OreReserves.remaining(e.tile.getLinkedTilesAs(Drill.this, tempTiles), e.dominantItem);
+                return Mathf.clamp(left / (float)(ItemRarity.of(e.dominantItem).reserve() * e.dominantItems));
+            }));
     }
 
     public Item getDrop(Tile tile){
@@ -261,6 +273,10 @@ public class Drill extends Block{
         @Override
         public void drawSelect(){
             drawItemSelection(dominantItem);
+            if(dominantItem != null){
+                tile.getLinkedTilesAs(Drill.this, tempTiles);
+                Drawf.text(String.valueOf(OreReserves.remaining(tempTiles, dominantItem)), x + size * tilesize / 2f, y + size * tilesize / 2f, Color.white, 1f);
+            }
         }
 
         @Override
@@ -314,8 +330,20 @@ public class Drill extends Block{
 
             if(dominantItems > 0 && progress >= delay && items.total() < itemCapacity){
                 int amount = (int)(progress / delay);
+                Item mined = dominantItem;
+                if(!net.client()){
+                    tile.getLinkedTilesAs(Drill.this, tempTiles);
+                    int taken = OreReserves.consume(tempTiles, mined, amount);
+                    if(taken < amount){
+                        //A deposit ran out: stop counting it and pick the next dominant ore.
+                        countOre(tile);
+                        dominantItem = returnItem;
+                        dominantItems = returnCount;
+                    }
+                    amount = taken;
+                }
                 for(int i = 0; i < amount; i++){
-                    offload(dominantItem);
+                    offload(mined);
                 }
 
                 progress %= delay;
@@ -352,7 +380,7 @@ public class Drill extends Block{
             drawDefaultCracks();
 
             Draw.z(Layer.blockAfterCracks);
-            if(drawRim){
+            if(drawRim && rimRegion.found()){
                 Draw.color(heatColor);
                 Draw.alpha(warmup * ts * (1f - s + Mathf.absin(Time.time, 3f, s)));
                 Draw.blend(Blending.additive);
@@ -361,13 +389,15 @@ public class Drill extends Block{
                 Draw.color();
             }
 
-            if(drawSpinSprite){
-                Drawf.spinSprite(rotatorRegion, x, y, timeDrilled * rotateSpeed);
-            }else{
-                Draw.rect(rotatorRegion, x, y, timeDrilled * rotateSpeed);
+            if(rotatorRegion.found()){
+                if(drawSpinSprite){
+                    Drawf.spinSprite(rotatorRegion, x, y, timeDrilled * rotateSpeed);
+                }else{
+                    Draw.rect(rotatorRegion, x, y, timeDrilled * rotateSpeed);
+                }
             }
 
-            Draw.rect(topRegion, x, y);
+            if(topRegion.found()) Draw.rect(topRegion, x, y);
 
             if(dominantItem != null && drawMineItem){
                 Draw.color(dominantItem.color);

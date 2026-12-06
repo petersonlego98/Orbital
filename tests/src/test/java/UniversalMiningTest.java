@@ -5,7 +5,7 @@ import org.junit.jupiter.api.*;
 import static orbital.Vars.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Every non-enemy unit shares the starter unit's mining laser and can mine every ore. */
+/** Every commandable hull shares the starter unit's mining laser and can mine every ore. */
 public class UniversalMiningTest{
     @BeforeAll
     public static void init(){
@@ -16,8 +16,8 @@ public class UniversalMiningTest{
     void nonEnemyUnitsMineEverything(){
         boolean found = false;
         for(UnitType unit : content.units()){
-            if(unit.isEnemy || !unit.playerControllable){
-                //Enemy units and projectiles keep their original capabilities.
+            if(!unit.playerControllable || unit.internal){
+                //Projectiles and internal BlockUnit entities are not playable hulls.
                 continue;
             }
             found = true;

@@ -37,6 +37,15 @@ public enum ItemRarity{
         return Core.bundle.get("rarity." + name(), name());
     }
 
+    /** Items a single deposit tile yields before it is exhausted. */
+    public int reserve(){
+        return switch(this){
+            case common -> 400;
+            case rare -> 200;
+            case legendary -> 100;
+        };
+    }
+
     /** Deposit count used by the showcase sector: rarer ores get fewer clusters. */
     public int showcaseClusters(boolean daily){
         return switch(this){

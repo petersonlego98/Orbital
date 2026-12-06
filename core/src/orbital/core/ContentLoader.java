@@ -74,8 +74,9 @@ public class ContentLoader{
         UnitTypes.elude.tier = 1;
         UnitTypes.avert.tier = 2;
         UnitTypes.obviate.tier = 3;
-        //Every non-enemy unit shares the starter unit's mining laser and can mine every ore.
-        //Must run before Content.init(), which builds the per-unit mine command list.
+        //Every playable hull - including enemy-typed units the player can command, such as oct -
+        //shares the starter unit's mining laser. Must run before Content.init(), which builds the
+        //per-unit mine command list.
         applyUniversalMining();
         TurretLoadouts.load();
         Blocks.load();
@@ -88,11 +89,13 @@ public class ContentLoader{
         UniversalTechTree.load();
     }
 
-    /** Gives every non-enemy unit the starter unit's mining speed and access to all ores. */
+    /** Gives every commandable hull the starter unit's mining speed and access to all ores. */
     private void applyUniversalMining(){
         for(UnitType unit : content.units()){
-            //Missiles/projectiles are not enemy units but are not playable; skip them too.
-            if(unit.isEnemy || !unit.playerControllable) continue;
+            //Missiles/projectiles are not playable; skip them regardless of their team flag.
+            //Internal types such as "block" are also skipped: they default to playerControllable
+            //but cannot be spawned as a hull, and the tablet must never advertise them as miners.
+            if(!unit.playerControllable || unit.internal) continue;
             unit.mineTier = 6;            //Petrônio, the hardest ore
             unit.mineSpeed = 6.5f;        //same as the starter alpha unit
             unit.mineFloor = true;        //floor deposits

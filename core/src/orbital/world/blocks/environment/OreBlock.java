@@ -21,6 +21,8 @@ public class OreBlock extends OverlayFloor{
         this.variants = 3;
         this.mapColor.set(ore.color);
         this.useColor = true;
+        //extraData holds the remaining reserve of this deposit, so it must survive saves.
+        saveData = true;
     }
 
     public OreBlock(Item ore){

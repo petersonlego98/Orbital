@@ -1,13 +1,17 @@
 package orbital.entities.comp;
 
 import arc.math.*;
+import arc.struct.*;
 import arc.util.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
+import orbital.entities.Effect;
+import orbital.engine.world.OreReserves;
 import orbital.gen.*;
 import orbital.input.*;
 import orbital.type.*;
 import orbital.world.*;
+import orbital.world.blocks.production.*;
 
 import static orbital.Vars.*;
 
@@ -18,6 +22,7 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
 
     transient float mineTimer;
     @Nullable @SyncLocal Tile mineTile;
+    private final Seq<Tile> tempTiles = new Seq<>();
 
     public boolean canMine(@Nullable Item item){
         if(item == null) return false;
@@ -87,32 +92,68 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
             mineTile = null;
             mineTimer = 0f;
         }else if(mining() && item != null){
-            float rate = Time.delta * type.mineSpeed
-                * this.<Unit>self().miningSpeedMultiplier()
+            //a mounted drill makes the laser work like the drill block: it mines the whole
+            //footprint, counting ore tiles the same way DrillBuild.countOre does
+            Block drill = this.<Unit>self().miningDrill();
+            int area = 1;
+            if(drill != null){
+                tempTiles.clear();
+                mineTile.getLinkedTilesAs(drill, tempTiles);
+                area = 0;
+                for(Tile other : tempTiles){
+                    if(getMineResult(other) == item) area++;
+                }
+                area = Mathf.clamp(area, 1, drill.size * drill.size);
+            }
+
+            //drill speed attributes add to the laser speed instead of multiplying it
+            float rate = Time.delta * (type.mineSpeed + this.<Unit>self().miningSpeedBonus())
                 * state.rules.unitMineSpeed(team());
-            mineTimer += rate;
+            mineTimer += rate * area;
 
             if(Mathf.chance(0.035f * rate)){
                 Fx.unitMine.at(mineTile.worldx() + Mathf.range(2f), mineTile.worldy() + Mathf.range(2f), 0f, item.color);
             }
 
-            if(mineTimer >= 50f + (type.mineHardnessScaling ? item.hardness*15f : 15f)){
-                mineTimer = 0;
+            float delay = 50f + (type.mineHardnessScaling ? item.hardness*15f : 15f);
+            if(mineTimer >= delay){
+                int produced = Math.min((int)(mineTimer / delay), 64);
+                mineTimer %= delay;
 
-                if(state.rules.sector != null && team() == state.rules.defaultTeam) state.rules.sector.info.handleProduction(item, 1);
+                //Deposits are finite; clients leave the reserve to the authoritative simulation.
+                if(!net.client() && mineTile.overlay().itemDrop != null){
+                    int taken = drill != null ? OreReserves.consume(tempTiles, item, produced) : OreReserves.consume(mineTile, produced);
+                    produced = Math.min(produced, taken);
+                }
 
-                if(core != null && within(core, mineTransferRange) && core.acceptStack(item, 1, this) == 1 && offloadImmediately()){
+                //the mounted drill reacts like DrillBuild at cycle completion: its own burst
+                //effect in the item colour, and the impact drills also shake and thump
+                if(!headless && drill instanceof Drill d){
+                    d.drillEffect.at(mineTile.worldx() + Mathf.range(d.drillEffectRnd),
+                        mineTile.worldy() + Mathf.range(d.drillEffectRnd), item.color);
+                    if(drill instanceof BurstDrill b){
+                        Effect.shake(b.shake, b.shake, mineTile);
+                        b.drillSound.at(mineTile.worldx(), mineTile.worldy(),
+                            1f + Mathf.range(b.drillSoundPitchRand), b.drillSoundVolume);
+                    }
+                }
+
+                if(state.rules.sector != null && team() == state.rules.defaultTeam) state.rules.sector.info.handleProduction(item, produced);
+
+                if(core != null && within(core, mineTransferRange) && core.acceptStack(item, produced, this) == produced && offloadImmediately()){
                     //add item to inventory before it is transferred
-                    if(item() == item && !net.client()) addItem(item);
-                    Call.transferItemTo(self(), item, 1,
+                    if(item() == item && !net.client()) addItem(item, produced);
+                    Call.transferItemTo(self(), item, produced,
                     mineTile.worldx() + Mathf.range(tilesize / 2f),
                     mineTile.worldy() + Mathf.range(tilesize / 2f), core);
                 }else if(acceptsItem(item)){
                     //this is clientside, since items are synced anyway
-                    InputHandler.transferItemToUnit(item,
-                    mineTile.worldx() + Mathf.range(tilesize / 2f),
-                    mineTile.worldy() + Mathf.range(tilesize / 2f),
-                    this);
+                    for(int i = 0; i < produced; i++){
+                        InputHandler.transferItemToUnit(item,
+                        mineTile.worldx() + Mathf.range(tilesize / 2f),
+                        mineTile.worldy() + Mathf.range(tilesize / 2f),
+                        this);
+                    }
                 }else{
                     mineTile = null;
                     mineTimer = 0f;

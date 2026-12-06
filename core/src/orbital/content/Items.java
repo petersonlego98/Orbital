@@ -145,14 +145,15 @@ public class Items{
             healthScaling = 1.1f;
         }};
 
+        //Quatia minerals: now visible and generated as finite deposits.
         fissileMatter = new Item("fissile-matter", Color.valueOf("5e988d")){{
+            hardness = 5;
             radioactivity = 1.5f;
-            hidden = true;
         }};
 
         dormantCyst = new Item("dormant-cyst", Color.valueOf("df824d")){{
+            hardness = 5;
             flammability = 0.1f;
-            hidden = true;
         }};
 
         //One ore to replace them all. Hardness 6 needs the strongest drills and an evolved hull.
