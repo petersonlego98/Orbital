@@ -1,9 +1,13 @@
 package orbital.entities.abilities;
 
+import arc.audio.Sound;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
+import arc.math.geom.*;
 import arc.util.*;
+import orbital.content.*;
+import orbital.entities.Effect;
 import orbital.entities.Units;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -24,6 +28,10 @@ import static orbital.Vars.*;
  * Created by {@link orbital.entities.units.SupportMount}; never serialized and lives only
  * in the mount.</p>
  *
+ * <p>The block loops its repair-beam sound while it has a target, burns the coolant with
+ * a spark when it pays it, and draws two stacked laser layers with a pulsing ring on the
+ * patient; the module copies all three.</p>
+ *
  * <p>When {@link #buildings} is set, damaged allied constructions are valid targets too,
  * so a dorsal repair module also patches the base it is defending.</p>
  */
@@ -34,6 +42,19 @@ public class RepairBeamAbility extends Ability implements AimingModule{
     public boolean airOnly = false;
     /** When true damaged allied buildings can also be repaired. */
     public boolean buildings = false;
+    /** Loop sound played while the beam is healing, copied from the block. */
+    public Sound beamSound = Sounds.none;
+    public float beamSoundVolume = 1f;
+    /** Coolant spark, copied from the block; fired only while coolant is being drawn. */
+    public Effect coolEffect = Fx.none;
+    /** Beam sprites copied from the block for the two-layer repair laser. */
+    public @Nullable TextureRegion laser, laserEnd, laserTop, laserTopEnd;
+    public Color laserTopColor = Color.white;
+    /** Muzzle offset from the dock, mirroring the block's {@code length}. */
+    public float muzzleLength = 5f;
+    /** Pulsing ring drawn on the patient, like {@code RepairTurret.pulseRadius/Stroke}. */
+    public float pulseRadius = 6f, pulseStroke = 2f;
+
     /** How fast the module's turret turns toward the repaired target, in degrees per tick. */
     public float rotateSpeed = 10f;
     /** hull-local dock of the module, in world units. */
@@ -81,6 +102,11 @@ public class RepairBeamAbility extends Ability implements AimingModule{
     @Override
     public float moduleY(Unit unit){
         return ModuleDock.worldY(unit, anchorX, anchorY);
+    }
+
+    @Override
+    public float feedback(){
+        return strength;
     }
 
     @Override
@@ -133,6 +159,10 @@ public class RepairBeamAbility extends Ability implements AimingModule{
         float coolantEfficiency = 0f;
         if((unitValid || buildingValid) && coolant != null && supply != null){
             coolantEfficiency = supply.useLiquid(coolant, Time.delta);
+            //the block burns a little coolant spark while the coolant flows; mirror it
+            if(coolantEfficiency > 0f && coolEffect != Fx.none && Mathf.chanceDelta(0.06f * coolantEfficiency)){
+                coolEffect.at(dockX + Mathf.range(4f), dockY + Mathf.range(4f));
+            }
         }
         float coolantHeat = supply != null && supply.liquid != null ? supply.liquid.heatCapacity : 0f;
         float repairMultiplier = 1f + coolantHeat * coolantMultiplier * coolantEfficiency;
@@ -148,6 +178,13 @@ public class RepairBeamAbility extends Ability implements AimingModule{
             buildingTarget = null;
             strength = Mathf.lerpDelta(strength, 0f, 0.1f);
         }
+
+        //the block loops its beam sound while it repairs; the module does the same, faded by
+        //the beam strength so it cuts in and out instead of clicking on and off
+        //headless tests never install a controller, so skip the sound when there is none
+        if(control != null && beamSound != Sounds.none){
+            control.sound.loop(beamSound, unit, beamSoundVolume * strength);
+        }
     }
 
     @Override
@@ -157,12 +194,38 @@ public class RepairBeamAbility extends Ability implements AimingModule{
         float dockX = moduleX(unit), dockY = moduleY(unit);
         float tx = target != null ? target.x : buildingTarget.x;
         float ty = target != null ? target.y : buildingTarget.y;
+        float worldAngle = ModuleDock.worldAngle(unit, rotation);
+        //the barrel starts a short length off the dock, like RepairTurret.drawBeam
+        float ox = dockX + Angles.trnsx(worldAngle, muzzleLength);
+        float oy = dockY + Angles.trnsy(worldAngle, muzzleLength);
+
         float z = unit.type != null && unit.type.lowAltitude ? Layer.flyingUnitLow + 0.1f : Layer.flyingUnit + 0.1f;
         Draw.z(z);
-        Draw.color(color, strength);
-        Lines.stroke(beamWidth * strength);
-        Lines.line(dockX, dockY, tx, ty, false);
-        Lines.stroke(1f);
+
+        //pulsing ring on the patient, exactly like the block's beam end
+        float f = (Time.time / 85f + Mathf.random(1f)) % 1f;
+        Draw.color(color);
+        Draw.alpha(1f - Interp.pow5In.apply(f));
+        Lines.stroke(strength * pulseStroke);
+        Lines.circle(tx, ty, 1f + f * pulseRadius);
+        Draw.alpha(1f);
+
+        if(laser != null && laser.found()){
+            Draw.color(color);
+            Drawf.laser(laser, laserEnd != null && laserEnd.found() ? laserEnd : laser, ox, oy, tx, ty, strength * beamWidth);
+            Draw.z(z + 0.1f);
+            Draw.color(laserTopColor);
+            if(laserTop != null && laserTop.found()){
+                Drawf.laser(laserTop, laserTopEnd != null && laserTopEnd.found() ? laserTopEnd : laserTop,
+                    ox, oy, tx, ty, strength * beamWidth);
+            }
+        }else{
+            Draw.color(color, strength);
+            Lines.stroke(beamWidth * strength);
+            Lines.line(ox, oy, tx, ty, false);
+            Lines.stroke(1f);
+        }
+
         Draw.color(Color.white);
         Draw.reset();
     }

@@ -1,5 +1,6 @@
 package orbital.entities.abilities;
 
+import arc.audio.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
@@ -35,6 +36,11 @@ public class MassDriverAbility extends Ability{
     public int launchMax = 120;
     public float boltDuration = 20f;
     public Color boltColor = Pal.accent;
+    /** Launch and receive feedback copied from the block: muzzle effects, sounds and shake. */
+    public Effect shootEffect = Fx.none, smokeEffect = Fx.none, receiveEffect = Fx.none;
+    public Sound shootSound = Sounds.none, receiveSound = Sounds.none;
+    public float shootSoundVolume = 0.5f;
+    public float shake = 0f;
 
     protected float timer = 0f;
     protected float boltTimer = 0f;
@@ -72,7 +78,7 @@ public class MassDriverAbility extends Ability{
                 Call.transferItemTo(unit, item, accepted,
                     unit.x + Mathf.range(4f), unit.y + Mathf.range(4f), target);
                 supply.ammo -= accepted;
-                bolt(target.x, target.y, item.color);
+                launch(unit, target.x, target.y, item.color);
             }
             timer = 0f;
             return;
@@ -95,10 +101,27 @@ public class MassDriverAbility extends Ability{
                 if(!receiver.hasItem()) receiver.stack().item = item;
                 receiver.stack().amount += accepted;
                 supply.ammo -= accepted;
-                bolt(receiver.x, receiver.y, item.color);
+                receive(unit, receiver.x, receiver.y, item.color);
             }
         }
         timer = 0f;
+    }
+
+    /** Fires the launch feedback from the carrier: muzzle effects, sound and screen shake. */
+    protected void launch(Unit unit, float x, float y, Color color){
+        bolt(x, y, color);
+        float angle = unit.angleTo(x, y);
+        if(shootEffect != Fx.none) shootEffect.at(unit.x, unit.y, angle);
+        if(smokeEffect != Fx.none) smokeEffect.at(unit.x, unit.y, angle);
+        if(shootSound != Sounds.none) shootSound.at(unit.x, unit.y, 1f + Mathf.range(0.2f), shootSoundVolume);
+        if(shake > 0f) Effect.shake(shake, shake, unit);
+    }
+
+    /** Plays the receiver feedback at the destination, like the block's catch effect. */
+    protected void receive(Unit unit, float x, float y, Color color){
+        bolt(x, y, color);
+        if(receiveEffect != Fx.none) receiveEffect.at(x, y);
+        if(receiveSound != Sounds.none) receiveSound.at(x, y, 1f + Mathf.range(0.2f), shootSoundVolume);
     }
 
     protected void bolt(float x, float y, Color color){

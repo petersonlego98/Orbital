@@ -189,8 +189,12 @@ public final class ModuleLevels{
 
     /** @return 0..1 of the cost already available in the player's core. */
     public static float affordability(ItemSeq cost){
+        return affordability(cost, available());
+    }
+
+    /** @return 0..1 of the cost already available in {@code have}. */
+    public static float affordability(ItemSeq cost, ItemModule have){
         if(cost == null || cost.total == 0) return 0f;
-        ItemModule have = available();
         float sum = 0f;
         int count = 0;
         for(ItemStack stack : cost){

@@ -1,5 +1,6 @@
 package orbital.entities.abilities;
 
+import arc.audio.Sound;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
@@ -23,6 +24,12 @@ public class TractorAbility extends Ability implements AimingModule{
     public float range = 100f, force = 0.3f, scaledForce = 0f, damage = 0f;
     public Color color = Color.white;
     public float laserWidth = 0.6f;
+    /** beam sound looped while the module actually pulls, copied from the block. */
+    public Sound pullSound = Sounds.none;
+    public float pullSoundVolume = 0.9f;
+    /** beam sprites copied from the block, so the jet reads like the turret's laser. */
+    public @Nullable TextureRegion laser, laserStart, laserEnd;
+    public Color laserColor = Color.white;
     /** how fast the module's turret turns toward the pulled unit, in degrees per tick. */
     public float rotateSpeed = 10f;
     /** hull-local dock of the module, in world units. */
@@ -80,10 +87,20 @@ public class TractorAbility extends Ability implements AimingModule{
             //same impulse profile as the turret: base force plus a proximity bonus
             target.impulseNet(Tmp.v1.set(unit).sub(target)
                 .limit((force + (1f - target.dst(unit) / range) * scaledForce) * Time.delta));
+            //the block loops its beam sound while it pulls; the module does the same. Headless
+            //tests never install a controller, so skip the sound when there is none
+            if(control != null && pullSound != Sounds.none){
+                control.sound.loop(pullSound, unit, pullSoundVolume * strength);
+            }
         }else{
             strength = Mathf.lerpDelta(strength, 0f, 0.1f);
             target = null;
         }
+    }
+
+    @Override
+    public float feedback(){
+        return strength;
     }
 
     @Override
@@ -93,11 +110,24 @@ public class TractorAbility extends Ability implements AimingModule{
         float dockX = moduleX(unit), dockY = moduleY(unit);
         float z = unit.type != null && unit.type.lowAltitude ? Layer.flyingUnitLow + 0.1f : Layer.flyingUnit + 0.1f;
         Draw.z(z);
-        Draw.color(color, strength);
-        Lines.stroke(laserWidth * strength);
-        Lines.line(dockX, dockY, target.x, target.y, false);
-        Lines.stroke(1f);
-        Draw.color(Color.white);
+
+        //the block draws a textured laser with start/end caps; use those sprites when the
+        //atlas has them, falling back to the plain line for headless or stripped builds
+        if(laser != null && laser.found() && laserEnd != null && laserEnd.found()){
+            Draw.mixcol(laserColor, Mathf.absin(4f, 0.6f));
+            if(laserStart != null && laserStart.found()){
+                Drawf.laser(laser, laserStart, laserEnd, dockX, dockY, target.x, target.y, strength * laserWidth);
+            }else{
+                Drawf.laser(laser, laserEnd, dockX, dockY, target.x, target.y, strength * laserWidth);
+            }
+            Draw.mixcol();
+        }else{
+            Draw.color(color, strength);
+            Lines.stroke(laserWidth * strength);
+            Lines.line(dockX, dockY, target.x, target.y, false);
+            Lines.stroke(1f);
+            Draw.color(Color.white);
+        }
         Draw.reset();
     }
 }

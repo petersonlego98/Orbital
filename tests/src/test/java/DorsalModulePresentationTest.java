@@ -67,47 +67,49 @@ public class DorsalModulePresentationTest{
     }
 
     @Test
-    void turretSpriteAndMuzzleShrinkWithTheHull(){
+    void turretSpriteAndMuzzleMatchTheDorsalFootprint(){
         Unit unit = UnitTypes.gamma.spawn(Team.sharded, 48 * 8f, 48 * 8f);
         Weapon turret = unit.mountTurret((Turret)Blocks.duo);
 
         assertNotNull(turret, "gamma must accept the Duo module");
 
+        //the drawn sprite occupies exactly the same square the slot reserves
         float scale = turret.visualScale(unit);
-        assertTrue(scale > 0f && scale < 1f, "a mounted module must be drawn smaller than its block");
+        assertEquals(DorsalGeometry.footprint(turret.dorsalSize),
+            scale * turret.regionPx() / DorsalGeometry.pixelsPerWorldUnit(), 0.0001f,
+            "the module must be drawn at the size of its dorsal footprint");
 
-        //the muzzle follows the drawn sprite instead of the block's old edge
+        //the muzzle keeps following the drawn sprite
         assertEquals(turret.shootY * scale, turret.muzzleY(unit), 0.0001f);
-        assertTrue(turret.muzzleY(unit) < turret.shootY,
-            "the authored block muzzle would sit outside the shrunk turret");
 
-        float drawnHalf = DorsalGeometry.footprint(turret.dorsalSize) * scale / 2f;
+        float drawnHalf = DorsalGeometry.footprint(turret.dorsalSize) / 2f;
         assertTrue(turret.muzzleY(unit) <= drawnHalf + 0.01f,
             "the bullet must leave the drawn barrel, not empty space beside the module");
     }
 
     @Test
-    void nativeUnitWeaponModulesAlsoShrinkWithTheHull(){
+    void nativeUnitWeaponModulesUseTheSameDorsalFootprint(){
         Unit hull = UnitTypes.mono.spawn(Team.sharded, 48 * 8f, 48 * 8f);
 
-        //pick a module that is actually larger than the dorsal target on this small hull; headless
-        //runs resolve every sprite to its block size, so at least one entry must qualify
+        //pick a real removable weapon module; its sprite is resolved to the block size in headless
+        //runs, so the drawn side must still equal the declared dorsal footprint
         Weapon copy = null;
         for(WeaponModules.Definition module : WeaponModules.all()){
             Weapon candidate = module.copy();
-            if(candidate.visualScale(hull) < 1f){
+            if(candidate.visualScale(hull) > 0f){
                 copy = candidate;
                 break;
             }
         }
-        assumeTrue(copy != null, "no weapon module is larger than the carrier hull");
+        assumeTrue(copy != null, "no weapon module available");
 
         assertTrue(copy.removable);
         float scale = copy.visualScale(hull);
-        assertTrue(scale < 1f,
-            "a weapon module copied from another hull must shrink to the carrier's dorsal scale");
+        assertEquals(DorsalGeometry.footprint(copy.dorsalSize),
+            scale * copy.regionPx() / DorsalGeometry.pixelsPerWorldUnit(), 0.0001f,
+            "copied weapons must use the same dorsal size rule as turret blocks");
         assertEquals(copy.shootY * scale, copy.muzzleY(hull), 0.0001f,
-            "the muzzle must follow the shrunk sprite");
+            "the muzzle must follow the sprite that is actually drawn");
     }
 
     @Test

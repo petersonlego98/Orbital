@@ -18,8 +18,12 @@ public final class DorsalGeometry{
 
     private DorsalGeometry(){}
 
+    /** Side of one module tile, in world units. Dorsal hardware uses half a world tile so that a
+     *  full set of dorsal positions still fits inside the hull silhouette. */
+    public static final float dorsalTile = tilesize * 0.375f;
+
     public static float footprint(int size){
-        return size * tilesize;
+        return Math.max(1, size) * dorsalTile;
     }
 
     public static float pixelsPerWorldUnit(){
@@ -55,11 +59,10 @@ public final class DorsalGeometry{
      * feeds back into {@link #footprint(int)}, {@link #fitsHull} or {@link #overlaps}, so a hull
      * keeps exactly the same compatibility list regardless of how small its modules look.
      *
-     * <p>Since phase 4 the scale is derived from this hull's <b>measured</b> sprite size and
-     * its dorsal position count, using the exact same rule as removable turrets
-     * ({@link DorsalVisual}). It may still be overridden per anchor
-     * ({@link SupportAnchor#visualScale}) and tuned per hull
-     * ({@link UnitType#dorsalVisualTuning}). Values are always in {@code (0, 1]}.</p>
+     * <p>The scale is derived from the module's declared block size, using the exact same rule as
+     * removable turrets ({@link DorsalVisual}); the drawn side equals {@link #footprint(int)}.
+     * It may be overridden per anchor ({@link SupportAnchor#visualScale}) or tuned per hull
+     * ({@link UnitType#dorsalVisualTuning}) for modded content that wants a different drawing.</p>
      *
      * @param regionPx the block sprite's largest side in atlas pixels
      */
@@ -80,16 +83,13 @@ public final class DorsalGeometry{
     /**
      * @return the square side, in world units, that a dorsal module actually occupies once drawn.
      *
-     * <p>Since phase 4 the module sprite is scaled down from its native block size, so the module
-     * on the hull is far smaller than {@link #footprint(int)} suggests: a 5x5 turret is drawn at
-     * 10-13% of the hull, not at its 40-unit block footprint. Module-vs-module separation
-     * ({@code WeaponsComp.overlapsTurretMounts}/{@code overlapsSupportMounts}) uses this drawn
-     * size, so modules can sit on the hull body without being pushed into the silhouette corners.
-     * Silhouette fitting and the dorsal budget keep using the full block footprint.</p>
+     * <p>The sprite is now scaled to fill exactly {@link #footprint(int)}: a 5x5 turret occupies
+     * its 40-unit block footprint on the hull. There is no separate "drawn" size any more - the
+     * slot space, the silhouette check, the dorsal budget and the sprite all agree on the same
+     * number, so a 1x1 module looks 1x1, a 2x2 looks 2x2, and so on.</p>
      */
     public static float visualFootprint(UnitType type, int blockSize, float regionPx){
-        if(type == null || regionPx <= 0f) return footprint(blockSize);
-        return turretVisualScale(type, blockSize, regionPx) * regionPx / pixelsPerWorldUnit();
+        return footprint(blockSize);
     }
 
     /** Fallback for headless runs: block sprites are {@code size * pxTile} pixels per side. */

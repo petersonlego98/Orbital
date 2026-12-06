@@ -15,6 +15,7 @@ import orbital.world.blocks.units.RepairTower;
 import orbital.world.blocks.units.RepairTurret;
 
 import arc.math.Mathf;
+import arc.util.Time;
 
 import static orbital.Vars.tilesize;
 
@@ -60,6 +61,19 @@ public class SupportMount{
     public transient Ability ability;
 
     /**
+     * Drill modules only ({@link MiningModuleAbility}): rotator spin accumulated while the
+     * carrier's laser actually cuts, and the warmup fade of the heat/glow sprites. Both are
+     * drawing-only state, transient like the ability itself.
+     */
+    public transient float drillSpin, drillWarmup;
+
+    /**
+     * Generic running strength 0..1 reported by the ability (beam pulling, field pulsing,
+     * jet firing, shield up...). Drives the hull sprite warmups; transient like the ability.
+     */
+    public transient float feedbackWarmup;
+
+    /**
      * Whether the effect is running. Toggled from the bottom HUD; the mount stays installed,
      * keeps its anchor and keeps occupying its category. Never serialized, just like the
      * {@code supportMounts} array that owns it.
@@ -89,6 +103,8 @@ public class SupportMount{
         //a module that aims like its block needs to know where it sits on the hull, or its
         //turret would turn around the carrier's centre and its shot would leave from there
         if(ability instanceof AimingModule aim) aim.anchor(x, y);
+        //field-visual modules anchor their ring/glow to the dock instead of the hull centre
+        if(ability instanceof RepairFieldAbility field) field.setAnchor(x, y);
     }
 
     /** Applies the module level to this mount's own ability; never writes shared content. */
@@ -129,11 +145,12 @@ public class SupportMount{
         applyModuleLevel(block);
         if(ability instanceof LiquidSupportAbility liquid) liquid.autoTarget = this.autoTarget;
         if(ability instanceof AimingModule aim) aim.anchor(x, y);
+        if(ability instanceof RepairFieldAbility field) field.setAnchor(x, y);
     }
 
     /** @return the square physical footprint side length, in world units. Never scaled. */
     public float footprint(){
-        return block.size * tilesize;
+        return DorsalGeometry.footprint(block.size);
     }
 
     /** Native sprite side in atlas pixels, with a deterministic fallback for headless runs. */
@@ -189,7 +206,19 @@ public class SupportMount{
 
     /** Ticks the effect. Called from the unit's per-frame update, alongside weapon mounts. */
     public void update(Unit unit){
-        if(active && ability != null && unit != null) ability.update(unit);
+        //drill modules animate with the carrier's laser: the bit spins and the heat glow
+        //follows the mining state, exactly like DrillBuild/BeamDrillBuild warmup
+        if(active && ability instanceof MiningModuleAbility && unit != null){
+            boolean mining = unit.mining();
+            drillWarmup = Mathf.lerpDelta(drillWarmup, mining ? 1f : 0f, 0.1f);
+            if(mining) drillSpin += Time.delta;
+        }
+        if(active && ability != null && unit != null){
+            feedbackWarmup = Mathf.lerpDelta(feedbackWarmup, ability.feedback(), 0.1f);
+            ability.update(unit);
+        }else if(ability != null){
+            feedbackWarmup = Mathf.lerpDelta(feedbackWarmup, 0f, 0.1f);
+        }
     }
 
     /** Draws the effect with the same convention as native abilities. */
@@ -231,6 +260,9 @@ public class SupportMount{
             RepairFieldAbility field = new RepairFieldAbility(0f, mend.reload, mend.range, mend.healPercent);
             field.airOnly = true;
             field.buildings = true;
+            //the block's pulse sound, copied with its real volume
+            field.sound = mend.mendSound;
+            field.soundVolume = mend.mendSoundVolume;
             return field;
         }
 
@@ -243,6 +275,19 @@ public class SupportMount{
             beam.buildings = true;
             beam.coolant = ModuleSupplies.coolant(repair);
             beam.coolantMultiplier = repair.acceptCoolant ? repair.coolantMultiplier : 0f;
+            //the block's beam sound, coolant spark and two-layer laser, copied so the module
+            //repairs with the same feedback as the turret
+            beam.beamSound = repair.ambientSound;
+            beam.beamSoundVolume = repair.ambientSoundVolume;
+            beam.coolEffect = repair.coolEffect;
+            beam.laser = repair.laser;
+            beam.laserEnd = repair.laserEnd;
+            beam.laserTop = repair.laserTop;
+            beam.laserTopEnd = repair.laserTopEnd;
+            beam.laserTopColor = repair.laserTopColor;
+            beam.pulseRadius = repair.pulseRadius;
+            beam.pulseStroke = repair.pulseStroke;
+            beam.muzzleLength = repair.length;
             //the block's beam is aimed, not a turning turret, so the module's turret tracks
             //about as fast as the beam can be re-pointed
             beam.rotateSpeed = 45f;
@@ -256,6 +301,9 @@ public class SupportMount{
             field.airOnly = true;
             field.buildings = true;
             field.activeEffect = regen.effect;
+            //the block loops its regen hum while running; the module keeps the same loop
+            field.ambientLoop = regen.ambientSound;
+            field.ambientLoopVolume = regen.ambientSoundVolume;
             return field;
         }
 
@@ -272,6 +320,14 @@ public class SupportMount{
             RepairFieldAbility field = new RepairFieldAbility(tower.healAmount, 1f, tower.range);
             field.airOnly = true;
             field.buildings = true;
+            //the tower's ring, spinning square and additive glow travel with the module
+            field.glowRegion = tower.glow;
+            field.circleColor = tower.circleColor;
+            field.circleStroke = tower.circleStroke;
+            field.squareRad = tower.squareRad;
+            field.visualRange = tower.range;
+            field.glowMag = tower.glowMag;
+            field.glowScl = tower.glowScl;
             return field;
         }
 
@@ -281,13 +337,25 @@ public class SupportMount{
             TractorAbility pull = new TractorAbility(tractor.range, tractor.force, tractor.scaledForce, tractor.damage);
             //the block's turret turns at rotateSpeed, so the module's does too
             pull.rotateSpeed = tractor.rotateSpeed;
+            //the block loops its beam sound while pulling and draws the textured laser
+            pull.pullSound = tractor.shootSound;
+            pull.pullSoundVolume = tractor.shootSoundVolume;
+            pull.laser = tractor.laser;
+            pull.laserStart = tractor.laserStart;
+            pull.laserEnd = tractor.laserEnd;
+            pull.laserColor = tractor.laserColor;
             return pull;
         }
 
         if(block instanceof PointDefenseTurret point){
             //block: shoots down the closest hittable enemy bullet every reload ticks
             //with bulletDamage; the same interception, around the carrier
-            return new PointDefenseAbility(point.range, point.bulletDamage, point.reload);
+            PointDefenseAbility pd = new PointDefenseAbility(point.range, point.bulletDamage, point.reload);
+            //the block's muzzle spark and shot sound fire with every interception
+            pd.shootEffect = point.shootEffect;
+            pd.shootSound = point.shootSound;
+            pd.rotateSpeed = point.rotateSpeed;
+            return pd;
         }
 
         if(block instanceof LiquidTurret liquid){
@@ -299,7 +367,16 @@ public class SupportMount{
         if(block instanceof MassDriver driver){
             //block: launches up to itemCapacity items within range to a linked building;
             //unit analogue: auto-targeting logistics to buildings or allied units
-            return new MassDriverAbility(driver.range, driver.reload, driver.itemCapacity);
+            MassDriverAbility ability = new MassDriverAbility(driver.range, driver.reload, driver.itemCapacity);
+            //the block's launch/receive feedback: muzzle effects, sounds, target effect and shake
+            ability.shootEffect = driver.shootEffect;
+            ability.smokeEffect = driver.smokeEffect;
+            ability.receiveEffect = driver.receiveEffect;
+            ability.shootSound = driver.shootSound;
+            ability.receiveSound = driver.receiveSound;
+            ability.shootSoundVolume = driver.shootSoundVolume;
+            ability.shake = driver.shake;
+            return ability;
         }
 
         if(block instanceof OverdriveProjector drive){
@@ -315,7 +392,11 @@ public class SupportMount{
                 //base content was created, so the load-time default may be stale
                 status.speedMultiplier = drive.speedBoost;
             }
-            return new StatusFieldAbility(status, drive.reload + 1f, drive.reload, drive.range);
+            StatusFieldAbility field = new StatusFieldAbility(status, drive.reload + 1f, drive.reload, drive.range);
+            //the projector loops its circuit hum while boosting; the module keeps the same loop
+            field.ambientLoop = drive.ambientSound;
+            field.ambientLoopVolume = drive.ambientSoundVolume;
+            return field;
         }
 
         if(block instanceof ForceProjector force){
@@ -328,6 +409,9 @@ public class SupportMount{
             //the liquid-regeneration multiplier so the module can draw it from the hull pool
             field.coolant = ModuleSupplies.coolant(force);
             field.coolantMultiplier = force.cooldownLiquid;
+            //the block hums while the shield is up; the module loops the same sound
+            field.ambientLoop = force.ambientSound;
+            field.ambientLoopVolume = force.ambientSoundVolume;
             return field;
         }
 

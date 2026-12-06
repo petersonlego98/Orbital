@@ -50,6 +50,10 @@ public class LiquidSupportAbility extends Ability implements AimingModule{
     /** shot sound, kept from the block when it has one. */
     public Sound shootSound = Sounds.none;
     public float soundVolume = 0.5f;
+    /** Looped jet sound while recently firing, copied from the liquid turret's loopSound. */
+    public Sound loopSound = Sounds.none;
+    public float loopVolume = 0.5f;
+    protected float fireWarmup;
     /**
      * When false the pilot drives the jet instead of the module picking its own target: it
      * sprays only while the hull is firing, toward the hull's aim point, and only within the
@@ -87,6 +91,9 @@ public class LiquidSupportAbility extends Ability implements AimingModule{
         ability.targetAir = block.targetAir;
         ability.targetGround = block.targetGround;
         ability.rotateSpeed = block.rotateSpeed;
+        //the block's jet feedback: its looped spray sound and its own muzzle effect
+        ability.loopSound = block.loopSound;
+        ability.shootEffect = block.shootEffect;
         BulletType first = ability.firstAmmo();
         if(first instanceof LiquidBulletType liquid && liquid.liquid != null) ability.color = liquid.liquid.color;
         return ability;
@@ -127,10 +134,22 @@ public class LiquidSupportAbility extends Ability implements AimingModule{
     }
 
     @Override
+    public float feedback(){
+        return fireWarmup;
+    }
+
+    @Override
     public void update(Unit unit){
         //support first and unconditionally: a support module keeps supporting its wing while
         //the pilot idles. The fire control only decides where the jet goes.
         timer += Time.delta;
+
+        //fade the looped spray sound out after the last shot, like the turret's active loop
+        fireWarmup = Mathf.approachDelta(fireWarmup, 0f, 0.05f);
+        //headless simulations have no Control/SoundControl; the effect itself still runs
+        if(control != null && loopSound != Sounds.none){
+            control.sound.loop(loopSound, unit, loopVolume * fireWarmup);
+        }
 
         //one resolution per pulse: the jet, its status and its duration all come from the
         //liquid the hull chose, exactly like the block sprays the liquid it loaded
@@ -223,6 +242,7 @@ public class LiquidSupportAbility extends Ability implements AimingModule{
         bullet.create(unit, unit.team, mx, my, angle, 1f, life);
         shootEffect.at(mx, my, angle, color);
         if(shootSound != Sounds.none) shootSound.at(mx, my, 1f, soundVolume);
+        fireWarmup = 1f;
     }
 
     /**

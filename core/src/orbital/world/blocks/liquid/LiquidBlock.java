@@ -77,13 +77,20 @@ public class LiquidBlock extends Block{
         @Override
         public void draw(){
             float rotation = rotate ? rotdeg() : 0;
-            Draw.rect(bottomRegion, x, y, rotation);
-
-            if(liquids.currentAmount() > 0.001f){
-                Drawf.liquid(liquidRegion, x, y, liquids.currentAmount() / liquidCapacity, liquids.current().color);
+            //not every liquid block ships the full overlay set; never draw a missing region
+            if(topRegion.found()){
+                if(bottomRegion.found()) Draw.rect(bottomRegion, x, y, rotation);
+                if(liquids.currentAmount() > 0.001f && liquidRegion.found()){
+                    Drawf.liquid(liquidRegion, x, y, liquids.currentAmount() / liquidCapacity, liquids.current().color);
+                }
+                Draw.rect(topRegion, x, y, rotation);
+            }else{
+                //no lid: the base sprite is the whole block, with the liquid window drawn over it
+                if(region.found()) Draw.rect(region, x, y, rotation);
+                if(liquids.currentAmount() > 0.001f && liquidRegion.found()){
+                    Drawf.liquid(liquidRegion, x, y, liquids.currentAmount() / liquidCapacity, liquids.current().color);
+                }
             }
-
-            Draw.rect(topRegion, x, y, rotation);
         }
     }
 }

@@ -28,20 +28,27 @@ class TurretLoadoutFilterTest{
             "the weapons category needs its own icon and label");
         assertTrue(source.contains("\"@turret.loadout.filter.support\"") && source.contains("Icon.defense"),
             "the support category needs its own icon and label");
+        assertTrue(source.contains("\"@turret.loadout.filter.drills\"") && source.contains("Icon.icons.get(\"production\""),
+            "the drills category needs its own icon and label");
 
         assertTrue(source.contains("setFilter(CatalogFilter.all)"), "the big button must clear the filter");
         assertTrue(source.contains("setFilter(CatalogFilter.weapons)"), "the weapons button must filter the catalogue");
         assertTrue(source.contains("setFilter(CatalogFilter.support)"), "the support button must filter the catalogue");
+        assertTrue(source.contains("setFilter(CatalogFilter.drills)"), "the drills button must filter the catalogue");
     }
 
     @Test
     void eachCategoryOnlyBuildsItsOwnCatalogueSections(){
         String source = read(dialog);
 
-        assertTrue(Pattern.compile("if\\(filter != CatalogFilter\\.support\\)\\{").matcher(source).find(),
-            "the weapons sections must disappear while support is selected");
-        assertTrue(Pattern.compile("if\\(filter != CatalogFilter\\.weapons\\)\\{").matcher(source).find(),
+        assertTrue(source.contains("if(filter == CatalogFilter.all || filter == CatalogFilter.weapons){"),
+            "the weapons sections must disappear while support or drills is selected");
+        assertTrue(source.contains("if(filter == CatalogFilter.all || filter == CatalogFilter.support || filter == CatalogFilter.drills){"),
             "the support sections must disappear while weapons is selected");
+        assertTrue(source.contains("rebuildSupportGrid(filter == CatalogFilter.drills ? SupportModuleCategory.mining : null)"),
+            "the drills tab must offer only the mining category");
+        assertTrue(source.contains("if(only == null && SupportModuleCategory.of(block) == SupportModuleCategory.mining) continue;"),
+            "the support filter and the full catalogue must never list the mining drills");
         assertTrue(source.contains("filter = CatalogFilter.all;"),
             "the menu must reopen showing everything instead of keeping the previous filter");
     }
@@ -52,7 +59,8 @@ class TurretLoadoutFilterTest{
             "turret.loadout.categories",
             "turret.loadout.filter.all",
             "turret.loadout.filter.weapons",
-            "turret.loadout.filter.support"
+            "turret.loadout.filter.support",
+            "turret.loadout.filter.drills"
         );
 
         for(String locale : new String[]{"", "_pt_BR"}){

@@ -2,6 +2,8 @@ package orbital.entities.abilities;
 
 import arc.*;
 import arc.audio.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
@@ -9,6 +11,8 @@ import arc.util.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.gen.*;
+import orbital.graphics.*;
+
 import java.util.*;
 
 import static orbital.Vars.*;
@@ -44,13 +48,35 @@ public class RepairFieldAbility extends Ability{
     public boolean airOnly = false;
     /** When true damaged allied constructions in range are repaired in the same pulse. */
     public boolean buildings = false;
+    /** Looped field sound, copied from a regen projector; none for pulse healers. */
+    public Sound ambientLoop = Sounds.none;
+    public float ambientLoopVolume = 0.05f;
+    /** Faded running strength: 1 while a pulse lands, 0 while the field waits. */
+    public float warmup;
+    /** RepairTower-style visuals, optional: expanding ring, spinning square and additive glow. */
+    public float anchorX, anchorY;
+    public @Nullable TextureRegion glowRegion;
+    public Color circleColor = Pal.heal;
+    public float circleStroke = 3f, squareRad = 3f, visualRange = 0f, glowMag = 0.5f, glowScl = 8f;
+    protected float totalProgress;
+
+    /** Sets the module's hull-local dock so the field visuals sit on the module, not the hull centre. */
+    public void setAnchor(float x, float y){
+        anchorX = x;
+        anchorY = y;
+    }
+
+    @Override
+    public float feedback(){
+        return warmup;
+    }
 
     //a high capacity is needed to account for t1 spam in custom gamemodes, but set too high it becomes expensive
     protected static Seq<Unit> targets = new Seq<>(50);
     protected static Seq<Building> buildingTargets = new Seq<>(20);
     protected float healTimer, downTimer;
     protected float healthMissing, sumMaxHealth, sumTypeMult, healthChange;
-    protected boolean hasHealed, healNow;
+    protected boolean hasHealed, healNow, pulsed;
 
     public RepairFieldAbility(){}
 
@@ -184,6 +210,7 @@ public class RepairFieldAbility extends Ability{
                     healTimer = 0f;
                     activeEffect.at(unit, range);
                     sound.at(unit, 1f + Mathf.range(0.1f), soundVolume);
+                    pulsed = true;
                 }
 
             //increase how often this checks if there are damaged units but still below the healing threshold
@@ -194,6 +221,38 @@ public class RepairFieldAbility extends Ability{
             }else{
                 healTimer = 0;
             }
+        }
+
+        //fade the field warmup with the last pulse, and loop the block's ambient sound while it runs
+        warmup = Mathf.lerpDelta(warmup, pulsed ? 1f : 0f, 0.08f);
+        pulsed = false;
+        if(control != null && ambientLoop != Sounds.none){
+            control.sound.loop(ambientLoop, unit, ambientLoopVolume * warmup);
+        }
+    }
+
+    /** RepairTower-style field visuals: expanding ring, spinning square and additive glow. */
+    @Override
+    public void draw(Unit unit){
+        if(visualRange <= 0f || warmup <= 0.01f) return;
+
+        float wx = ModuleDock.worldX(unit, anchorX, anchorY);
+        float wy = ModuleDock.worldY(unit, anchorX, anchorY);
+        totalProgress += Time.delta;
+
+        Draw.z(Layer.effect);
+        float mod = totalProgress % 1f;
+        Draw.color(circleColor);
+        Lines.stroke(circleStroke * (1f - mod) * warmup);
+        Lines.circle(wx, wy, visualRange * mod);
+        Draw.color(Pal.heal);
+        Fill.square(wx, wy, squareRad * warmup, Time.time / 0.8f);
+        Draw.reset();
+
+        if(glowRegion != null && glowRegion.found()){
+            Drawf.additive(glowRegion,
+                Tmp.c1.set(circleColor).a(warmup * (1f - glowMag + Mathf.absin(Time.time, glowScl, glowMag))),
+                wx, wy, 0f, Layer.blockAdditive);
         }
     }
 }

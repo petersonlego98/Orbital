@@ -97,7 +97,7 @@ public class WallMount{
 
     /** @return the square physical footprint side length, in world units. Never scaled. */
     public float footprint(){
-        return block.size * tilesize;
+        return DorsalGeometry.footprint(block.size);
     }
 
     /** Native sprite side in atlas pixels, with a deterministic fallback for headless runs. */

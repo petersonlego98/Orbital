@@ -15,7 +15,8 @@ import arc.util.io.*;
 import orbital.*;
 import orbital.ai.*;
 import orbital.ai.types.CommandAI;
-import orbital.content.WeaponModules;
+import orbital.content.*;
+import orbital.world.modules.*;
 import orbital.ctype.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
@@ -53,6 +54,8 @@ public class UnitFactory extends UnitBlock{
     public Block[] evolutionVisuals = {};
     /** Unit lines by tier: each array is {T1, T2, ...} for one hull family. */
     public Seq<UnitType[]> evolutionChains = new Seq<>();
+    /** Block this factory becomes at each level (index = level - 1); null entries keep the current block. */
+    public Block[] levelBlocks = null;
 
 
     public UnitFactory(String name){
@@ -110,6 +113,14 @@ public class UnitFactory extends UnitBlock{
     public void afterPatch(){
         initCapacities();
         super.afterPatch();
+    }
+
+    /** @return the block a leveled factory occupies at {@code level}, or this block when it doesn't grow. */
+    public Block levelBlock(int level){
+        if(leveled && levelBlocks != null && level >= 1 && level - 1 < levelBlocks.length && levelBlocks[level - 1] != null){
+            return levelBlocks[level - 1];
+        }
+        return this;
     }
 
     public void initCapacities(){
@@ -316,16 +327,70 @@ public class UnitFactory extends UnitBlock{
             if(!leveled || level >= maxLevel) return false;
             ItemStack[] cost = levelCost(level + 1);
             Building core = team.core();
-            return cost.length > 0 && core != null && core.items.has(cost, 1f);
+            if(cost.length == 0 || core == null || !core.items.has(cost, 1f)) return false;
+            //growing needs the bigger footprint free around the factory
+            Block grown = levelBlock(level + 1);
+            return grown == block || grown.size <= block.size || canGrowInto(grown);
         }
 
-        /** Spends the cumulative cost from the core, swaps the visual and evolves the whole line. */
+        /** Spends the cumulative cost from the core, grows into the bigger block when the level needs it, and evolves the whole line. */
         public void levelUp(){
             if(!canLevelUp()) return;
-            for(ItemStack stack : levelCost(level + 1)) team.core().items.remove(stack.item, stack.amount);
+            int target = level + 1;
+            for(ItemStack stack : levelCost(target)) team.core().items.remove(stack.item, stack.amount);
             int previous = level;
-            level++;
-            replaceAllUnits(previous, level);
+            Block grown = levelBlock(target);
+            if(grown != block && grown.size > block.size){
+                growInto(grown, target, previous);
+            }else{
+                level = target;
+                replaceAllUnits(previous, target);
+            }
+        }
+
+        /** @return whether every tile of the bigger footprint of {@code target} is this factory or empty floor. */
+        private boolean canGrowInto(Block target){
+            int offset = -(target.size - 1) / 2;
+            for(int dx = 0; dx < target.size; dx++){
+                for(int dy = 0; dy < target.size; dy++){
+                    Tile other = world.tile(tile.x + dx + offset, tile.y + dy + offset);
+                    if(other == null) return false;
+                    if(other.build != null && other.build != this) return false;
+                    if(other.build == null && other.block() != Blocks.air) return false;
+                }
+            }
+            return true;
+        }
+
+        /** Replaces this building with the bigger {@code target} block at the same center, carrying all state over. */
+        private void growInto(Block target, int newLevel, int previousLevel){
+            Tile center = tile;
+            ItemModule items = this.items;
+            LiquidModule liquids = this.liquids;
+            UnitPayload pay = payload;
+            float prog = progress, tm = time, scl = speedScl;
+            int plan = currentPlan;
+            UnitCommand cmd = command;
+            Vec2 cmdPos = commandPos;
+            boolean wasEnabled = enabled;
+            float ratio = maxHealth() > 0f ? health / maxHealth() : 1f;
+
+            center.setBlock(target, team, rotation);
+            if(center.build instanceof UnitFactoryBuild grown){
+                if(items != null) grown.items = items;
+                if(liquids != null) grown.liquids = liquids;
+                grown.payload = pay;
+                grown.progress = prog;
+                grown.time = tm;
+                grown.speedScl = scl;
+                grown.currentPlan = plan;
+                grown.command = cmd;
+                grown.commandPos = cmdPos;
+                grown.enabled = wasEnabled;
+                grown.level = newLevel;
+                grown.health = Mathf.clamp(grown.block.health * ratio, 1f, grown.block.health);
+                grown.replaceAllUnits(previousLevel, newLevel);
+            }
         }
 
         /**
@@ -382,8 +447,7 @@ public class UnitFactory extends UnitBlock{
 
         @Override
         public void buildConfiguration(Table table){
-            Seq<UnitType> units = Seq.with(plans).map(u -> u.unit).retainAll(u -> u.unlockedNow() && !u.isBanned()
-                && (!leveled || WeaponModules.tierOf(u) <= level));
+            Seq<UnitType> units = Seq.with(plans).map(u -> u.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
 
             if(units.any()){
                 ItemSelection.buildTable(UnitFactory.this, table, units, () -> currentPlan == -1 ? null : plans.get(currentPlan).unit, unit -> configure(plans.indexOf(u -> u.unit == unit)), selectionRows, selectionColumns);

@@ -385,15 +385,27 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         return supportMounts;
     }
 
-    /** @return the combined mining-speed multiplier of active drill modules (1 with none). */
-    public float miningSpeedMultiplier(){
-        float result = 1f;
+    /**
+     * @return mining speed added to the unit's laser by active drill modules, in the same units
+     * as {@link UnitType#mineSpeed}. Unlike the old multiplier, every module's speed is summed.
+     */
+    public float miningSpeedBonus(){
+        float result = 0f;
         for(SupportMount mount : supports()){
             if(mount.active && mount.ability instanceof MiningModuleAbility mining){
-                result *= mining.speedMultiplier * ModuleLevels.production(ModuleLevels.level(mount.block.name));
+                result += (mining.speedMultiplier - 1f) * type.mineSpeed
+                    * ModuleLevels.production(ModuleLevels.level(mount.block.name));
             }
         }
         return result;
+    }
+
+    /** @return the active drill block whose footprint the laser mines, or null with no drill. */
+    public @Nullable Block miningDrill(){
+        for(SupportMount mount : supports()){
+            if(mount.active && mount.ability instanceof MiningModuleAbility mining) return mount.block;
+        }
+        return null;
     }
 
     /** @return the extra mining range, in world units, from active drill modules. */

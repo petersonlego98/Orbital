@@ -82,6 +82,7 @@ public class Blocks{
     //materials that used to be crafted are now natural deposits
     oreGraphite, oreSilicon, oreMetaglass, orePlastanium, orePhaseFabric, oreSurgeAlloy,
     orePyratite, oreBlastCompound, oreOxide, oreCarbide, oreSporePod,
+    oreFissileMatter, oreDormantCyst,
 
     //wall ores
     wallOreBeryllium, graphiticWall, wallOreGraphite, wallOreTungsten,
@@ -155,7 +156,7 @@ public class Blocks{
     breach, diffuse, sublimate, titan, disperse, afflict, lustre, scathe, smite, malign,
 
     //units
-    groundFactory, airFactory, navalFactory,
+    groundFactory, airFactory, airFactoryL3, airFactoryL4, airFactoryL5, navalFactory,
     additiveReconstructor, multiplicativeReconstructor, exponentialReconstructor, tetrativeReconstructor,
     repairPoint, repairTurret,
 
@@ -1095,6 +1096,18 @@ public class Blocks{
             oreDefault = true;
             oreThreshold = 0.93f;
             oreScale = 26.309524f;
+        }};
+
+        oreFissileMatter = new OreBlock(Items.fissileMatter){{
+            oreDefault = true;
+            oreThreshold = 0.936f;
+            oreScale = 26.47619f;
+        }};
+
+        oreDormantCyst = new OreBlock(Items.dormantCyst){{
+            oreDefault = true;
+            oreThreshold = 0.942f;
+            oreScale = 26.642857f;
         }};
 
         wallOreThorium = new OreBlock("ore-wall-thorium", Items.thorium){{
@@ -6016,6 +6029,27 @@ public class Blocks{
             researchCostMultiplier = 0.5f;
         }};
 
+        //Hidden grown forms of the air factory, reached only by leveling it up. Their sizes
+        //follow the reconstructor blocks of each tier (multiplicative 5, exponential 7,
+        //tetrative 9); level 2 keeps the 3x3 block, like the additive reconstructor.
+        airFactoryL3 = new UnitFactory("air-factory-5"){{
+            requirements(Category.units, BuildVisibility.hidden, with(Items.copper, 60, Items.lead, 70, Items.silicon, 60));
+            size = 5;
+            consumePower(1.2f);
+        }};
+
+        airFactoryL4 = new UnitFactory("air-factory-7"){{
+            requirements(Category.units, BuildVisibility.hidden, with(Items.copper, 60, Items.lead, 70, Items.silicon, 60));
+            size = 7;
+            consumePower(1.2f);
+        }};
+
+        airFactoryL5 = new UnitFactory("air-factory-9"){{
+            requirements(Category.units, BuildVisibility.hidden, with(Items.copper, 60, Items.lead, 70, Items.silicon, 60));
+            size = 9;
+            consumePower(1.2f);
+        }};
+
         navalFactory = new UnitFactory("naval-factory"){{
             requirements(Category.units, with(Items.copper, 150, Items.lead, 130, Items.metaglass, 120));
             plans = Seq.with(
@@ -6733,7 +6767,26 @@ public class Blocks{
         hideModuleOnlyDrills();
         hideSupportModules();
         setupFactoryEvolution();
+        hideNonAirUnitBlocks();
         hideDistributionBlocks();
+    }
+
+    /**
+     * Only the air factory line stays buildable: every other unit-category building (ground,
+     * naval, tank, ship and mech factories, reconstructors, refabricators, repair blocks and
+     * legacy factories) leaves the player build menu. Definitions, recipes and sprites stay
+     * alive so old maps, saves and the tech tree keep working.
+     */
+    private static void hideNonAirUnitBlocks(){
+        ObjectSet<String> airLine = ObjectSet.with("air-factory", "air-factory-5", "air-factory-7", "air-factory-9");
+        for(Block block : content.blocks()){
+            if(block == null || block.category != Category.units || airLine.contains(block.name)) continue;
+            block.buildVisibility = BuildVisibility.hidden;
+            block.inEditor = false;
+            //unit-repair-tower etc. stay available as dorsal support modules even though the
+            //block no longer appears in the unit build menu (see SupportModuleCategory)
+            if(SupportModuleCategory.isSupport(block)) block.moduleOnly = true;
+        }
     }
 
     /**
@@ -6754,9 +6807,9 @@ public class Blocks{
 
     /**
      * Air factories grow in levels instead of sending hulls to separate reconstructors. Their
-     * sprite becomes the matching reconstructor at each tier, and every tier-eligible air hull
-     * becomes a buildable plan priced by its full requirement chain. Reconstructor blocks stay
-     * buildable because ground and naval units still use them.
+     * sprite becomes the matching reconstructor at each tier, the building itself grows into a
+     * bigger hidden variant when the tier needs one, and every tier-eligible air hull becomes a
+     * buildable plan priced by its full requirement chain.
      */
     private static void setupFactoryEvolution(){
         UnitFactory air = (UnitFactory)airFactory;
@@ -6785,6 +6838,21 @@ public class Blocks{
             new UnitType[]{UnitTypes.flare, UnitTypes.horizon, UnitTypes.zenith, UnitTypes.antumbra, UnitTypes.eclipse}
         );
         ship.evolutionChains.add(new UnitType[]{UnitTypes.elude, UnitTypes.avert, UnitTypes.obviate});
+
+        //the air factory grows into hidden bigger variants as it levels up: level sizes
+        //3, 3, 5, 7, 9 follow the reconstructor blocks needed for each stronger tier
+        air.levelBlocks = new Block[]{null, null, airFactoryL3, airFactoryL4, airFactoryL5};
+        for(UnitFactory variant : new UnitFactory[]{(UnitFactory)airFactoryL3, (UnitFactory)airFactoryL4, (UnitFactory)airFactoryL5}){
+            variant.leveled = true;
+            variant.maxLevel = 5;
+            variant.plans = air.plans;
+            variant.evolutionUnits = air.evolutionUnits;
+            variant.evolutionChains = air.evolutionChains;
+            variant.evolutionVisuals = air.evolutionVisuals;
+            variant.levelBlocks = air.levelBlocks;
+            //no sprite of their own: reuse the base factory icon instead of the error face
+            variant.fullOverride = "block-air-factory-full";
+        }
 
         for(UnitFactory factory : new UnitFactory[]{air, ship}){
             for(UnitType unit : factory.evolutionUnits){

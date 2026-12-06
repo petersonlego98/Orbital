@@ -61,6 +61,11 @@ public class HudFragment{
     private long lastToast;
     private float pauseDisableDur;
 
+    /** top-center upgrade notice and the signature of the list it currently shows. */
+    private @Nullable Table upgradeNotice;
+    private @Nullable String upgradeSignature;
+    private float upgradeClock;
+
     private Seq<Block> blocksOut = new Seq<>();
     private Table hudLabel;
     private float coreAttackTime;
@@ -357,6 +362,7 @@ public class HudFragment{
             }
             turretBarUnit = null;
             turretBarSignature = Long.MIN_VALUE;
+            upgradeSignature = null;
             showHudText = false;
             compactBuildOpen = false;
             compactEditorOpen = false;
@@ -365,6 +371,8 @@ public class HudFragment{
 
         //shared destination prompt: stays visible while the player zooms/pans to pick a target
         buildMoveHint(parent);
+        //top-center notice of what the core's items can pay for right now
+        buildUpgradeNotice(parent);
 
         //The HUD is built once while still in the menu, before a match activates its mode.
         //Both layouts must exist: Android outside Battle Royale uses the compact widgets, while
@@ -952,17 +960,72 @@ public class HudFragment{
      * status box, build button, two core readouts, research and the corner menu.
      */
     /** A non-blocking prompt shown while the unit's destination is being picked. */
-    private void buildMoveHint(Group parent){
-        parent.fill(t -> {
+    private void buildMoveHint(Group parent){        parent.fill(t -> {
             t.name = "move-destination-hint";
             t.top().touchable = Touchable.disabled;
             t.visible(() -> shown() && !state.isMenu() && orbital.input.TestFeaturesMoveControl.awaitingDestination());
             t.table(Styles.black6, box -> {
-                box.label(() -> Core.bundle.get("testfeatures.move.choose"))
+                box.label(orbital.input.TestFeaturesMoveControl::hintText)
                     .style(Styles.outlineLabel).color(Pal.accent).pad(6f)
                     .with(l -> l.setFontScale(0.85f));
-            }).padTop(compactHudActive() ? 8f : 44f);
+            //sit below the upgrade notice; both share this top-centre slot on the compact HUD
+            }).padTop(compactHudActive() ? 270f : 44f);
         });
+    }
+
+    /**
+     * Top-center notice of the upgrades the core can pay for right now. Up to two options are
+     * listed with their icon and name; above that only the count and the kind are shown, so the
+     * line never grows into a wall of text.
+     */
+    private void buildUpgradeNotice(Group parent){
+        parent.fill(t -> {
+            t.name = "upgrade-notice";
+            t.top().touchable = Touchable.disabled;
+            t.visible(() -> shown() && !state.isMenu() && player != null && !netServer.isWaitingForPlayers());
+
+            upgradeNotice = new Table();
+            //on the compact HUD the top corners hold the status, menu and core readouts;
+            //drop the notice below them so it cannot cover those widgets
+            t.add(upgradeNotice).padTop(compactHudActive() ? 210f : 44f);
+            t.update(() -> {
+                upgradeClock += Time.delta;
+                if(upgradeClock < 0.5f) return;
+                upgradeClock = 0f;
+                rebuildUpgradeNotice();
+            });
+        });
+    }
+
+    /** Rebuilds the notice only when the affordable upgrade list changed. */
+    private void rebuildUpgradeNotice(){
+        if(upgradeNotice == null || player == null) return;
+
+        Seq<UpgradeAvailability.Option> options = UpgradeAvailability.collect(player.team());
+        StringBuilder signature = new StringBuilder();
+        for(UpgradeAvailability.Option option : options){
+            signature.append(option.name).append('|');
+        }
+        if(signature.toString().equals(upgradeSignature)) return;
+        upgradeSignature = signature.toString();
+
+        upgradeNotice.clear();
+        if(options.isEmpty()) return;
+
+        upgradeNotice.background(Styles.black6);
+        upgradeNotice.margin(6f);
+
+        if(options.size <= 2){
+            for(UpgradeAvailability.Option option : options){
+                if(option.icon != null) upgradeNotice.image(option.icon).size(32f).padRight(6f);
+                upgradeNotice.add(new Label(option.name, Styles.outlineLabel)).padRight(12f);
+            }
+        }else{
+            boolean allModules = options.allMatch(o -> o.module);
+            boolean allBuildings = options.allMatch(o -> !o.module);
+            String key = allModules ? "upgrade.available.modules" : allBuildings ? "upgrade.available.buildings" : "upgrade.available.total";
+            upgradeNotice.add(new Label(Core.bundle.format(key, options.size), Styles.outlineLabel));
+        }
     }
 
     private void buildCompactHud(Group parent){
@@ -973,23 +1036,45 @@ public class HudFragment{
             t.touchable = Touchable.disabled;
         });
 
-        //top-left: the existing status table already puts the wave text to the right of the unit icon
+        //top-left: the status table (unit box) with the menu button aligned on its right side
         parent.fill(t -> {
             t.name = "compact-status";
-            t.top().left().marginTop(8f).marginLeft(4f);
+            t.top().left().marginTop(12f).marginLeft(10f);
             t.touchable = Touchable.childrenOnly;
             t.visible(() -> compactHudActive() && shown() && !state.isMenu());
-            t.add(makeStatusTable(false)).left().row();
-            t.button(Icon.hammer, Styles.cleari, 56f, this::openBuildCatalog)
-                .name("compact-build").top().left().padTop(6f).tooltip("@settings.constructions")
-                .update(b -> b.setColor((buildDialog != null && buildDialog.isShown())
-                    || control.input.block != null ? Pal.accent : Color.white));
+            t.table(row -> {
+                row.add(makeStatusTable(false)).left();
+                //main menu / settings / exit, right next to the unit box instead of the far corner
+                row.button(Icon.menu, Styles.cleari, 56f, this::showCompactMenu)
+                    .name("compact-menu").tooltip("@menu").padLeft(6f);
+            }).left().row();
+            //build icon with the placement actions attached right under it
+            t.table(actions -> {
+                actions.top().left();
+                actions.button(Icon.hammer, Styles.cleari, 56f, this::openBuildCatalog)
+                    .name("compact-build").tooltip("@settings.constructions")
+                    .update(b -> b.setColor((buildDialog != null && buildDialog.isShown())
+                        || control.input.block != null ? Pal.accent : Color.white)).row();
+
+                actions.table(place -> {
+                    place.visible(() -> control.input.showCancel());
+                    place.button(Icon.cancel, Styles.cleari, 56f, () -> control.input.cancelPlacement())
+                        .name("compact-cancel").tooltip("@close");
+                    place.button(Icon.pause, Styles.clearTogglei, 56f, () -> control.input.togglePlacementPause())
+                        .name("compact-pause")
+                        .checked(b -> {
+                            boolean paused = !control.input.isBuilding;
+                            b.getStyle().imageUp = !paused ? Icon.pause : Icon.play;
+                            return paused;
+                        });
+                }).left();
+            }).top().left().padTop(6f);
         });
 
         //top-right: storage-core readouts, hidden in the editor where there is no core
         parent.fill(t -> {
             t.name = "compact-resources";
-            t.top().right().marginTop(8f).marginRight(4f);
+            t.top().right().marginTop(12f).marginRight(10f);
             t.touchable = Touchable.childrenOnly;
             t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !state.isEditor());
 
@@ -1039,21 +1124,12 @@ public class HudFragment{
         //bottom-left: research
         parent.fill(t -> {
             t.name = "compact-research";
-            t.bottom().left().marginBottom(8f).marginLeft(4f);
+            t.bottom().left().marginBottom(12f).marginLeft(10f);
             t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
             t.button(Icon.tree, Styles.cleari, 56f, () -> ui.research.show())
                 .name("compact-research").tooltip("@research")
                 .update(b -> b.setColor(ui.research != null && ui.research.isShown()
                     ? Pal.accent : Color.white));
-        });
-
-        //bottom-right: main menu / settings / exit
-        parent.fill(t -> {
-            t.name = "compact-menu";
-            t.bottom().right().marginBottom(8f).marginRight(4f);
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
-            t.button(Icon.menu, Styles.cleari, 56f, this::showCompactMenu)
-                .name("compact-menu").tooltip("@menu");
         });
 
         //editor palette is opened by the build button instead of being drawn permanently
@@ -1066,13 +1142,13 @@ public class HudFragment{
         });
 
         //Novidades on Android: the classic module bar is not built by the compact HUD, so a tap
-        //on the unit opens it here as a bottom overlay. The two fixed bottom corner buttons are
-        //hidden while it is open (see their visible predicates above).
+        //on the unit opens it here as a bottom overlay. The bottom-left research button is
+        //hidden while it is open (see its visible predicate above).
         parent.fill(t -> {
             t.name = "compact-module-bar";
             t.bottom().left();
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && TestNewFeaturesMode.active() && shown()
+            t.visible(() -> compactHudActive() && (TestNewFeaturesMode.active() || state.rules.sector != null) && shown()
                 && !state.isMenu() && orbital.input.TestFeaturesMoveControl.moduleBarOpen());
             compactModuleBarTable = t;
 
@@ -1093,6 +1169,15 @@ public class HudFragment{
                         b.setColor(awaiting ? Pal.accent : Color.white);
                     })
                     .size(48f).padLeft(8f);
+
+                //ARM has no command tablet: the ore chooser lives here next to Move
+                header.button(Icon.icons.get("production", Icon.cancel), Styles.clearTogglei, () -> {
+                    Unit unit = TestNewFeaturesMode.playerUnit();
+                    if(unit != null) new MiningOrderDialog(unit, item -> mineCompact(unit, item)).show();
+                }).name("testfeatures-mine-compact")
+                    .tooltip("@tablet.order.mine")
+                    .visible(() -> orbital.input.TestFeaturesMoveControl.selected())
+                    .size(48f).padLeft(8f);
                 panel.add(header).left().row();
 
                 Table bar = new Table();
@@ -1109,6 +1194,20 @@ public class HudFragment{
                 });
             }).growX().left().padBottom(8f);
         });
+    }
+
+    /** Points the selected Novidades unit at the chosen ore, without a command tablet. */
+    private void mineCompact(Unit unit, @Nullable Item item){
+        boolean all = item == null;
+        //shared with the command tablet's MINE button: both routes must pick the same ore and
+        //cancel any pending walk for the hull the pilot is flying
+        Tile ore = orbital.input.InputHandler.commandLocalMine(unit, item);
+        if(ore == null){
+            ui.showInfoToast("@none.found", 2f);
+            return;
+        }
+        ui.showInfoToast(Core.bundle.format("tablet.sent.mine",
+            all ? Core.bundle.get("tablet.mine.all") : ore.drop().localizedName), 2f);
     }
 
     private void toggleCompactBuild(){
@@ -1241,6 +1340,9 @@ public class HudFragment{
         Table list = new Table();
         list.bottom().right();
 
+        //the command tablet belongs to x86/desktop; ARM compact HUD orders units from the
+        //bottom module bar instead
+        unitCommandTablet.visible(() -> !mobile);
         list.add(unitCommandTablet).right().row();
 
         if(TestNewFeaturesMode.active()){
@@ -1488,10 +1590,9 @@ public class HudFragment{
         //the plan preview uses the same layer the regular build plans are drawn on
         Events.run(Trigger.drawOver, () -> Draw.draw(Layer.plans, this::drawEnemyPlan));
 
-        //Fixed-camera and Novidades moves: show a crosshair at the pending destination.
+        //Fixed-camera moves own the crosshair; the Novidades route picker has its own feedback.
         Events.run(Trigger.drawOver, () -> {
-            if(!orbital.input.FixedCameraControl.awaitingDestination()
-                && !orbital.input.TestFeaturesMoveControl.awaitingDestination()) return;
+            if(!orbital.input.FixedCameraControl.awaitingDestination()) return;
             Draw.color(Pal.accent);
             Lines.stroke(2f);
             float mx = Core.input.mouseWorldX(), my = Core.input.mouseWorldY();

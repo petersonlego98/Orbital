@@ -46,6 +46,9 @@ public class ForceFieldAbility extends Ability{
     public Sound breakSound = Sounds.shieldBreakSmall;
     public Sound hitSound = Sounds.shieldHit;
     public float hitSoundVolume = 0.12f;
+    /** Looped shield hum, copied from the force-projector block. */
+    public Sound ambientLoop = Sounds.none;
+    public float ambientLoopVolume = 0.1f;
 
     /** State. */
     protected float radiusScale, alpha;
@@ -134,9 +137,19 @@ public class ForceFieldAbility extends Ability{
             checkRadius(unit);
 
             Groups.bullet.intersect(unit.x - realRad, unit.y - realRad, realRad * 2f, realRad * 2f, shieldConsumer);
+
+            //the block hums while the field is up; the module loops the same sound, faded by buildup
+            if(control != null && ambientLoop != Sounds.none){
+                control.sound.loop(ambientLoop, unit, ambientLoopVolume * radiusScale);
+            }
         }else{
             radiusScale = 0f;
         }
+    }
+
+    @Override
+    public float feedback(){
+        return radiusScale;
     }
 
     @Override

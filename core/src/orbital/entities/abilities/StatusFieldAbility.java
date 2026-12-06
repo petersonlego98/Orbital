@@ -1,6 +1,7 @@
 package orbital.entities.abilities;
 
 import arc.*;
+import arc.audio.*;
 import arc.graphics.*;
 import arc.math.*;
 import arc.scene.ui.layout.*;
@@ -19,6 +20,11 @@ public class StatusFieldAbility extends Ability{
     public boolean onShoot = false;
     public Effect applyEffect = Fx.none;
     public Effect activeEffect = Fx.overdriveWave;
+    /** Looped field sound, copied from the projector block; none when silent. */
+    public Sound ambientLoop = Sounds.none;
+    public float ambientLoopVolume = 0.05f;
+    /** Faded running strength for the sound loop and the hull sprite warmup. */
+    public float warmup;
     public float effectX, effectY;
     public boolean parentizeEffects, effectSizeParam = true;
     public Color color = Pal.accent;
@@ -45,6 +51,11 @@ public class StatusFieldAbility extends Ability{
     }
 
     @Override
+    public float feedback(){
+        return warmup;
+    }
+
+    @Override
     public void update(Unit unit){
         timer += Time.delta;
 
@@ -57,7 +68,14 @@ public class StatusFieldAbility extends Ability{
             float x = unit.x + Angles.trnsx(unit.rotation, effectY, effectX), y = unit.y + Angles.trnsy(unit.rotation, effectY, effectX);
             activeEffect.at(x, y, effectSizeParam ? range : unit.rotation, color, parentizeEffects ? unit : null);
 
+            warmup = Mathf.lerpDelta(warmup, 1f, 0.08f);
             timer = 0f;
+        }else{
+            warmup = Mathf.lerpDelta(warmup, 0f, 0.08f);
+        }
+
+        if(control != null && ambientLoop != Sounds.none){
+            control.sound.loop(ambientLoop, unit, ambientLoopVolume * warmup);
         }
     }
 }

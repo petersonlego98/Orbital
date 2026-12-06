@@ -161,7 +161,7 @@ public class LaunchLoadoutDialog extends BaseDialog{
         selected = universe.getLoadout(core);
         if(selected == null) selected = schematics.getLoadouts().get((CoreBlock)Blocks.coreShard).first();
 
-        cont.add(Core.bundle.format("launch.from", sector.name())).row();
+        cont.add(Core.bundle.format("launch.from", sector.planet == Planets.qatia ? "#" + sector.id : sector.name())).row();
 
         if(destination.allowLaunchSchematics()){
             cont.pane(t -> {

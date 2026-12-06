@@ -17,6 +17,7 @@ import orbital.content.WeaponModules;
 import orbital.ctype.*;
 import orbital.entities.abilities.WallModuleAbility;
 import orbital.entities.units.*;
+import orbital.game.ModuleTiers;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -70,6 +71,8 @@ public class TurretLoadoutDialog extends BaseDialog{
     private @Nullable Table colorPick;
     /** which half of the module catalogue is being shown; {@link CatalogFilter#all} shows both */
     private CatalogFilter filter = CatalogFilter.all;
+    /** research tier shown by the catalogue; {@link ModuleTiers#all} keeps every tier */
+    private int tierFilter = ModuleTiers.all;
 
     /** On Android the two columns become two screens: sockets first, catalogue after a +. */
     private boolean slotsView = true;
@@ -79,7 +82,9 @@ public class TurretLoadoutDialog extends BaseDialog{
     private enum CatalogFilter{
         all,
         weapons,
-        support
+        support,
+        /** Drills only: the mining category has its own tab beside weapons and support. */
+        drills
     }
 
     /** @return whether the sockets and the catalogue are shown as separate screens. */
@@ -193,10 +198,12 @@ public class TurretLoadoutDialog extends BaseDialog{
         }
     }
 
-    /** Opens the catalogue from a socket; support anchors start on the support filter. */
-    private void openCatalogue(boolean support){
+    /** Opens the catalogue from a socket; a mining anchor starts on the drills filter. */
+    private void openCatalogue(boolean support, SupportModuleCategory category){
         if(!splitScreens()) return;
-        filter = support ? CatalogFilter.support : CatalogFilter.all;
+        filter = support
+            ? (category == SupportModuleCategory.mining ? CatalogFilter.drills : CatalogFilter.support)
+            : CatalogFilter.all;
         slotsView = false;
         rebuild();
         applyView();
@@ -332,7 +339,7 @@ public class TurretLoadoutDialog extends BaseDialog{
         }
         rebuildFilters();
 
-        if(filter != CatalogFilter.support){
+        if(filter == CatalogFilter.all || filter == CatalogFilter.weapons){
             if(!minimal){
                 list.image().color(Pal.accent).height(3f).growX().padTop(10f).padBottom(8f).row();
                 list.add("@turret.loadout.installed").style(Styles.outlineLabel).left().padBottom(4f).row();
@@ -360,15 +367,19 @@ public class TurretLoadoutDialog extends BaseDialog{
             rebuildWeaponGrid();
         }
 
-        if(filter != CatalogFilter.weapons){
-            if(!minimal){
-                //wall plates come after the turret catalogue: the reader treats both as one budget
-                list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-                heading("@support.loadout.available", wallKeys());
-                list.add("@support.category.armor.info").color(Color.lightGray).left().width(textWidth())
-                    .wrap().padBottom(6f).row();
+        if(filter == CatalogFilter.all || filter == CatalogFilter.support || filter == CatalogFilter.drills){
+            //the drills tab is a category of its own: armour plates and the other support effects
+            //stay in Suporte, so a player looking for a drill sees only drills here
+            if(filter != CatalogFilter.drills){
+                if(!minimal){
+                    //wall plates come after the turret catalogue: the reader treats both as one budget
+                    list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
+                    heading("@support.loadout.available", wallKeys());
+                    list.add("@support.category.armor.info").color(Color.lightGray).left().width(textWidth())
+                        .wrap().padBottom(6f).row();
+                }
+                rebuildWallGrid();
             }
-            rebuildWallGrid();
 
             if(!minimal){
                 list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
@@ -381,7 +392,7 @@ public class TurretLoadoutDialog extends BaseDialog{
 
             //a hull with an equivalent built-in effect owns it permanently; the desktop dialog
             //lists those locked rows, the minimal Android catalogue leaves them out
-            if(!minimal && hasNativeSupport(unit.type)){
+            if(!minimal && filter != CatalogFilter.drills && hasNativeSupport(unit.type)){
                 list.add("@support.loadout.native").style(Styles.outlineLabel).left().padTop(10f).padBottom(4f).row();
 
                 for(SupportModuleCategory category : SupportModuleCategory.values()){
@@ -402,11 +413,14 @@ public class TurretLoadoutDialog extends BaseDialog{
 
             if(!minimal){
                 list.image().color(Pal.accent).height(3f).growX().padTop(12f).padBottom(8f).row();
-                heading("@support.loadout.available", supportKeys());
-                list.add("@support.loadout.limit").color(Color.lightGray).left().width(textWidth())
-                    .wrap().padBottom(6f).row();
+                heading(filter == CatalogFilter.drills ? "@turret.loadout.filter.drills" : "@support.loadout.available",
+                    filter == CatalogFilter.drills ? Seq.with("support-mining") : supportKeys());
+                if(filter != CatalogFilter.drills){
+                    list.add("@support.loadout.limit").color(Color.lightGray).left().width(textWidth())
+                        .wrap().padBottom(6f).row();
+                }
             }
-            rebuildSupportGrid();
+            rebuildSupportGrid(filter == CatalogFilter.drills ? SupportModuleCategory.mining : null);
         }
 
         //restoring the offset keeps a mount or a section toggle from moving the page
@@ -433,7 +447,36 @@ public class TurretLoadoutDialog extends BaseDialog{
             row.button("@turret.loadout.filter.support", Icon.defense, Styles.flatTogglet,
                     () -> setFilter(CatalogFilter.support))
                 .update(button -> button.setChecked(filter == CatalogFilter.support));
+            row.button("@turret.loadout.filter.drills", Icon.icons.get("production", Icon.cancel), Styles.flatTogglet,
+                    () -> setFilter(CatalogFilter.drills))
+                .update(button -> button.setChecked(filter == CatalogFilter.drills));
         }).growX().padBottom(4f).row();
+
+        //research tiers are a second, independent filter: all five buttons stay visible so the
+        //player can always see what a category offers at each tier, even when it has no entries
+        list.table(row -> {
+            row.defaults().height(mobile ? 38f : 42f).pad(1f);
+            ButtonGroup<TextButton> tiers = new ButtonGroup<>();
+            row.button("@turret.loadout.tier.all", Styles.flatTogglet, () -> setTierFilter(ModuleTiers.all))
+                .growX().group(tiers).update(b -> b.setChecked(tierFilter == ModuleTiers.all));
+            for(int tier = ModuleTiers.min; tier <= ModuleTiers.max; tier++){
+                int value = tier;
+                row.button(ModuleTiers.label(tier), Styles.flatTogglet, () -> setTierFilter(value))
+                    .growX().group(tiers).update(b -> b.setChecked(tierFilter == value));
+            }
+        }).growX().padBottom(4f).row();
+    }
+
+    /**
+     * Switches the research tier. Clicking the selected tier again clears the filter, so there is
+     * always a way back without hunting for a separate button.
+     */
+    private void setTierFilter(int value){
+        int next = tierFilter == value ? ModuleTiers.all : value;
+        if(tierFilter == next) return;
+        tierFilter = next;
+        if(pane != null) pane.setScrollYForce(0f);
+        rebuild();
     }
 
     /** Switches the catalogue filter; mounting a module keeps the chosen category. */
@@ -558,7 +601,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     }else{
                         armedSlot = armed ? -1 : index;
                         rebuild();
-                        if(!armed && splitScreens()) openCatalogue(false);
+                        if(!armed && splitScreens()) openCatalogue(false, null);
                     }
                 }, weapon != null ? new SlotDrag(weapon) : null);
 
@@ -619,7 +662,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     color = Pal.accent;
                     name = Core.bundle.get("support.category." + anchor.category.name());
                     //on Android the support + is the way into the support catalogue
-                    if(splitScreens()) click = () -> openCatalogue(true);
+                    if(splitScreens()) click = () -> openCatalogue(true, anchor.category);
                 }
 
                 slotBox(supportRow, icon, color, name, boxSize, slotImg,
@@ -1001,11 +1044,12 @@ public class TurretLoadoutDialog extends BaseDialog{
             //ammo is the one rule that filters entries out instead of locking them: the loadout
             //shares a single supply, so an incompatible turret would strand part of it
             if(!unit.ammoCompatible(turret)) continue;
+            if(tierFilter != ModuleTiers.all && ModuleTiers.of(turret) != tierFilter) continue;
             turrets.add(turret);
         }
 
         if(turrets.isEmpty()){
-            lockedLine("@turret.loadout.noavailable");
+            lockedLine(tierFilter == ModuleTiers.all ? "@turret.loadout.noavailable" : "@turret.loadout.notier");
             return;
         }
         turrets.sort((a, b) -> a.size != b.size ? a.size - b.size : a.localizedName.compareTo(b.localizedName));
@@ -1044,11 +1088,12 @@ public class TurretLoadoutDialog extends BaseDialog{
             if(group == null || group.tierCount() == 0) continue;
             //hull compatibility only; the lock marks what has no room right now
             if(!unit.type.hasSlotFor(group.size) || !unit.type.fitsSilhouette(group.size)) continue;
+            if(tierFilter != ModuleTiers.all && !ModuleTiers.hasTier(group, tierFilter)) continue;
             modules.add(group);
         }
 
         if(modules.isEmpty()){
-            lockedLine("@weapon.module.noavailable");
+            lockedLine(tierFilter == ModuleTiers.all ? "@weapon.module.noavailable" : "@turret.loadout.notier");
             return;
         }
 
@@ -1187,11 +1232,12 @@ public class TurretLoadoutDialog extends BaseDialog{
         Seq<Block> walls = new Seq<>(Block.class);
         for(Block block : content.blocks()){
             if(!wallCatalogEligible(block, unit.type)) continue;
+            if(tierFilter != ModuleTiers.all && ModuleTiers.of(block) != tierFilter) continue;
             walls.add(block);
         }
 
         if(walls.isEmpty()){
-            lockedLine("@support.loadout.noavailable");
+            lockedLine(tierFilter == ModuleTiers.all ? "@support.loadout.noavailable" : "@turret.loadout.notier");
             return;
         }
 
@@ -1224,18 +1270,27 @@ public class TurretLoadoutDialog extends BaseDialog{
         return Core.bundle.get("weapon.module.locked.slot");
     }
 
-    /** Support modules, in one collapsible section per effect. */
-    private void rebuildSupportGrid(){
+    /**
+     * Support modules, in one collapsible section per effect.
+     *
+     * @param only when non-null, only this category is offered - the Brocas tab passes
+     *             {@link SupportModuleCategory#mining}
+     */
+    private void rebuildSupportGrid(@Nullable SupportModuleCategory only){
         cardMetrics();
 
         Seq<Block> supports = new Seq<>(Block.class);
         for(Block block : content.blocks()){
+            if(only != null && SupportModuleCategory.of(block) != only) continue;
+            //the Brocas tab owns the mining category: Suporte and Mostrar tudo never list drills
+            if(only == null && SupportModuleCategory.of(block) == SupportModuleCategory.mining) continue;
             if(!supportCatalogEligible(block, unit.type)) continue;
+            if(tierFilter != ModuleTiers.all && ModuleTiers.of(block) != tierFilter) continue;
             supports.add(block);
         }
 
         if(supports.isEmpty()){
-            lockedLine("@support.loadout.noavailable");
+            lockedLine(tierFilter == ModuleTiers.all ? "@support.loadout.noavailable" : "@turret.loadout.notier");
             return;
         }
 

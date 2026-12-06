@@ -17,6 +17,13 @@ public abstract class Ability implements Cloneable{
 
     public void draw(Unit unit){}
 
+    /**
+     * Running strength in [0,1]: 1 while the effect is active, fading to 0 when idle.
+     * Used to loop ambient sounds and fade the hull sprite warmups without restarting
+     * them every tick; default 0 means the module stands silent and cold.
+     */
+    public float feedback(){ return 0f; }
+
     public void death(Unit unit){}
 
     public void created(Unit unit){}

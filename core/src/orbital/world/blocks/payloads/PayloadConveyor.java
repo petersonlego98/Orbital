@@ -249,7 +249,7 @@ public class PayloadConveyor extends Block{
             Draw.reset();
 
             for(int i = 0; i < 4; i++){
-                if(!blends(i)){
+                if(!blends(i) && edgeRegion.found()){
                     Draw.rect(edgeRegion, x, y, i * 90);
                 }
             }

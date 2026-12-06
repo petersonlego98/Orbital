@@ -37,10 +37,11 @@ import static orbital.gen.Tex.*;
  * from the global inventory and a short timed upgrade.
  */
 public class ResearchDialog extends BaseDialog{
-    private static final Color cyan = Color.valueOf("8ddcff");
+    //shared with the construction evolution dialog, which mirrors this screen
+    static final Color cyan = Color.valueOf("8ddcff");
     private static final Color badgeCyan = Color.valueOf("a8e6ff");
-    private static final Color panel = Color.valueOf("1b2b33ff");
-    private static final Color cardBg = Color.valueOf("27373dff");
+    static final Color panel = Color.valueOf("1b2b33ff");
+    static final Color cardBg = Color.valueOf("27373dff");
 
     private enum Category{
         mining(new Color(0xf2a541ff)),
@@ -540,7 +541,7 @@ public class ResearchDialog extends BaseDialog{
     }
 
     /** @return the full amount with a dot every three digits: 70.200. */
-    private static String full(int amount){
+    static String full(int amount){
         String digits = String.valueOf(Math.abs(amount));
         StringBuilder out = new StringBuilder();
         for(int i = 0; i < digits.length(); i++){
@@ -604,8 +605,9 @@ public class ResearchDialog extends BaseDialog{
         return meter;
     }
 
-    /** @return a background with a thick rectangular outline in the given colour. */
-    private static Drawable framed(Drawable base, Color color){
+    /** @return a background with a thick rectangular outline in the given colour. Shared with the
+     * construction evolution dialog so both screens frame their cards the same way. */
+    static Drawable framed(Drawable base, Color color){
         return new BaseDrawable(){
             @Override
             public void draw(float x, float y, float width, float height){

@@ -831,51 +831,39 @@ public class SupportLoadoutTest{
     }
 
     @Test
-    void visualScaleIsDerivedFromMeasuredHullSizes(){
-        //values measured from core/assets/sprites/sprites.aatls; the rule is anchored on them
+    void drawnSizeIsTheDorsalFootprintOnEveryHull(){
+        //values measured from core/assets/sprites/sprites.aatls; kept for reporting
         assertEquals(48f, DorsalVisual.hullPx(UnitTypes.mono), 0.001f);
         assertEquals(48f, DorsalVisual.hullPx(UnitTypes.flare), 0.001f);
         assertEquals(220f, DorsalVisual.hullPx(UnitTypes.quad), 0.001f);
         assertEquals(400f, DorsalVisual.hullPx(UnitTypes.oct), 0.001f);
-        assertEquals(DorsalVisual.smallestHullPx, DorsalVisual.hullPx(UnitTypes.mono), 0.001f);
-        assertEquals(DorsalVisual.largestHullPx, DorsalVisual.hullPx(UnitTypes.oct), 0.001f);
 
-        //every hull uses the derived rule; no hand-tuned per-hull scale remains
         for(UnitType type : air()){
-            assertEquals(1f, type.dorsalVisualTuning, 0.0001f, type.name + " must use the derived scale");
-            assertTrue(DorsalVisual.hullPx(type) >= DorsalVisual.smallestHullPx - 0.01f);
-            assertTrue(DorsalVisual.hullPx(type) <= DorsalVisual.largestHullPx + 0.01f);
+            assertEquals(1f, type.dorsalVisualTuning, 0.0001f, type.name + " must use the shared size rule");
+            for(int size = 1; size <= 5; size++){
+                float px = size * TurretSlot.pxTile;
+                //the sprite is drawn at exactly the square the slot reserves, on every hull
+                assertEquals(DorsalGeometry.footprint(size),
+                    DorsalVisual.scale(type, size, px) * px / DorsalGeometry.pixelsPerWorldUnit(),
+                    0.0001f, type.name + " size " + size + " drawing differs from the slot");
+            }
         }
-
-        //the target shrinks as the hull grows, so a small hull does not get a building glued to it
-        assertTrue(DorsalVisual.targetFraction(UnitTypes.mono, 1) > DorsalVisual.targetFraction(UnitTypes.oct, 1));
-        //a crowded 220px hull shrinks a 3x3 pod more than a 400px hull does
-        assertTrue(DorsalGeometry.turretVisualScale(UnitTypes.quad, 3, 96f)
-            < DorsalGeometry.turretVisualScale(UnitTypes.oct, 3, 96f));
-
-        java.util.Set<Float> distinct = new java.util.HashSet<>();
-        for(UnitType type : air()){
-            if(!type.supportAnchors.isEmpty()) distinct.add(DorsalVisual.scale(type, 3, 96f));
-        }
-        assertTrue(distinct.size() >= 6, "expected a measured per-hull scale curve, got " + distinct);
     }
 
     @Test
-    void everyHullAndModuleSizeStaysInsideTheProportionBand(){
+    void everyHullAndModuleSizeUsesTheSameFootprint(){
         for(UnitType type : air()){
-            float hull = DorsalVisual.hullPx(type);
             for(int size = 1; size <= 5; size++){
-                float target = DorsalVisual.targetFraction(type, size);
-                assertTrue(target >= DorsalVisual.minWidthFraction - 0.0001f
-                    && target <= DorsalVisual.maxWidthFraction + 0.0001f,
-                    type.name + " size " + size + " target out of band");
-
-                float px = size * 32f;
+                float px = size * TurretSlot.pxTile;
                 float scale = DorsalVisual.scale(type, size, px);
-                assertTrue(scale > 0f && scale <= 1f,
-                    type.name + " size " + size + " has an invalid scale");
-                assertTrue(px * scale / hull <= DorsalVisual.maxWidthFraction + 0.001f,
-                    type.name + " size " + size + " draws wider than the band");
+                assertTrue(scale > 0f, type.name + " size " + size + " has an invalid scale");
+
+                //1x1, 2x2, 3x3 keep their proportion: one dorsal tile of 3 world units per side
+                assertEquals(DorsalGeometry.footprint(size),
+                    scale * px / DorsalGeometry.pixelsPerWorldUnit(), 0.0001f,
+                    type.name + " size " + size + " no longer matches its slot");
+                assertEquals(DorsalGeometry.footprint(size + 1) - DorsalGeometry.footprint(size),
+                    DorsalGeometry.dorsalTile, 0.0001f, "each extra block adds one dorsal tile");
             }
         }
         //degenerate inputs fall back to native size instead of dividing by zero
