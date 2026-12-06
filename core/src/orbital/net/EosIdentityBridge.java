@@ -131,14 +131,20 @@ public final class EosIdentityBridge{
             return;
         }
         if(!EosBridge.isAvailable()){
-            //The platform is created later on the game thread. Queue the one-time code so a
-            //fast Play Games callback does not lose the login.
-            Log.info("@ EOS platform not ready yet; queuing Play Games auth code", TAG);
-            pendingAuthCode = authCode;
-            pendingDisplayName = displayName;
-            pendingSuccess = onSuccess;
-            pendingError = onError;
-            return;
+            if(EosBridge.isLibraryLoaded()){
+                //The platform is created later on the game thread. Queue the one-time code so a
+                //fast Play Games callback does not lose the login.
+                Log.info("@ EOS platform not ready yet; queuing Play Games auth code", TAG);
+                pendingAuthCode = authCode;
+                pendingDisplayName = displayName;
+                pendingSuccess = onSuccess;
+                pendingError = onError;
+                return;
+            }
+            //No EOS SDK in this build: the platform is never created, so the queue would hold the
+            //single-use code forever. The cloud account only needs the token, and the Connect
+            //login below is skipped.
+            Log.info("@ EOS SDK not bundled; exchanging the auth code for the cloud account", TAG);
         }
 
         Jval payload = Jval.newObject();
@@ -163,6 +169,8 @@ public final class EosIdentityBridge{
 
                 //CloudSync can authenticate with the same token, independently of EOS login.
                 rememberIdToken(idToken);
+
+                if(!EosBridge.isLibraryLoaded()) return;
 
                 //the EOS SDK is single threaded: the login must run on the game thread,
                 //same as the tick that drives it.

@@ -199,7 +199,7 @@ public final class ExpeditionClock{
         withdrawStartedAt = System.currentTimeMillis();
         if(expired) lastWithdrawn = true;
 
-        ui.announce(expired ? "Prazo da expedição encerrado.\nRetirada forçada de qatia." : "Expedição encerrada.", 3f);
+        ui.announce(expired ? "Prazo da expedição encerrado.\nRetirada forçada de Quatia." : "Expedição encerrada.", 3f);
     }
 
     private static void leaveSector(){

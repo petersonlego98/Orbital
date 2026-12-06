@@ -18,6 +18,19 @@ import static orbital.Vars.*;
  * the module sprite, an always-on name/type label and a floating effect tooltip while inspected.
  */
 public final class LootRenderer{
+    /**
+     * Drop markers must be drawn after the bloom composite ({@code Layer.effect + 0.02f} in
+     * Renderer). Inside the bloom band the additive border and the module sprite add up to one
+     * white blob, hiding the icon art. Keep this above {@link Layer#effect}.
+     */
+    public static final float markerLayer = Layer.flyingUnit + 1f;
+
+    /**
+     * Border pulse rate. Calibrated on the device: this fork's Time.time advances about 30 units
+     * per real second in the render loop, so 1.5 gave a ~0.14s strobe and 0.07 gives a ~3s breath.
+     */
+    private static final float pulseSpeed = 0.07f;
+
     private static final float markerHalf = 14f;
     private static @Nullable DroppedModule inspected;
     private static float inspectTimer;
@@ -59,7 +72,7 @@ public final class LootRenderer{
     /** Called from the draw trigger; queues markers and labels on their own layers. */
     public static void draw(){
         if(!BattleRoyaleMode.active() || BattleRoyaleLoot.all().isEmpty() || Core.camera == null) return;
-        Draw.draw(Layer.effect, LootRenderer::drawMarkers);
+        Draw.draw(markerLayer, LootRenderer::drawMarkers);
         Draw.draw(Layer.playerName + 2, LootRenderer::drawLabels);
     }
 
@@ -70,7 +83,7 @@ public final class LootRenderer{
         for(DroppedModule drop : BattleRoyaleLoot.all()){
             if(!bounds.contains(drop.x, drop.y)) continue;
 
-            float pulse = 0.55f + 0.35f * Mathf.sin(Time.time * 3f + drop.id);
+            float pulse = 0.55f + 0.35f * Mathf.sin(Time.time * pulseSpeed + drop.id);
             float size = markerHalf * 2f;
 
             Draw.color(drop.kind.color, 0.16f);

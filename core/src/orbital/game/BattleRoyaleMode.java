@@ -31,16 +31,29 @@ import static orbital.Vars.*;
 public final class BattleRoyaleMode{
     /** Name used by the Gamemode preset / rules.modeName. */
     public static final String rulesName = "battle-royale";
-    /** Grid size used to dimension the map only. */
+    /** Size of the 8x8 brand grid; the actual layout fits the chosen player count. */
     public static final int grid = 8;
     /** Number of players participating, and of spawn regions. */
     public static int teams = 8;
     /** Size of one cell, in tiles. */
     public static final int cellSize = 64;
-    /** Full map size, in tiles. */
-    public static final int mapSize = grid * cellSize;
+    /**
+     * One player's pocket keeps the 8-player dimensions (2x4 cells). Fewer players therefore get
+     * a smaller sector instead of the same 512x512 arena spread over fewer regions.
+     */
+    public static final int pocketWidth = cellSize * 2, pocketHeight = cellSize * 4;
     /** Regions are laid out to fit the chosen player count. */
     public static int regionColumns = 4, regionRows = 2;
+
+    /** @return sector width in tiles for the current player count. */
+    public static int mapWidth(){
+        return regionColumns * pocketWidth;
+    }
+
+    /** @return sector height in tiles for the current player count. */
+    public static int mapHeight(){
+        return regionRows * pocketHeight;
+    }
     /** Each player starts with one hull; modules are collected from the floor. */
     public static final int squadSize = 1;
     /** Whether empty player slots are driven by the combat AI. */
@@ -90,8 +103,10 @@ public final class BattleRoyaleMode{
     /** @return the centre of a team's spawn region, in world coordinates. */
     public static float[] regionCenter(int index){
         int col = index % regionColumns, row = index / regionColumns;
-        float width = mapSize / (float)regionColumns, height = mapSize / (float)regionRows;
-        return new float[]{(col * width + width / 2f) * tilesize, (row * height + height / 2f) * tilesize};
+        return new float[]{
+            (col * pocketWidth + pocketWidth / 2f) * tilesize,
+            (row * pocketHeight + pocketHeight / 2f) * tilesize
+        };
     }
 
     /**
@@ -150,16 +165,17 @@ public final class BattleRoyaleMode{
                 "name", Core.bundle.get("mode.battleRoyale.map", "Battle Royale Multiplayer"),
                 "author", "Orbital"
             ));
-            battleMap.width = mapSize;
-            battleMap.height = mapSize;
             world.addMapLoader(battleMap, () -> {
                 state.map = battleMap;
-                world.loadGenerator(mapSize, mapSize, tiles -> {
+                world.loadGenerator(mapWidth(), mapHeight(), tiles -> {
                     tiles.fill();
                     generate(tiles);
                 });
             });
         }
+        //the shared Map object is reused across matches, so its size follows the current count
+        battleMap.width = mapWidth();
+        battleMap.height = mapHeight();
         return battleMap;
     }
 
@@ -269,6 +285,9 @@ public final class BattleRoyaleMode{
 
     private static void onNewGame(){
         if(!active()) return;
+
+        Log.info("[battle-royale] @ players, @x@ tile sector (@x@ pockets)",
+            teams, mapWidth(), mapHeight(), regionColumns, regionRows);
 
         //Hosted matches have no local wizard: the fight is live as soon as the map loads.
         if(!setupOpen) battleStarted = true;

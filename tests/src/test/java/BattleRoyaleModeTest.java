@@ -34,6 +34,42 @@ class BattleRoyaleModeTest{
     }
 
     @Test
+    void sectorShrinksWithPlayerCountButEachPocketKeepsItsSize(){
+        try{
+            int soloWidth = 0, soloHeight = 0;
+            for(int count = 1; count <= 8; count++){
+                BattleRoyaleMode.setPlayers(count);
+                assertEquals(BattleRoyaleMode.regionColumns * BattleRoyaleMode.pocketWidth,
+                    BattleRoyaleMode.mapWidth(), "sector width must follow the region layout");
+                assertEquals(BattleRoyaleMode.regionRows * BattleRoyaleMode.pocketHeight,
+                    BattleRoyaleMode.mapHeight(), "sector height must follow the region layout");
+
+                float[] first = BattleRoyaleMode.regionCenter(0);
+                if(BattleRoyaleMode.regionColumns > 1){
+                    float[] next = BattleRoyaleMode.regionCenter(1);
+                    assertEquals(BattleRoyaleMode.pocketWidth * tilesize, next[0] - first[0],
+                        "neighbouring pockets keep the same width");
+                }
+                if(BattleRoyaleMode.regionRows > 1){
+                    float[] below = BattleRoyaleMode.regionCenter(BattleRoyaleMode.regionColumns);
+                    assertEquals(BattleRoyaleMode.pocketHeight * tilesize, below[1] - first[1],
+                        "neighbouring pockets keep the same height");
+                }
+                if(count == 1){
+                    soloWidth = BattleRoyaleMode.mapWidth();
+                    soloHeight = BattleRoyaleMode.mapHeight();
+                }
+            }
+            assertEquals(BattleRoyaleMode.pocketWidth, soloWidth);
+            assertEquals(BattleRoyaleMode.pocketHeight, soloHeight);
+            assertTrue(soloWidth < 512 && soloHeight < 512,
+                "a solo match must not load the full 8-player arena");
+        }finally{
+            BattleRoyaleMode.setPlayers(8);
+        }
+    }
+
+    @Test
     void preSetupFollowsTheSameClosePatternAsTheOtherMenus() throws Exception{
         File src = source("core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java");
         assumeTrue(src != null, "pre-setup source not reachable from this working directory");
@@ -74,10 +110,11 @@ class BattleRoyaleModeTest{
         assertEquals(8, BattleRoyaleMode.grid);
         assertEquals(8, BattleRoyaleMode.teams().length);
         assertEquals(64, BattleRoyaleMode.grid * BattleRoyaleMode.grid);
-        assertEquals(512, BattleRoyaleMode.mapSize);
+        assertEquals(512, BattleRoyaleMode.mapWidth());
+        assertEquals(512, BattleRoyaleMode.mapHeight());
         assertEquals(8, BattleRoyaleMode.regionColumns * BattleRoyaleMode.regionRows);
 
-        Tiles tiles = new Tiles(BattleRoyaleMode.mapSize, BattleRoyaleMode.mapSize);
+        Tiles tiles = new Tiles(BattleRoyaleMode.mapWidth(), BattleRoyaleMode.mapHeight());
         world.tiles = tiles;
         world.beginMapLoad();
         tiles.fill();
@@ -96,8 +133,8 @@ class BattleRoyaleModeTest{
         ObjectSet<String> regions = new ObjectSet<>();
         for(int i = 0; i < BattleRoyaleMode.teams().length; i++){
             float[] centre = BattleRoyaleMode.regionCenter(i);
-            assertTrue(centre[0] > 0f && centre[0] < BattleRoyaleMode.mapSize * tilesize);
-            assertTrue(centre[1] > 0f && centre[1] < BattleRoyaleMode.mapSize * tilesize);
+            assertTrue(centre[0] > 0f && centre[0] < BattleRoyaleMode.mapWidth() * tilesize);
+            assertTrue(centre[1] > 0f && centre[1] < BattleRoyaleMode.mapHeight() * tilesize);
             regions.add((int)centre[0] + ":" + (int)centre[1]);
         }
         assertEquals(8, regions.size, "each team must have its own spawn region");

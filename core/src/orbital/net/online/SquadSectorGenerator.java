@@ -54,7 +54,8 @@ public final class SquadSectorGenerator{
             Blocks.oreGraphite, Blocks.oreSilicon, Blocks.oreMetaglass, Blocks.orePlastanium,
             Blocks.orePhaseFabric, Blocks.oreSurgeAlloy, Blocks.orePyratite, Blocks.oreBlastCompound,
             Blocks.oreOxide, Blocks.oreCarbide, Blocks.oreSporePod, Blocks.orePetronio,
-            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium
+            Blocks.oreBeryllium, Blocks.oreTungsten, Blocks.oreScrap, Blocks.oreCrystalThorium,
+            Blocks.oreFissileMatter, Blocks.oreDormantCyst
         };
 
         for(int i = 0; i < 4; i++){

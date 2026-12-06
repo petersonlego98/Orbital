@@ -4,15 +4,20 @@ import arc.*;
 import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
+import orbital.content.*;
+import orbital.gen.*;
 import orbital.io.*;
+import orbital.type.Sector;
+
+import static orbital.Vars.*;
 
 /**
  * Persistent map of squad (group of up to 4 players) -> unique sector seed.
  *
  * <p>Saved on the server under a single settings key, so a group that reconnects always gets the
- * same sector and two different groups never share one. The seed is derived from the group id and
- * checked against a collision set: if two distinct group ids ever hash to the same seed, a counter
- * is bumped until a free seed is found and the result is persisted immediately.</p>
+ * same sector and two different groups never share one. Sectors are handed out in join order: the
+ * first group gets the first free id. The terrain seed is derived from the group id, with a collision
+ * counter, and the result is persisted immediately.</p>
  */
 public final class SquadSectorRegistry{
     /** Players per squad. */
@@ -71,7 +76,8 @@ public final class SquadSectorRegistry{
         //Create a new squad with a fresh unique seed and its own planet sector.
         String id = newSquadId();
         long seed = freshSeed(id);
-        int sectorId = freshSector(seed);
+        int sectorId = freshSector();
+        if(sectorId < 0) throw new IllegalStateException("no free planet sector for a new squad");
         Squad squad = new Squad(id, seed, sectorId);
         squad.uuids.add(uuid);
         squads.put(id, squad);
@@ -118,17 +124,49 @@ public final class SquadSectorRegistry{
         return id == null ? null : squads.get(id);
     }
 
-    /** @return the planet sector index a squad seed maps to (before collision resolution). */
+    /** @return the planet sector index a squad seed maps to (legacy seeds only). */
     public static int sectorIdForSeed(long seed){
         return (int)Mathf.mod(seed, sectorCount);
     }
 
-    private int freshSector(long seed){
-        int candidate = sectorIdForSeed(seed);
-        while(usedSectors.containsKey(candidate)){
-            candidate = (candidate + 1) % sectorCount;
+    /** Sectors go to groups in the order they enter the server: first free id wins. */
+    private int freshSector(){
+        for(int candidate = 0; candidate < sectorCount; candidate++){
+            if(!usedSectors.containsKey(candidate)) return candidate;
         }
-        return candidate;
+        return -1;
+    }
+
+    /** @return true when squad play locks the map to the sector the player is already in. UI only. */
+    public static boolean travelBlocked(Sector current, Sector target){
+        return current != null && current.squadSeed >= 0 && target != null && target != current;
+    }
+
+    /** @return how many sectors are open without a squad assignment: one per group of 4 players. */
+    public static int openSectors(int players){
+        return Math.max(1, (Math.max(players, 1) + squadSize - 1) / squadSize);
+    }
+
+    /**
+     * @return whether a Quatia sector may be visited. Only the sectors handed out to squads — one
+     * per group of up to 4 players — stay open; the rest of the grid is blocked. The squad's own
+     * sector and the sector already open are exceptions, so a squad never locks itself out.
+     */
+    public static boolean quatiaOpen(Sector sector){
+        if(sector == null || sector.planet != Planets.qatia) return true;
+        if(sector.squadSeed >= 0 || sector == state.rules.sector) return true;
+
+        String uuid = player != null && player.con != null ? player.con.uuid : null;
+        String squadId = uuid == null ? null : SquadAssigner.squadOf(uuid);
+        SquadSectorRegistry registry = OnlineHolder.squads();
+        if(registry != null && squadId != null){
+            return registry.sectorIdFor(squadId) == sector.id;
+        }
+
+        //no squad assignment (offline or single player): a single free sector for up to 4 players,
+//and the planet's start sector always stays reachable
+        int open = openSectors(Groups.player == null ? 1 : Math.max(1, Groups.player.size()));
+        return sector.id < open || sector.id == Planets.qatia.startSector;
     }
 
     private String newSquadId(){
@@ -165,7 +203,7 @@ public final class SquadSectorRegistry{
                     if(entry.value.uuids == null) entry.value.uuids = new Seq<>();
                     //Older registries had no sector assignment; derive a free one from the seed.
                     if(entry.value.sectorId < 0 || entry.value.sectorId >= sectorCount || usedSectors.containsKey(entry.value.sectorId)){
-                        entry.value.sectorId = freshSector(entry.value.seed);
+                        entry.value.sectorId = freshSector();
                     }
                     squads.put(entry.key, entry.value);
                     usedSeeds.put(entry.value.seed, entry.key);

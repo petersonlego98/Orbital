@@ -4,6 +4,7 @@ import orbital.content.UnitTypes;
 import orbital.entities.units.SupportMount;
 import orbital.game.*;
 import orbital.gen.*;
+import orbital.graphics.*;
 import orbital.world.*;
 import org.junit.jupiter.api.*;
 
@@ -19,7 +20,7 @@ class BattleRoyaleLootTest{
 
     @BeforeEach
     void map(){
-        Tiles tiles = new Tiles(BattleRoyaleMode.mapSize, BattleRoyaleMode.mapSize);
+        Tiles tiles = new Tiles(BattleRoyaleMode.mapWidth(), BattleRoyaleMode.mapHeight());
         world.tiles = tiles;
         world.beginMapLoad();
         tiles.fill();
@@ -81,6 +82,13 @@ class BattleRoyaleLootTest{
         DroppedModule last = BattleRoyaleLoot.all().get(BattleRoyaleLoot.all().size - 1);
         assertTrue(last.x >= 0f && last.x <= world.width() * tilesize);
         assertTrue(last.y >= 0f && last.y <= world.height() * tilesize);
+    }
+
+    @Test
+    void dropMarkersAreDrawnAfterTheBloomComposite(){
+        //inside bullet..effect the module sprite was blown out to a single white colour
+        assertTrue(LootRenderer.markerLayer > Layer.effect + 0.02f,
+            "drop icons must keep their artwork outside the bloom band");
     }
 
     @Test

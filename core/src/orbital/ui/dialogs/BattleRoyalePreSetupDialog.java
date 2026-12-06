@@ -2,6 +2,7 @@ package orbital.ui.dialogs;
 
 import arc.*;
 import arc.graphics.*;
+import arc.math.*;
 import arc.scene.*;
 import arc.scene.event.*;
 import arc.scene.style.*;
@@ -34,16 +35,16 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
     public BattleRoyalePreSetupDialog(){
         super("@mode.battleRoyale.setup.title");
         shouldPause = true;
-        cont.top().left().margin(8f);
+        cont.top().center().margin(8f);
 
         //the dialog title already shows the heading; only the close control belongs in the header
         cont.table(header -> {
             header.add().growX();
             header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
-        }).growX().row();
+        }).width(cw()).row();
 
         cont.add("@mode.battleRoyale.setup.players").style(Styles.outlineLabel)
-            .left().growX().wrap().padTop(6f).padBottom(6f).row();
+            .left().width(cw()).wrap().padTop(6f).padBottom(6f).row();
 
         //four per row keeps all eight choices inside a phone's width
         cont.table(grid -> {
@@ -60,7 +61,7 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
                 buttons[count].setChecked(i == players);
                 if(i % 4 == 0) grid.row();
             }
-        }).left().growX().row();
+        }).left().width(cw()).row();
 
         //one option per row: long labels must not run off the screen
         cont.table(choice -> {
@@ -90,7 +91,7 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
                 toggles[2].setChecked(true);
             }).height(38f).growX().pad(3f).get();
             toggles[0].setChecked(true);
-        }).left().growX().row();
+        }).left().width(cw()).row();
 
         //the lobby ID field only matters when joining an existing match
         final TextField[] lobbyField = {null};
@@ -98,7 +99,7 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
             lobby.left();
             lobby.add("@eos.lobby.id").padRight(6f);
             lobbyField[0] = lobby.field("", text -> {}).grow().pad(4f).maxTextLength(128).get();
-        }).left().growX().visible(() -> joinWithId).row();
+        }).left().width(cw()).visible(() -> joinWithId).row();
 
         cont.table(actions -> {
             actions.left();
@@ -107,9 +108,14 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
             actions.button("@mode.battleRoyale.setup.join", Icon.units,
                 () -> joinLobby(lobbyField[0].getText().trim()))
                 .size(220f, 50f).pad(3f).visible(() -> joinWithId);
-        }).left().growX().padTop(12f).row();
+        }).left().width(cw()).padTop(12f).row();
 
         addCloseListener();
+    }
+
+    /** @return the content width in scene units, bounded so the column also fits phones. */
+    private float cw(){
+        return Mathf.clamp(Core.graphics.getWidth() / Scl.scl(1f) * 0.9f, 400f, 760f);
     }
 
     /** Starts the match: locally with bots, or hosted with an EOS lobby for real players. */
