@@ -138,7 +138,14 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
                     }
                 }
 
-                if(state.rules.sector != null && team() == state.rules.defaultTeam) state.rules.sector.info.handleProduction(item, produced);
+                if(state.rules.sector != null && team() == state.rules.defaultTeam){
+                    state.rules.sector.info.handleProduction(item, produced);
+                    //price the cut by the grade the unit carries right after it: the value is a
+                    //sector ledger, so the physical count in the core stays a plain number
+                    if(!net.client()){
+                        state.rules.sector.info.handleOreValue(item, produced, OreTier.of(stack().amount + produced));
+                    }
+                }
 
                 if(core != null && within(core, mineTransferRange) && core.acceptStack(item, produced, this) == produced && offloadImmediately()){
                     //add item to inventory before it is transferred

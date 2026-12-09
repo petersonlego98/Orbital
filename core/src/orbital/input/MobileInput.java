@@ -305,36 +305,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             if(rebuildMode){
                 rebuildMode = false;
             }else if(!player.dead()){
-                for(BuildPlan plan : selectPlans){
-                    Tile tile = plan.tile();
-
-                    //actually place/break all selected blocks
-                    if(tile != null){
-                        if(!plan.breaking){
-                            if(validPlace(plan.x, plan.y, plan.block, plan.rotation, null, true)){
-                                BuildPlan other = getPlan(plan.x, plan.y, plan.block.size, null);
-                                BuildPlan copy = plan.copy();
-                                plan.block.onNewPlan(copy);
-
-                                if(other == null){
-                                    player.unit().addBuild(copy);
-                                }else if(!other.breaking && other.x == plan.x && other.y == plan.y && other.block.size == plan.block.size){
-                                    player.unit().plans().remove(other);
-                                    player.unit().addBuild(copy);
-                                }
-                            }
-
-                            rotation = plan.rotation;
-                        }else{
-                            tryBreakBlock(tile.x, tile.y);
-                        }
-                    }
-                }
-
-                //move all current plans to removal array so they fade out
-                removals.addAll(selectPlans.select(r -> !r.breaking));
-                selectPlans.clear();
-                selecting = false;
+                confirmSelectedPlans();
             }
         }).visible(() -> !selectPlans.isEmpty() || rebuildMode).update(i -> {
             i.getStyle().imageUp = rebuildMode ? Icon.wrench : Icon.ok;
@@ -342,6 +313,46 @@ public class MobileInput extends InputHandler implements GestureListener{
             i.setDisabled(() -> player.dead());
 
         }).name("confirmplace");
+    }
+
+    /** Hands every selected plan to the player's unit, exactly like the confirm button does. */
+    private void confirmSelectedPlans(){
+        for(BuildPlan plan : selectPlans){
+            Tile tile = plan.tile();
+
+            //actually place/break all selected blocks
+            if(tile != null){
+                if(!plan.breaking){
+                    if(validPlace(plan.x, plan.y, plan.block, plan.rotation, null, true)){
+                        BuildPlan other = getPlan(plan.x, plan.y, plan.block.size, null);
+                        BuildPlan copy = plan.copy();
+                        plan.block.onNewPlan(copy);
+
+                        if(other == null){
+                            player.unit().addBuild(copy);
+                        }else if(!other.breaking && other.x == plan.x && other.y == plan.y && other.block.size == plan.block.size){
+                            player.unit().plans().remove(other);
+                            player.unit().addBuild(copy);
+                        }
+                    }
+
+                    rotation = plan.rotation;
+                }else{
+                    tryBreakBlock(tile.x, tile.y);
+                }
+            }
+        }
+
+        //move all current plans to removal array so they fade out
+        removals.addAll(selectPlans.select(r -> !r.breaking));
+        selectPlans.clear();
+        selecting = false;
+    }
+
+    /** Confirms any selected plans, then sends the player's unit to build its nearest queued construction. */
+    private boolean buildNearestPlan(){
+        if(!selectPlans.isEmpty() && !player.dead()) confirmSelectedPlans();
+        return TestFeaturesMoveControl.orderToNearestPlan(player.unit());
     }
 
     public boolean showCancel(){
@@ -361,6 +372,16 @@ public class MobileInput extends InputHandler implements GestureListener{
     @Override
     public void togglePlacementPause(){
         isBuilding = !isBuilding;
+    }
+
+    @Override
+    public void deselectAndBuild(){
+        if(player.dead()) return;
+
+        //drop the armed block without cancelling the queued plans, then go build the nearest one
+        block = null;
+        mode = none;
+        buildNearestPlan();
     }
 
     @Override
@@ -820,6 +841,12 @@ public class MobileInput extends InputHandler implements GestureListener{
             unitTapped = selectedUnit();
             buildingTapped = selectedControlBuild();
 
+            //tap on another area: confirm the placed plans and send the unit to build the nearest one
+            if(!isPlacing() && mode != breaking && linked.build == null && !player.dead() && !canTapPlayer(worldx, worldy) && !checkConfigTap()
+                && buildNearestPlan()){
+                return false;
+            }
+
             //prevent mining if placing/breaking blocks
             if(!tryRepairDerelict(cursor) && !tryStopMine() && !canTapPlayer(worldx, worldy) && !checkConfigTap() && !tileTapped(linked.build) && mode == none && !Core.settings.getBool("doubletapmine")){
                 tryBeginMine(cursor);
@@ -1100,9 +1127,9 @@ public class MobileInput extends InputHandler implements GestureListener{
         @Override
         public boolean scrolled(float amountX, float amountY){
             if(!mobile) return false;
-            //Arc's Android backend puts a vertical wheel in X and leaves Y at zero
-            float wheel = amountX;
-            if(wheel == 0f || state.isMenu() || locked() || player == null || player.dead()) return false;
+            //Arc's Android backend puts a vertical wheel in X, while desktop/some mice put it in Y
+            float wheel = Math.abs(amountY) > Math.abs(amountX) ? amountY : amountX;
+            if(wheel == 0f || state.isMenu() || locked() || player == null) return false;
             //a stale HUD scroll focus must not steal the wheel; only a visible dialog does
             arc.scene.ui.Dialog dialog = scene.getDialog();
             if(dialog != null && dialog.isShown()) return false;

@@ -1,6 +1,7 @@
 package orbital.ui;
 
 import arc.*;
+import arc.func.Boolp;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.graphics.g2d.TextureAtlas.*;
@@ -9,12 +10,15 @@ import arc.scene.ui.Button.*;
 import arc.scene.ui.CheckBox.*;
 import arc.scene.ui.Dialog.*;
 import arc.scene.ui.ImageButton.*;
+import arc.scene.event.Touchable;
+import arc.scene.ui.Label;
 import arc.scene.ui.Label.*;
 import arc.scene.ui.ScrollPane.*;
 import arc.scene.ui.Slider.*;
 import arc.scene.ui.TextButton.*;
 import arc.scene.ui.TextField.*;
 import arc.scene.ui.TreeElement.*;
+import arc.util.Time;
 import orbital.annotations.Annotations.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -474,6 +478,35 @@ public class Styles{
             background = black5;
             over = flatOver;
         }};
+    }
+
+    /** @return a small golden "NEW" tag that blinks slowly, for first-time or newly affordable entries. */
+    public static Label newBadge(){
+        return newBadge(() -> true);
+    }
+
+    /** @return a golden "NEW" tag visible only while {@code shown} holds, blinking slowly. */
+    public static Label newBadge(Boolp shown){
+        return newBadge("NEW", Color.gold, shown);
+    }
+
+    /** @return a blinking tag with custom text and color, for special entries like the free first pad. */
+    public static Label newBadge(String text, Color color){
+        return newBadge(text, color, () -> true);
+    }
+
+    /** @return a blinking tag with custom text and color, visible only while {@code shown} holds. */
+    public static Label newBadge(String text, Color color, Boolp shown){
+        Label label = new Label(text, outlineLabel);
+        label.setFontScale(0.55f);
+        label.touchable = Touchable.disabled;
+        //slow blink: a full sine period takes ~2 seconds at 60fps
+        label.update(() -> {
+            label.color.set(color);
+            label.color.a = shown.get()
+                ? 0.3f + 0.7f * (0.5f + 0.5f * (float)Math.sin(Time.time * 0.05)) : 0f;
+        });
+        return label;
     }
 
     private static Drawable createFlatDown(){

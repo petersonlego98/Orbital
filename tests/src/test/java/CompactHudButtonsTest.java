@@ -26,16 +26,21 @@ public class CompactHudButtonsTest{
         assertFalse(text.contains("if(!android){"),
             "skipping the classic layer on Android would break the Battle Royale HUD");
 
-        for(String name : new String[]{"compact-build", "compact-research", "compact-menu",
+        for(String name : new String[]{"compact-build", "compact-research", "compact-menu", "compact-ok",
             "testfeatures-move-compact", "turret-add", "turret-menu"}){
             assertTrue(text.contains(".name(\"" + name + "\")"), "missing stable name " + name);
         }
 
-        assertTrue(text.contains(".size(48f).padLeft(8f)"), "the Move button should match the other actions");
+        assertTrue(text.contains("\"MOVER\"") && text.contains("\"MINA\""),
+            "the unit panel buttons must carry their short names under the icons");
         assertTrue(text.contains("buildDialog != null && buildDialog.isShown()"),
             "the build button must highlight while the catalogue is open");
         assertTrue(text.contains("ui.research != null && ui.research.isShown()"),
             "the research button must highlight while its dialog is open");
+        assertTrue(text.contains("control.input.deselectAndBuild()"),
+            "the placement bar's third button must deselect and build instead of pausing");
+        assertFalse(text.contains("togglePlacementPause"),
+            "the compact placement bar must no longer offer the pause toggle");
     }
 
     /** The tablet is x86/desktop-only; ARM orders mining from its compact module bar. */

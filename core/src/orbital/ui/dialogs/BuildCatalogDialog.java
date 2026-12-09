@@ -10,6 +10,9 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
+import orbital.content.Blocks;
+import orbital.game.ExpeditionClock;
+import orbital.game.GlobalInventory;
 import orbital.game.TestNewFeaturesMode;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -33,6 +36,7 @@ public class BuildCatalogDialog extends BaseDialog{
     private final ScrollPane pane;
     private final Table[] categoryCards = new Table[Category.all.length];
     private @Nullable BuildingEvolutionDialog evolutionDialog;
+    private @Nullable ConstructionInfoDialog infoDialog;
     private Category category = Category.power;
     private String search = "";
     private float lastPaneWidth = -1f;
@@ -41,9 +45,11 @@ public class BuildCatalogDialog extends BaseDialog{
         super("@settings.constructions");
         cont.top();
 
-        //close and construction evolution live in the header; the footer has no Back or X
+        //info, evolution and close live in the header; the footer has no Back or X
         cont.table(header -> {
             header.top().right();
+            header.button(Icon.info, Styles.clearNonei, this::openConstructionInfo)
+                .size(44f).tooltip("@building.info.title").name("construction-info");
             header.button(Icon.tree, Styles.clearNonei, this::openEvolution)
                 .size(44f).tooltip("@building.level.evolution");
             header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
@@ -122,7 +128,7 @@ public class BuildCatalogDialog extends BaseDialog{
         if(width <= 1f) width = list.getWidth();
         if(width <= 1f) width = Core.graphics.getWidth() - Scl.scl(80f);
         float[] layout = TestFeaturesCatalogDialog.catalogGridLayout(width / scale,
-            mobile ? 112f : 104f, 0f);
+            mobile ? 132f : 124f, 0f);
         int columns = (int)layout[0];
         float cell = layout[1];
 
@@ -160,11 +166,41 @@ public class BuildCatalogDialog extends BaseDialog{
         });
         Image icon = new Image(blockIcon(block));
         icon.touchable = Touchable.disabled;
+        boolean affordable = canAfford(block);
+        if(!affordable) icon.setColor(Color.gray);
         entry.add(icon).size(Math.max(1f, cell - 6f) * 0.72f).row();
         entry.label(() -> block.localizedName == null ? block.name : block.localizedName)
             .style(Styles.outlineLabel).fontScale(0.6f).center().wrap()
             .width(cell - 6f).height(30f);
-        list.add(entry).size(cell).pad(2f);
+
+        boolean freePad = block == Blocks.launchPad && !ExpeditionClock.padFreeUsed();
+        Stack stack = new Stack();
+        stack.add(entry);
+        if(freePad || (affordable && state.stats.placedBlockCount.get(block, 0) == 0)){
+            //first construction the player can pay for: flag it NEW until built once;
+            //the very first expedition pad is free instead, flagged GRÁTIS in green
+            Label badge = freePad ? Styles.newBadge("GRÁTIS", Color.valueOf("52ff52")) : Styles.newBadge();
+            badge.setAlignment(Align.topRight);
+            stack.add(badge);
+        }
+        //info button on the card corner: opens this construction's detail instead of arming it
+        ImageButton info = new ImageButton(Icon.info, Styles.cleari);
+        info.clicked(() -> openConstructionInfo(block));
+        Table corner = new Table();
+        corner.touchable = Touchable.childrenOnly;
+        corner.setFillParent(true);
+        corner.add(info).size(34f).right().bottom().grow();
+        stack.add(corner);
+        list.add(stack).size(cell).pad(2f);
+    }
+
+    /** @return whether the player's core (plus global inventory) covers this block's cost right now. */
+    private static boolean canAfford(Block block){
+        if(block == Blocks.launchPad && !ExpeditionClock.padFreeUsed()) return true;
+
+        Building core = player.core();
+        return core != null && (state.rules.isInfiniteResources(player.team())
+            || GlobalInventory.canPay(core.items, block.requirements, state.rules.buildCostMultiplier, player.team()));
     }
 
     /** Selects a category and refreshes every card's frame so the active one stands out. */
@@ -188,6 +224,18 @@ public class BuildCatalogDialog extends BaseDialog{
                 Draw.reset();
             }
         };
+    }
+
+    /** Opens the detail view of one construction from its card's info button. */
+    private void openConstructionInfo(Block block){
+        if(infoDialog == null) infoDialog = new ConstructionInfoDialog(this::hide);
+        infoDialog.showBlock(block);
+    }
+
+    /** Opens the construction information screen, mirroring the module research button. */
+    private void openConstructionInfo(){
+        if(infoDialog == null) infoDialog = new ConstructionInfoDialog(this::hide);
+        infoDialog.show();
     }
 
     /** Opens the construction evolution screen, mirroring the module research button. */

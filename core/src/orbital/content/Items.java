@@ -12,7 +12,9 @@ public class Items{
     phaseFabric, surgeAlloy, sporePod, sand, blastCompound, pyratite, metaglass,
     beryllium, tungsten, oxide, carbide, fissileMatter, dormantCyst,
     /** The universal ore: the junction of every mineral in Orbital. */
-    petronio;
+    petronio,
+    /** Expedition petronio variants: refine into the ores their module category consumes. */
+    petronioRed, petronioGreen, petronioYellow;
 
     /** All non-hidden resources of the single playable world, used by the universal loadout. */
     public static final Seq<Item> universalItems = new Seq<>();
@@ -161,6 +163,22 @@ public class Items{
             hardness = 6;
             cost = 1.5f;
             healthScaling = 0.2f;
+        }};
+
+        //expedition variants, mineable with mid-tier drills like the common ores were
+        petronioRed = new Item("petronio-red", Color.valueOf("ff2d2d")){{
+            hardness = 1;
+            cost = 1.5f;
+        }};
+
+        petronioGreen = new Item("petronio-green", Color.valueOf("3cff5a")){{
+            hardness = 1;
+            cost = 1.5f;
+        }};
+
+        petronioYellow = new Item("petronio-yellow", Color.valueOf("ffd23b")){{
+            hardness = 1;
+            cost = 1.5f;
         }};
 
         serpuloItems.addAll(

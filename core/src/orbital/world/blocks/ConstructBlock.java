@@ -308,12 +308,12 @@ public class ConstructBlock extends Block{
             if(progress >= 1f || state.rules.infiniteResources){
                 boolean canFinish = !current.isOverPlacementLimit(team);
 
-                //look at leftover resources to consume, get them from the core if necessary, delay building if not
+                //pay leftovers from the core first, then the player's global stash; delay building if neither can pay
                 if(!infinite){
                     for(int i = 0; i < itemsLeft.length; i++){
                         if(itemsLeft[i] > 0){
-                            if(core != null && core.items.has(current.requirements[i].item, itemsLeft[i])){
-                                core.items.remove(current.requirements[i].item, itemsLeft[i]);
+                            if(core != null && GlobalInventory.canPay(core.items, current.requirements[i].item, itemsLeft[i], team)){
+                                GlobalInventory.spend(core.items, current.requirements[i].item, itemsLeft[i], team);
                                 itemsLeft[i] = 0;
                             }else{
                                 canFinish = false;
@@ -324,6 +324,7 @@ public class ConstructBlock extends Block{
                 }
 
                 if(canFinish){
+                    GlobalInventory.persistChanges();
                     if(lastBuilder == null) lastBuilder = builder;
                     if(!net.client()){
                         constructed(tile, current, lastBuilder, (byte)rotation, builder.team, config);
@@ -410,12 +411,14 @@ public class ConstructBlock extends Block{
 
                 int sclamount = Math.round(state.rules.buildCostMultiplier * current.requirements[i].amount);
                 int required = (int)(accumulator[i]); //calculate items that are required now
+                Item item = current.requirements[i].item;
+                int have = inventory.get(item) + GlobalInventory.available(item, team);
 
-                if(inventory.get(current.requirements[i].item) == 0 && sclamount != 0){
+                if(have == 0 && sclamount != 0){
                     maxProgress = 0f;
                 }else if(required > 0){ //if this amount is positive...
                     //calculate how many items it can actually use
-                    int maxUse = Math.min(required, inventory.get(current.requirements[i].item));
+                    int maxUse = Math.min(required, have);
                     //get this as a fraction
                     float fraction = maxUse / (float)required;
 
@@ -424,10 +427,11 @@ public class ConstructBlock extends Block{
 
                     accumulator[i] -= maxUse;
 
-                    //remove stuff that is actually used
+                    //the core pays as the build progresses; global items are paid once it finishes
                     if(remove && !infinite){
-                        inventory.remove(current.requirements[i].item, maxUse);
-                        itemsLeft[i] -= maxUse;
+                        int fromCore = Math.min(maxUse, inventory.get(item));
+                        inventory.remove(item, fromCore);
+                        itemsLeft[i] -= fromCore;
                     }
                 }
                 //else, no items are required yet, so just keep going

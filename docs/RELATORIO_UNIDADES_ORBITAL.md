@@ -352,6 +352,15 @@ Os detalhes visuais do módulo montado estão em
 `RELATORIO_TORRES_COMO_MODULOS.md` (4.7 e 10.2); a ordem de mineração por
 mineral está em `CONTROLES_JOGADOR_E_MODULOS.md` (3.14).
 
+**[FATO]** A carga da unidade é identificada por **nome do minério + T + nível**
+("Cobre T3"), e o nível (T1–T6) vem da **quantidade minerada** — a unidade deixou de
+desenhar o número puro acima de si (`type/UnitType.java`, `drawItems`). O estoque segue
+numérico, mas cada grau tem valor próprio: **T1=1, T2=2, T3=4, T4=8, T5=16, T6=32**, somado
+a um ledger por mineral no setor (`game/SectorInfo.java`, `oreValues`) a cada corte
+(`entities/comp/MinerComp.java`). A implementação está em `type/OreTier.java`, o painel de
+carga do HUD em `ui/fragments/HudFragment.java` (`addCargoTable`) e o registro completo em
+`CONTROLES_JOGADOR_E_MODULOS.md` (3.16).
+
 ---
 
 ## 7. A conversão para o espaço

@@ -121,20 +121,27 @@ class BattleRoyaleModeTest{
         BattleRoyaleMode.generate(tiles);
         world.endMapLoad();
 
-        int cores = 0;
+        int cores = 0, scars = 0, rubble = 0;
         for(Tile t : tiles){
             if(t.build != null && t.build.block == Blocks.coreShard
                 && t.build.tileX() == t.x && t.build.tileY() == t.y){
                 cores++;
             }
+            if(t.floor() == Blocks.craters.asFloor() || t.floor() == Blocks.charr.asFloor()
+                || t.floor() == Blocks.metalFloorDamaged.asFloor()) scars++;
+            if(t.block() == Blocks.boulder) rubble++;
         }
         assertEquals(0, cores, "the battle-royale map must not contain cores");
+        assertTrue(scars > tiles.width * tiles.height / 4, "the sector must read as a battlefield");
+        assertTrue(rubble > 0, "the arena needs rubble left by the fighting");
 
         ObjectSet<String> regions = new ObjectSet<>();
         for(int i = 0; i < BattleRoyaleMode.teams().length; i++){
             float[] centre = BattleRoyaleMode.regionCenter(i);
             assertTrue(centre[0] > 0f && centre[0] < BattleRoyaleMode.mapWidth() * tilesize);
             assertTrue(centre[1] > 0f && centre[1] < BattleRoyaleMode.mapHeight() * tilesize);
+            Tile spawn = tiles.getn((int)centre[0] / tilesize, (int)centre[1] / tilesize);
+            assertNotEquals(Blocks.boulder, spawn.block(), "spawn pockets must stay clear");
             regions.add((int)centre[0] + ":" + (int)centre[1]);
         }
         assertEquals(8, regions.size, "each team must have its own spawn region");

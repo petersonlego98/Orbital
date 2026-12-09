@@ -137,7 +137,7 @@ public final class LootRenderer{
      * WorldLabelComp are compile-time sources only and are not shipped in the packaged jar, so
      * their static helpers cannot be called from regular game code.
      */
-    private static void drawWorldText(String text, float x, float y, float layer, float size){
+    static void drawWorldText(String text, float x, float y, float layer, float size){
         if(text == null || text.isEmpty()) return;
 
         Draw.z(layer);

@@ -373,9 +373,28 @@ public final class BattleRoyaleMode{
         //Only one survivor ends the match. Zero means every squad is still being created
         //(or was wiped out simultaneously), so the fight simply continues.
         if(alive == 1){
+            claimDailyReward();
             Events.fire(new GameOverEvent(last));
             state.gameOver = true;
         }
+    }
+
+    /**
+     * The first finished battle royale of the day pays a guaranteed income, win or lose
+     * (Dark Nebula's Blue Star rule); later matches that day pay nothing extra.
+     */
+    private static void claimDailyReward(){
+        String today = java.time.LocalDate.now().toString();
+        if(today.equals(Core.settings.getString("br-daily-reward-date", ""))) return;
+
+        Core.settings.put("br-daily-reward-date", today);
+        Core.settings.forceSave();
+
+        ItemSeq reward = new ItemSeq();
+        reward.add(Items.copper, 200);
+        reward.add(Items.titanium, 100);
+        GlobalInventory.add(reward);
+        if(ui != null) ui.showInfoToast(Core.bundle.format("br.daily.reward", GlobalInventory.format(reward)), 6f);
     }
 
     /** @return true while a battle-royale map is loaded. */
@@ -434,16 +453,18 @@ public final class BattleRoyaleMode{
         return battleStarted && active();
     }
 
-    /** Generates natural terrain and one open pocket per team region; the map has no cores. */
+    /** Generates a battle-scarred terrain and one open pocket per team region; the map has no cores. */
     public static void generate(Tiles tiles){
         Rand rand = new Rand(showcaseSeed);
 
-        //natural base terrain with soft biome transitions
+        //scorched ground, impact craters and broken plating make the sector read as a battlefield
         for(Tile tile : tiles){
             double n = Simplex.noise2d(showcaseSeed, 3, 0.55, 1f / 90f, tile.x, tile.y);
-            Floor floor = n > 0.25f ? Blocks.stone.asFloor()
-                : n < -0.25f ? Blocks.dirt.asFloor()
-                : Blocks.grass.asFloor();
+            double blast = Simplex.noise2d(showcaseSeed + 1, 4, 0.5f, 1f / 26f, tile.x, tile.y);
+            Floor floor = blast > 0.3f ? Blocks.craters.asFloor()
+                : blast < -0.3f ? Blocks.charr.asFloor()
+                : n > 0.2f ? Blocks.metalFloorDamaged.asFloor()
+                : Blocks.basalt.asFloor();
             tile.setFloor(floor);
             tile.setBlock(Blocks.air);
             tile.setOverlay(Blocks.air);
@@ -453,6 +474,13 @@ public final class BattleRoyaleMode{
         for(int i = 0; i < teams; i++){
             float[] centre = regionCenter(i);
             int cx = (int)(centre[0] / tilesize), cy = (int)(centre[1] / tilesize);
+
+            //rubble from the fighting; the spawn pocket below clears anything that lands inside it
+            for(int k = 0; k < 12; k++){
+                int rx = cx + rand.random(-pocketWidth / 2, pocketWidth / 2 - 1);
+                int ry = cy + rand.random(-pocketHeight / 2, pocketHeight / 2 - 1);
+                if(tiles.in(rx, ry)) tiles.getn(rx, ry).setBlock(Blocks.boulder);
+            }
 
             for(int y = cy - 12; y <= cy + 12; y++){
                 for(int x = cx - 12; x <= cx + 12; x++){

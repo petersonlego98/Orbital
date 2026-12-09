@@ -122,6 +122,20 @@ public class BuildMenuPreferenceTest{
     }
 
     @Test
+    void theLaunchPadsAreNamedExpedition() throws Exception{
+        String[] files = {
+            "bundles/bundle.properties", "bundles/bundle_pt_BR.properties"
+        };
+        for(String file : files){
+            String content = java.nio.file.Files.readString(Path.of(file));
+            assertTrue(content.contains("block.launch-pad.name = Expedição"),
+                "missing expedition name for the legacy launch pad in " + file);
+            assertTrue(content.contains("block.advanced-launch-pad.name = Expedição"),
+                "missing expedition name for the advanced launch pad in " + file);
+        }
+    }
+
+    @Test
     void theClassicPaletteIsHiddenOnTheCompactHud() throws Exception{
         File src = source("core/src/orbital/ui/fragments/PlacementFragment.java");
         assumeTrue(src != null, "palette source not reachable from this working directory");

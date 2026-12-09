@@ -1873,7 +1873,8 @@ public class UnitType extends UnlockableContent implements Senseable{
             size, size);
 
             if(unit.isLocal() && !renderer.pixelate){
-                Fonts.outline.draw(unit.stack.amount + "",
+                //the load reads as "ore name + grade"; the grade (T) comes from how much was mined
+                Fonts.outline.draw(OreTier.label(unit.item(), unit.stack.amount),
                 unit.x + Angles.trnsx(unit.rotation + 180f, itemOffsetY),
                 unit.y + Angles.trnsy(unit.rotation + 180f, itemOffsetY) - 3,
                 Pal.accent, 0.25f * unit.itemTime / Scl.scl(1f), false, Align.center

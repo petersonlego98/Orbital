@@ -23,7 +23,7 @@ buildscript{
     dependencies{
         classpath arcModule(":extensions:packer")
         classpath arcModule(":arc-core")
-        classpath "com.android.tools.build:gradle:8.6.1"
+        classpath "com.android.tools.build:gradle:8.13.2"
     }
 }
 

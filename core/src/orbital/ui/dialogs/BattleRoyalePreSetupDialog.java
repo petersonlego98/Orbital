@@ -200,7 +200,10 @@ public class BattleRoyalePreSetupDialog extends BaseDialog{
             return;
         }
         if(attempt >= 60){
-            ui.showInfo("@eos.lobby.login");
+            //a failed wait must not latch the dialog into "sign in" forever: allow another attempt
+            signInRequested = false;
+            String detail = EosIdentityBridge.lastLoginError();
+            ui.showInfo("@eos.lobby.login" + (detail == null ? "" : "\n" + detail));
             return;
         }
         Time.runTask(0.25f, () -> waitForEosLogin(action, attempt + 1));

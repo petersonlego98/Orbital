@@ -16,6 +16,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.game.EventType.*;
+import orbital.game.ExpeditionClock;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.logic.*;
@@ -166,6 +167,12 @@ public class LaunchPad extends Block{
 
             if(!state.isCampaign() || net.client() || team != player.team()) return;
 
+            if(block == Blocks.launchPad){
+                table.row();
+                table.add("Destino: Expedição (Gier)").pad(4).wrap().width(200f).left();
+                return;
+            }
+
             table.row();
             table.label(() -> {
                 Sector dest = state.rules.sector == null ? null : state.rules.sector.info.destination;
@@ -185,6 +192,16 @@ public class LaunchPad extends Block{
         public void buildConfiguration(Table table){
             if(!state.isCampaign() || net.client()){
                 deselect();
+                return;
+            }
+
+            if(block == Blocks.launchPad){
+                //the legacy pad is the expedition launcher: it sends the unit and core to Gier
+                //instead of picking an item destination sector
+                table.button("Expedição", Icon.upOpen, Styles.cleart, () -> {
+                    deselect();
+                    ExpeditionClock.launchExpedition(state.rules.sector);
+                }).size(150f, 44f);
                 return;
             }
 

@@ -1,12 +1,14 @@
 package orbital.input;
 
 import arc.Core;
+import arc.graphics.g2d.TextureRegion;
 import arc.math.*;
 import arc.math.geom.Vec2;
 import arc.struct.Seq;
 import arc.util.*;
 import arc.util.Nullable;
 import orbital.core.World;
+import orbital.entities.units.BuildPlan;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.world.*;
@@ -109,6 +111,13 @@ public final class TestFeaturesMoveControl{
         }
     }
 
+    /** Confirms and dispatches the planned route. */
+    public static void confirmMove(){
+        if(!awaitingDestination() || stops.isEmpty()) return;
+        awaitingDestination = false;
+        dispatch(playerUnit());
+    }
+
     public static void cancelMove(){
         awaitingDestination = false;
         stops.clear();
@@ -207,7 +216,28 @@ public final class TestFeaturesMoveControl{
     public static boolean tappedUnit(float x, float y, int count){
         if(!compactControls() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
         Unit unit = playerUnit();
-        return unit != null && unit.within(Core.input.mouseWorld(x, y), Math.max(unit.hitSize / 2f, 17f) + 6f);
+        if(unit == null) return false;
+        Vec2 point = Core.input.mouseWorld(x, y);
+        return withinSprite(unit, point.x, point.y);
+    }
+
+    /**
+     * @return whether a world point lands on the unit's drawn sprite, rotated with it.
+     * The hit area is the sprite rectangle itself, with no halo around it.
+     */
+    public static boolean withinSprite(Unit unit, float worldx, float worldy){
+        TextureRegion region = unit.type.region;
+        if(region == null || !region.found()) return unit.within(worldx, worldy, unit.hitSize / 2f);
+
+        float hw = region.width * region.scl() / 2f, hh = region.height * region.scl() / 2f;
+        if(unit.type.outlineRegion != null && unit.type.outlineRegion.found()){
+            hw = Math.max(hw, unit.type.outlineRegion.width * unit.type.outlineRegion.scl() / 2f);
+            hh = Math.max(hh, unit.type.outlineRegion.height * unit.type.outlineRegion.scl() / 2f);
+        }
+
+        //the body is drawn rotated by rotation - 90, so bring the point into that same frame
+        Tmp.v1.set(worldx - unit.x, worldy - unit.y).rotate(-(unit.rotation - 90f));
+        return Math.abs(Tmp.v1.x) <= hw && Math.abs(Tmp.v1.y) <= hh;
     }
 
     /**
@@ -232,9 +262,12 @@ public final class TestFeaturesMoveControl{
             return true;
         }
 
+        boolean wasBarOpen = moduleBarOpen;
         boolean tapped = tappedUnit(x, y, count);
         select(tapped ? playerUnit() : null);
-        return tapped;
+        //Closing the compact module bar must consume the tap so MobileInput.tap() does not fall
+        //through to tryStopMine() and cancel an active mining order.
+        return tapped || wasBarOpen;
     }
 
     /**
@@ -274,6 +307,29 @@ public final class TestFeaturesMoveControl{
             bestDst = dst;
         }
         return best;
+    }
+
+    /**
+     * Sends {@code unit} to its closest queued build plan, so a tap on another area starts the
+     * construction instead of leaving the placed plan waiting out of build range.
+     * @return false when the unit has no queued plan.
+     */
+    public static boolean orderToNearestPlan(Unit unit){
+        if(unit == null || unit.dead || !unit.isValid() || unit.plans == null || unit.plans.size == 0) return false;
+
+        BuildPlan best = null;
+        float bestDst = Float.MAX_VALUE;
+        for(BuildPlan plan : unit.plans){
+            float dst = plan.dst2(unit);
+            if(dst < bestDst){
+                bestDst = dst;
+                best = plan;
+            }
+        }
+        if(best == null) return false;
+
+        order(unit, new Vec2(best.x * tilesize + tilesize / 2f, best.y * tilesize + tilesize / 2f));
+        return true;
     }
 
     /** Sends {@code unit} to {@code pos} as a one-stop route. */

@@ -12,8 +12,9 @@ import static arc.Core.settings;
  * {@link #x86} under Settings &gt; Advanced Graphics.</p>
  *
  * <p>The value is read in {@link Vars#loadSettings()}, before {@code Vars.mobile} is resolved, and
- * changing it at runtime needs a restart: the HUD, the menu and the Android orientation are all
- * built once from {@code mobile}/{@code desktopUI}.</p>
+ * changing it at runtime needs a restart because the HUD and menu are built once. Android screen
+ * orientation is independent of this preference: it is portrait in normal play and landscape only
+ * in Battle Royale, whatever the device or ABI.</p>
  */
 public final class UiLayoutPreference{
     /** Settings key holding the requested layout. */

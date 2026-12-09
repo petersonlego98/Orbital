@@ -6,6 +6,7 @@ import orbital.game.*;
 import orbital.gen.*;
 import orbital.input.TestFeaturesMoveControl;
 import orbital.world.Tile;
+import orbital.entities.units.BuildPlan;
 import orbital.world.blocks.defense.turrets.Turret;
 import org.junit.jupiter.api.*;
 
@@ -103,6 +104,40 @@ public class TestFeaturesMoveControlTest{
 
         pilotUnit.set(500f, 500f);
         assertNull(TestFeaturesMoveControl.destination(pilotUnit), "arriving must end the walk");
+    }
+
+    @Test
+    void unitTapOnlyHitsTheDrawnSprite(){
+        //mirrors the production fallback: no loaded sprite region means the hitbox itself
+        float hw = pilotUnit.type.region == null || !pilotUnit.type.region.found()
+            ? pilotUnit.hitSize / 2f
+            : pilotUnit.type.region.width * pilotUnit.type.region.scl() / 2f;
+        float hh = pilotUnit.type.region == null || !pilotUnit.type.region.found()
+            ? pilotUnit.hitSize / 2f
+            : pilotUnit.type.region.height * pilotUnit.type.region.scl() / 2f;
+
+        assertTrue(TestFeaturesMoveControl.withinSprite(pilotUnit, pilotUnit.x, pilotUnit.y),
+            "the sprite centre must hit");
+        assertTrue(TestFeaturesMoveControl.withinSprite(pilotUnit, pilotUnit.x + hw * 0.5f, pilotUnit.y),
+            "still inside the drawing must hit");
+        assertFalse(TestFeaturesMoveControl.withinSprite(pilotUnit, pilotUnit.x + hw + 10f, pilotUnit.y),
+            "past the drawing edge must miss, with no generous halo");
+        assertFalse(TestFeaturesMoveControl.withinSprite(pilotUnit, pilotUnit.x, pilotUnit.y + hh + 10f),
+            "past the drawing edge must miss vertically too");
+    }
+
+    @Test
+    void aTapElsewhereSendsTheUnitToItsNearestQueuedPlan(){
+        assertFalse(TestFeaturesMoveControl.orderToNearestPlan(pilotUnit), "no plan, no order");
+
+        pilotUnit.addBuild(new BuildPlan(60, 60, 0, Blocks.launchPad, null));
+        assertTrue(TestFeaturesMoveControl.orderToNearestPlan(pilotUnit),
+            "a queued plan must send the unit to build it");
+
+        Vec2 dest = TestFeaturesMoveControl.destination(pilotUnit);
+        assertNotNull(dest);
+        assertEquals(60 * tilesize + tilesize / 2f, dest.x, 0.01f);
+        assertEquals(60 * tilesize + tilesize / 2f, dest.y, 0.01f);
     }
 
     @Test

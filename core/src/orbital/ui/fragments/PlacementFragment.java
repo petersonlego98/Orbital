@@ -286,6 +286,14 @@ public class PlacementFragment{
         return blockFrame.getHeight() / Math.max(0.01f, Scl.scl(1f));
     }
 
+    /** @return whether this block is a first construction the player can pay for right now. */
+    private boolean showNewBlock(Block block){
+        if(state.stats.placedBlockCount.get(block, 0) > 0) return false;
+        Building core = player.core();
+        return core != null && (state.rules.isInfiniteResources(player.team()) || state.rules.infiniteResources
+            || GlobalInventory.canPay(core.items, block.requirements, state.rules.buildCostMultiplier, player.team()));
+    }
+
     public void build(Group parent){
         parent.fill(full -> {
             toggler = full;
@@ -314,7 +322,9 @@ public class PlacementFragment{
                             blockTable.row();
                         }
 
-                        ImageButton button = blockTable.button(new TextureRegionDrawable(block.uiIcon), Styles.selecti, () -> {
+                        Stack stack = new Stack();
+                        ImageButton button = new ImageButton(new TextureRegionDrawable(block.uiIcon), Styles.selecti);
+                        button.clicked(() -> {
                             if(unlocked(block)){
                                 if((Core.input.keyDown(KeyCode.shiftLeft) || Core.input.keyDown(KeyCode.controlLeft)) && Fonts.getUnicode(block.name) != 0){
                                     Core.app.setClipboardText((char)Fonts.getUnicode(block.name) + "");
@@ -324,12 +334,21 @@ public class PlacementFragment{
                                     selectedBlocks.put(currentCategory, control.input.block);
                                 }
                             }
-                        }).size(46f).group(group).name("block-" + block.name).get();
+                        });
                         button.resizeImage(iconMed);
+                        stack.add(button);
+                        Label badge = block == Blocks.launchPad
+                            ? Styles.newBadge("GRÁTIS", Color.valueOf("52ff52"), () -> !ExpeditionClock.padFreeUsed())
+                            : Styles.newBadge(() -> showNewBlock(block));
+                        badge.setAlignment(Align.topRight);
+                        stack.add(badge);
+                        group.add(button);
+                        blockTable.add(stack).size(46f).name("block-" + block.name);
 
                         button.update(() -> { //color unplacable things gray
                             Building core = player.core();
-                            Color color = (state.rules.isInfiniteResources(player.team()) || (core != null && (core.items.has(block.requirements, state.rules.buildCostMultiplier) || state.rules.infiniteResources))) && player.isBuilder() ? Color.white : Color.gray;
+                            boolean free = block == Blocks.launchPad && !ExpeditionClock.padFreeUsed();
+                            Color color = (free || state.rules.isInfiniteResources(player.team()) || (core != null && (GlobalInventory.canPay(core.items, block.requirements, state.rules.buildCostMultiplier, player.team()) || state.rules.infiniteResources))) && player.isBuilder() ? Color.white : Color.gray;
                             button.forEach(elem -> elem.setColor(color));
                             button.setChecked(control.input.block == block);
 

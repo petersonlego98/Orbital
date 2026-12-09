@@ -57,6 +57,17 @@ public class Logic implements ApplicationListener{
 
                 if(event.team == state.rules.defaultTeam){
                     state.stats.placedBlockCount.increment(event.tile.block());
+
+                    //the first legacy launch pad is free: refund its cost once, when the build finishes
+                    if(event.tile.block() == Blocks.launchPad && !ExpeditionClock.padFreeUsed()){
+                        ExpeditionClock.usePadFree();
+                        var core = state.rules.defaultTeam.core();
+                        if(core != null){
+                            for(ItemStack stack : event.tile.block().requirements){
+                                core.items.add(stack.item, Math.round(stack.amount * state.rules.buildCostMultiplier));
+                            }
+                        }
+                    }
                 }
             }
         });

@@ -65,6 +65,8 @@ public class HudFragment{
     private @Nullable Table upgradeNotice;
     private @Nullable String upgradeSignature;
     private float upgradeClock;
+    private float upgradeVisibleTimer;
+    private static final float upgradeNoticeDurationSeconds = 5f;
 
     private Seq<Block> blocksOut = new Seq<>();
     private Table hudLabel;
@@ -137,6 +139,23 @@ public class HudFragment{
 
     private static ObjectSet<String> favoriteBlocks = new ObjectSet<>();
     private static String lastFavorited = null;
+
+    /**
+     * HUD icon button with a very short synonym under it, so each button reads without a tooltip.
+     * The icon stays on top and keeps its original style and size.
+     * @return the button cell, so callers keep their name/tooltip/visible chains.
+     */
+    private Cell<ImageButton> addNamedButton(Table cont, Drawable icon, String synonym, ImageButtonStyle style, float size, Runnable listener){
+        Table box = new Table();
+        Cell<ImageButton> cell = box.button(icon, style, size, listener).center();
+        box.row();
+        Label label = new Label(synonym, Styles.outlineLabel);
+        label.setFontScale(0.65f);
+        box.add(label).center();
+        //the clickable area keeps the button size plus the label row, with a little air on the sides
+        cont.add(box).size(size + 12f, size + 14f).center();
+        return cell;
+    }
 
     private void addBlockSelection(Table cont){
         Table blockSelection = new Table();
@@ -363,6 +382,7 @@ public class HudFragment{
             turretBarUnit = null;
             turretBarSignature = Long.MIN_VALUE;
             upgradeSignature = null;
+            upgradeVisibleTimer = 0f;
             showHudText = false;
             compactBuildOpen = false;
             compactEditorOpen = false;
@@ -448,20 +468,18 @@ public class HudFragment{
                 //Battle royale keeps only the menu button; the other top tools stay hidden.
                 tools.visible(() -> !BattleRoyaleMode.active());
                 float iconSize = 44f;
-                tools.button(Icon.tree, Styles.clearNonei, iconSize, () -> ui.research.show())
+                addNamedButton(tools, Icon.tree, "PESQ", Styles.clearNonei, iconSize, () -> ui.research.show())
                     .name("research-pinned")
-                    .tooltip("@research")
-                    .padRight(6f);
+                    .tooltip("@research");
 
-                tools.button(Icon.lockOpen, Styles.clearNoneTogglei, iconSize,
+                addNamedButton(tools, Icon.lockOpen, "FIXA", Styles.clearNoneTogglei, iconSize,
                     orbital.input.FixedCameraControl::toggle)
                     .name("fixed-camera-toggle")
                     .visible(() -> !TestNewFeaturesMode.active())
                     .tooltip("@fixedcamera.toggle")
-                    .update(b -> b.setChecked(orbital.input.FixedCameraControl.enabled()))
-                    .padRight(6f);
+                    .update(b -> b.setChecked(orbital.input.FixedCameraControl.enabled()));
 
-                tools.button(Icon.move, Styles.clearNonei, iconSize,
+                addNamedButton(tools, Icon.move, "MOVER", Styles.clearNonei, iconSize,
                     orbital.input.FixedCameraControl::armMove)
                     .name("fixed-camera-move")
                     .tooltip("@fixedcamera.move")
@@ -530,9 +548,9 @@ public class HudFragment{
 
                     ImageButtonStyle style = Styles.clearNonei;
 
-                    select.button(Icon.menu, style, ui.paused::show).name("menu")
+                    addNamedButton(select, Icon.menu, "MENU", style, dsize, ui.paused::show).name("menu")
                         .visible(() -> !TestNewFeaturesMode.active());
-                    flip = select.button(Icon.upOpen, style, () -> {
+                    flip = addNamedButton(select, Icon.upOpen, "MENUS", style, dsize, () -> {
                         if(Core.settings.getBool("console")){
                             ui.consolefrag.toggleMobile();
                         }else{
@@ -549,7 +567,7 @@ public class HudFragment{
                     flip.name = "flip";
                     flip.visible(() -> !BattleRoyaleMode.active());
 
-                    select.button(Icon.pause, style, () -> {
+                    addNamedButton(select, Icon.pause, "PAUSA", style, dsize, () -> {
                         if(net.active()){
                             ui.listfrag.toggle();
                         }else if(!state.rules.pauseDisabled){
@@ -565,7 +583,7 @@ public class HudFragment{
                         }
                     });
 
-                    select.button(Icon.chat, style,() -> {
+                    addNamedButton(select, Icon.chat, "CHAT", style, dsize, () -> {
                         if(net.active() && mobile){
                             if(ui.chatfrag.shown()){
                                 ui.chatfrag.hide();
@@ -675,6 +693,10 @@ public class HudFragment{
                 //the unit icon and its health bar (see makeStatusTable). A separate cell here
                 //always left a gap, so no menu button is added to this outer table.
             }).width(dsize * 5 + 4f).name("statustable");
+
+            wavesMain.row();
+
+            addCargoTable(wavesMain.table().width(dsize * 5f + 4f).left().get());
 
             wavesMain.row();
 
@@ -960,14 +982,24 @@ public class HudFragment{
      * status box, build button, two core readouts, research and the corner menu.
      */
     /** A non-blocking prompt shown while the unit's destination is being picked. */
-    private void buildMoveHint(Group parent){        parent.fill(t -> {
+    private void buildMoveHint(Group parent){
+        parent.fill(t -> {
             t.name = "move-destination-hint";
-            t.top().touchable = Touchable.disabled;
+            t.top().touchable = Touchable.childrenOnly;
             t.visible(() -> shown() && !state.isMenu() && orbital.input.TestFeaturesMoveControl.awaitingDestination());
             t.table(Styles.black6, box -> {
+                box.touchable = Touchable.enabled;
                 box.label(orbital.input.TestFeaturesMoveControl::hintText)
                     .style(Styles.outlineLabel).color(Pal.accent).pad(6f)
-                    .with(l -> l.setFontScale(0.85f));
+                    .with(l -> l.setFontScale(0.85f)).row();
+                box.table(actions -> {
+                    actions.defaults().height(40f).pad(4f);
+                    actions.button("@confirm", Icon.ok, Styles.defaultt, orbital.input.TestFeaturesMoveControl::confirmMove)
+                        .minWidth(120f)
+                        .visible(() -> orbital.input.TestFeaturesMoveControl.stopCount() > 0);
+                    actions.button("@cancel", Icon.cancel, Styles.defaultt, orbital.input.TestFeaturesMoveControl::cancelMove)
+                        .minWidth(120f);
+                }).padTop(4f).padBottom(4f);
             //sit below the upgrade notice; both share this top-centre slot on the compact HUD
             }).padTop(compactHudActive() ? 270f : 44f);
         });
@@ -982,13 +1014,16 @@ public class HudFragment{
         parent.fill(t -> {
             t.name = "upgrade-notice";
             t.top().touchable = Touchable.disabled;
-            t.visible(() -> shown() && !state.isMenu() && player != null && !netServer.isWaitingForPlayers());
+            t.visible(() -> shown() && !state.isMenu() && player != null && !netServer.isWaitingForPlayers() && upgradeVisibleTimer > 0f);
 
             upgradeNotice = new Table();
             //on the compact HUD the top corners hold the status, menu and core readouts;
             //drop the notice below them so it cannot cover those widgets
             t.add(upgradeNotice).padTop(compactHudActive() ? 210f : 44f);
             t.update(() -> {
+                if(upgradeVisibleTimer > 0f){
+                    upgradeVisibleTimer = Math.max(0f, upgradeVisibleTimer - Math.min(Core.graphics.getDeltaTime(), 0.1f));
+                }
                 upgradeClock += Time.delta;
                 if(upgradeClock < 0.5f) return;
                 upgradeClock = 0f;
@@ -1010,7 +1045,11 @@ public class HudFragment{
         upgradeSignature = signature.toString();
 
         upgradeNotice.clear();
-        if(options.isEmpty()) return;
+        if(options.isEmpty()){
+            upgradeVisibleTimer = 0f;
+            return;
+        }
+        upgradeVisibleTimer = upgradeNoticeDurationSeconds;
 
         upgradeNotice.background(Styles.black6);
         upgradeNotice.margin(6f);
@@ -1045,28 +1084,30 @@ public class HudFragment{
             t.table(row -> {
                 row.add(makeStatusTable(false)).left();
                 //main menu / settings / exit, right next to the unit box instead of the far corner
-                row.button(Icon.menu, Styles.cleari, 56f, this::showCompactMenu)
-                    .name("compact-menu").tooltip("@menu").padLeft(6f);
+                addNamedButton(row, Icon.menu, "MENU", Styles.cleari, 56f, this::showCompactMenu)
+                    .name("compact-menu").tooltip("@menu");
             }).left().row();
+            //the load of the selected unit, right under the status box
+            addCargoTable(t.table().left().get());
+            t.row();
+            //the expedition deadline and the cargo-collection button, also on Android
+            addExpeditionTable(t.table().left().get());
+            t.row();
             //build icon with the placement actions attached right under it
             t.table(actions -> {
                 actions.top().left();
-                actions.button(Icon.hammer, Styles.cleari, 56f, this::openBuildCatalog)
+                addNamedButton(actions, Icon.hammer, "CONSTR", Styles.cleari, 56f, this::openBuildCatalog)
                     .name("compact-build").tooltip("@settings.constructions")
                     .update(b -> b.setColor((buildDialog != null && buildDialog.isShown())
                         || control.input.block != null ? Pal.accent : Color.white)).row();
 
                 actions.table(place -> {
                     place.visible(() -> control.input.showCancel());
-                    place.button(Icon.cancel, Styles.cleari, 56f, () -> control.input.cancelPlacement())
+                    addNamedButton(place, Icon.cancel, "CANC", Styles.cleari, 56f, () -> control.input.cancelPlacement())
                         .name("compact-cancel").tooltip("@close");
-                    place.button(Icon.pause, Styles.clearTogglei, 56f, () -> control.input.togglePlacementPause())
-                        .name("compact-pause")
-                        .checked(b -> {
-                            boolean paused = !control.input.isBuilding;
-                            b.getStyle().imageUp = !paused ? Icon.pause : Icon.play;
-                            return paused;
-                        });
+                    //instead of pausing, this deselects the block and sends the unit to build the placed plans
+                    addNamedButton(place, Icon.ok, "OK", Styles.cleari, 56f, () -> control.input.deselectAndBuild())
+                        .name("compact-ok");
                 }).left();
             }).top().left().padTop(6f);
         });
@@ -1126,7 +1167,7 @@ public class HudFragment{
             t.name = "compact-research";
             t.bottom().left().marginBottom(12f).marginLeft(10f);
             t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
-            t.button(Icon.tree, Styles.cleari, 56f, () -> ui.research.show())
+            addNamedButton(t, Icon.tree, "PESQ", Styles.cleari, 56f, () -> ui.research.show())
                 .name("compact-research").tooltip("@research")
                 .update(b -> b.setColor(ui.research != null && ui.research.isShown()
                     ? Pal.accent : Color.white));
@@ -1159,25 +1200,35 @@ public class HudFragment{
                 header.left();
                 //no title here: the strip stays compact and the module cells own the space
                 //same order as the classic panel: select the unit, press Move, tap a destination
-                header.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMove)
+                Table moveBox = new Table();
+                moveBox.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMove)
                     .name("testfeatures-move-compact")
                     .tooltip("@testfeatures.move.tooltip")
-                    .visible(() -> orbital.input.TestFeaturesMoveControl.selected())
                     .update(b -> {
                         boolean awaiting = orbital.input.TestFeaturesMoveControl.awaitingDestination();
                         b.setChecked(awaiting);
                         b.setColor(awaiting ? Pal.accent : Color.white);
                     })
-                    .size(48f).padLeft(8f);
+                    .size(48f);
+                moveBox.row();
+                Label moveLabel = new Label("MOVER", Styles.outlineLabel);
+                moveLabel.setFontScale(0.65f);
+                moveBox.add(moveLabel).center();
+                header.add(moveBox).visible(() -> orbital.input.TestFeaturesMoveControl.selected()).padLeft(8f);
 
                 //ARM has no command tablet: the ore chooser lives here next to Move
-                header.button(Icon.icons.get("production", Icon.cancel), Styles.clearTogglei, () -> {
+                Table mineBox = new Table();
+                mineBox.button(Icon.icons.get("production", Icon.cancel), Styles.clearTogglei, () -> {
                     Unit unit = TestNewFeaturesMode.playerUnit();
                     if(unit != null) new MiningOrderDialog(unit, item -> mineCompact(unit, item)).show();
                 }).name("testfeatures-mine-compact")
                     .tooltip("@tablet.order.mine")
-                    .visible(() -> orbital.input.TestFeaturesMoveControl.selected())
-                    .size(48f).padLeft(8f);
+                    .size(48f);
+                mineBox.row();
+                Label mineLabel = new Label("MINA", Styles.outlineLabel);
+                mineLabel.setFontScale(0.65f);
+                mineBox.add(mineLabel).center();
+                header.add(mineBox).visible(() -> orbital.input.TestFeaturesMoveControl.selected()).padLeft(8f);
                 panel.add(header).left().row();
 
                 Table bar = new Table();
@@ -1918,12 +1969,12 @@ public class HudFragment{
         if(!BattleRoyaleMode.active()){
             //a slot is only free when no turret and no plate sits in it
             if(unit.mountedTurrets() + unit.wallMounts.length < unit.type.turretSlots.size){
-                modules.add(actionCell(unit, Icon.add, Core.bundle.get("turret.loadout.add")))
+                modules.add(actionCell(unit, Icon.add, "ADD", Core.bundle.get("turret.loadout.add")))
                     .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("turret.loadout.add"))
                     .name("turret-add");
             }
 
-            modules.add(actionCell(unit, Icon.hammer, Core.bundle.get("turret.loadout.title")))
+            modules.add(actionCell(unit, Icon.hammer, "MODS", Core.bundle.get("turret.loadout.title")))
                 .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("turret.loadout.title"))
                 .name("turret-menu");
         }
@@ -2005,11 +2056,16 @@ public class HudFragment{
         }}.show();
     }
 
-    private Table actionCell(Unit unit, Drawable icon, String tooltip){
+    private Table actionCell(Unit unit, Drawable icon, String name, String tooltip){
         Table cell = new Table();
         cell.background(Styles.black3);
-        cell.button(icon, Styles.clearNonei, () -> openTurretDialog(unit))
-            .size(44f).tooltip(tooltip);
+        Table box = new Table();
+        box.button(icon, Styles.clearNonei, () -> openTurretDialog(unit)).size(40f).tooltip(tooltip);
+        box.row();
+        Label label = new Label(name, Styles.outlineLabel);
+        label.setFontScale(0.6f);
+        box.add(label).center();
+        cell.add(box);
         return cell;
     }
 
@@ -2899,6 +2955,28 @@ public class HudFragment{
         });*/
 
         return table;
+    }
+
+    /** Orbital: the load of the selected unit - ore name, grade (T) and amount. */
+    private void addCargoTable(Table table){
+        table.name = "cargotable";
+        table.left();
+
+        table.table(Styles.black6, t -> {
+            t.image(() -> {
+                Unit unit = selectedUnit();
+                return unit == null || unit.item() == null ? Core.atlas.find("clear") : unit.item().uiIcon;
+            }).scaling(Scaling.fit).size(20f).padLeft(6f).padRight(4f);
+
+            t.label(() -> {
+                Unit unit = selectedUnit();
+                if(unit == null || unit.item() == null || unit.stack().amount <= 0) return "";
+                return OreTier.label(unit.item(), unit.stack().amount) + " [lightgray]" + UI.formatAmount(unit.stack().amount);
+            }).style(Styles.outlineLabel).padRight(6f).tooltip("@hud.cargo.tip");
+        }).left().growX().visible(() -> {
+            Unit unit = selectedUnit();
+            return unit != null && unit.item() != null && unit.stack().amount > 0;
+        });
     }
 
     private void addInfoTable(Table table){

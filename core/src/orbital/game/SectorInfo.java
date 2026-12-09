@@ -34,6 +34,8 @@ public class SectorInfo{
     public ObjectMap<Item, ExportStat> imports = new ObjectMap<>();
     /** Items stored in all cores. */
     public ItemSeq items = new ItemSeq();
+    /** Value of the ore mined in this sector, by mineral. Separate from the physical count. */
+    public ObjectIntMap<Item> oreValues = new ObjectIntMap<>();
     /** The best available core type. */
     public Block bestCoreType = Blocks.coreShard;
     /** Max storage capacity. */
@@ -111,6 +113,17 @@ public class SectorInfo{
     public void handleProduction(Item item, int amount){
         if(productionDeltas == null) productionDeltas = new int[content.items().size];
         productionDeltas[item.id] += amount;
+    }
+
+    /** Credits the value of a mined batch, priced by its grade. The physical count is untouched. */
+    public void handleOreValue(Item item, int amount, int tier){
+        if(item == null || amount <= 0) return;
+        oreValues.put(item, oreValues.get(item, 0) + amount * OreTier.value(tier));
+    }
+
+    /** @return the accumulated value of a mineral in this sector. */
+    public int oreValue(Item item){
+        return item == null ? 0 : oreValues.get(item, 0);
     }
 
     /** Updates export statistics. */

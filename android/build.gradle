@@ -42,7 +42,7 @@ repositories{
 
 android{
     namespace = "orbital.android"
-    buildToolsVersion = '35.0.0'
+    buildToolsVersion = '36.0.0'
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 

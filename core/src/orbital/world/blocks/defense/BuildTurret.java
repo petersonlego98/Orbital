@@ -9,6 +9,7 @@ import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.GlobalInventory;
 import orbital.game.Teams.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -160,7 +161,7 @@ public class BuildTurret extends BaseTurret{
                         if(within(block.x * tilesize, block.y * tilesize, range)){
                             var btype = block.block;
 
-                            if(Build.validPlace(btype, unit.team(), block.x, block.y, block.rotation) && (state.rules.infiniteResources || team.rules().infiniteResources || team.items().has(btype.requirements, state.rules.buildCostMultiplier))){
+                            if(Build.validPlace(btype, unit.team(), block.x, block.y, block.rotation) && (state.rules.infiniteResources || team.rules().infiniteResources || GlobalInventory.canPay(team.items(), btype.requirements, state.rules.buildCostMultiplier, team))){
                                 unit.addBuild(new BuildPlan(block.x, block.y, block.rotation, block.block, block.config));
                                 //shift build plan to tail so next unit builds something else
                                 blocks.addLast(blocks.removeIndex(i));

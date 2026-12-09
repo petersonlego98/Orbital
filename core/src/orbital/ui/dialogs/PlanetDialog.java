@@ -1197,6 +1197,22 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                     }).padLeft(10f);
                 }).left().row();
             }
+
+            //value ledger: the grade (T) of the mined loads prices each mineral here
+            if(sector.info.oreValues.size > 0){
+                c.add("@sectors.oreValues").left().row();
+                c.table(t -> {
+                    t.left();
+                    int i = 0;
+                    for(Item item : content.items()){
+                        int value = sector.info.oreValue(item);
+                        if(value <= 0) continue;
+                        t.image(item.uiIcon).padRight(3);
+                        t.add(UI.formatAmount(value)).color(Color.lightGray).padRight(8f);
+                        if(++i % 4 == 0) t.row();
+                    }
+                }).padLeft(10f).left().row();
+            }
         });
 
         dialog.addCloseButton();
@@ -1425,6 +1441,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     void playSelected(){
+        playSelected(false);
+    }
+
+    void playSelected(boolean asExpedition){
         if(selected == null) return;
 
         //locked map: the selection cannot point at a closed sector
@@ -1446,6 +1466,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         if(sector.preset != null && sector.preset.requireUnlock && sector.preset.locked() && sector.preset.techNode != null && !sector.hasBase()){
             return;
+        }
+
+        if(mode != select && mode != planetLaunch){
+            if(asExpedition){
+                ExpeditionClock.enterSession();
+            }else{
+                ExpeditionClock.exitSession();
+            }
         }
 
         boolean shouldHide = true;

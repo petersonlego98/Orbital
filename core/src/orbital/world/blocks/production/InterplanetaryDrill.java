@@ -5,8 +5,10 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.util.*;
+import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
+import orbital.engine.world.OreReserves;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.world.meta.*;
@@ -27,6 +29,13 @@ public class InterplanetaryDrill extends PlanetDrill{
 
     public float ringSpeed = 1f;
 
+    /** Radius (in tiles) around the drill whose finite deposits it slowly reactivates. */
+    public int rechargeRadius = 14;
+    /** Seconds between reactivation ticks while powered. */
+    public float rechargeInterval = 10f;
+    /** Items restored per deposit tile on each tick, up to the deposit's fresh reserve. */
+    public int rechargeAmount = 1;
+
     public InterplanetaryDrill(String name){
         super(name);
         emitLight = true;
@@ -36,11 +45,47 @@ public class InterplanetaryDrill extends PlanetDrill{
 
     public class InterplanetaryDrillBuild extends PlanetDrillBuild{
         public float heat;
+        public float rechargeTimer;
+
+        @Override
+        public byte version(){
+            return 2;
+        }
 
         @Override
         public void updateTile(){
             super.updateTile();
             heat = Mathf.lerpDelta(heat, efficiency, 0.05f);
+
+            if(efficiency > 0f){
+                rechargeTimer += edelta();
+                if(rechargeTimer >= rechargeInterval){
+                    rechargeTimer %= rechargeInterval;
+                    rechargeNearby();
+                }
+            }
+        }
+
+        /** Tops up the finite reserves of every deposit near the drill, like a star harvester. */
+        public void rechargeNearby(){
+            int rad = rechargeRadius;
+            for(int x = tileX() - rad; x <= tileX() + rad; x++){
+                for(int y = tileY() - rad; y <= tileY() + rad; y++){
+                    if(world.tiles.in(x, y)) OreReserves.restore(world.tile(x, y), rechargeAmount);
+                }
+            }
+        }
+
+        @Override
+        public void write(Writes write){
+            super.write(write);
+            write.f(rechargeTimer);
+        }
+
+        @Override
+        public void read(Reads read, byte revision){
+            super.read(read, revision);
+            if(revision >= 2) rechargeTimer = read.f();
         }
 
         @Override

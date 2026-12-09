@@ -42,6 +42,21 @@ public final class OreReserves{
         return used;
     }
 
+    /**
+     * Puts items back into one deposit tile, up to its fresh reserve (used by the planetary
+     * drill's reactivation). @return how many items were actually restored.
+     */
+    public static int restore(Tile tile, int amount){
+        if(tile == null || tile.overlay().itemDrop == null || amount <= 0) return 0;
+
+        int max = ItemRarity.of(tile.overlay().itemDrop).reserve();
+        int used = Math.min(max - remaining(tile), amount);
+        if(used <= 0) return 0;
+
+        tile.extraData += used;
+        return used;
+    }
+
     /** Takes items from the ore tiles of {@code item} in a drill footprint. */
     public static int consume(Seq<Tile> tiles, Item item, int amount){
         int left = amount;

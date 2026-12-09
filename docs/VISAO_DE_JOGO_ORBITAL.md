@@ -130,9 +130,9 @@ Valores usados no protótipo atual (Gier), ainda sujeitos a ajuste:
 
 - duração de 30 minutos em tempo real;
 - avisos na interface aos 10 minutos, 5 minutos e 1 minuto restantes;
-- a base construída em Gier é salva antes da retirada e continua disponível na próxima expedição.
+- o campo de Gier é gerado de novo a cada entrada, com asteroides e minérios em lugares aleatórios; nada é salvo entre expedições.
 
-Essa última parte é uma simplificação do protótipo: a visão não define se, no produto final, a base permanece, é perdida ou sofre alguma consequência quando o prazo termina.
+A visão deixava em aberto o destino da base quando o prazo termina; no protótipo atual ela é descartada junto com o campo.
 
 A interface deve informar claramente o prazo antes de o jogador iniciar uma expedição, e mostrar o tempo restante durante a expedição.
 
@@ -154,7 +154,7 @@ As mineradoras enviadas às estrelas vermelhas coletam recursos de asteroides. O
 
 O inventário global conecta a coleta nas expedições ao progresso do jogador. Ele serve como destino dos recursos transportados pelas naves de mineração.
 
-No protótipo, o inventário global é um armazenamento persistente de itens, salvo nas configurações do jogo e independente do save do setor. Recolher a carga de Gier drena o núcleo e transfere os itens para esse inventário; o setor é salvo em seguida para que os recursos não sejam duplicados ao reentrar.
+No protótipo, o inventário global é um armazenamento persistente de itens, salvo nas configurações do jogo e independente do save do setor. Recolher a carga de Gier drena o núcleo e transfere os itens para esse inventário; como o setor nunca é salvo, o campo é descartado na saída e nada se duplica ao reentrar.
 
 Ainda está em aberto se os recursos fabricados nos planetas também são imediatamente globais ou se permanecem locais até serem transportados. A decisão afeta a importância das rotas e da logística entre colônias.
 
@@ -218,19 +218,19 @@ A intenção é competir com uma experiência diferente, não reproduzir nomes, 
 
 - Gier pode ser iniciada pela tela de expedição e aberta pelo mapa estelar.
 - O prazo de 30 minutos continua correndo com o jogo fechado; avisos aparecem aos 10, 5 e 1 minutos restantes.
-- Ao vencer o prazo, o jogador é retirado para o mapa estelar, com a base salva para a próxima expedição.
+- Ao vencer o prazo, o jogador é retirado para o mapa estelar; a carga restante do núcleo é recolhida automaticamente e o campo é descartado.
 - O HUD mostra o tempo restante e permite recolher a carga do núcleo.
 - A tela da expedição mostra o inventário global e a carga atualmente no núcleo de Gier.
-- Recolher a carga drena o núcleo, transfere os itens para o inventário global e salva o setor imediatamente.
-- Na retirada, a carga restante no núcleo é recolhida automaticamente antes do save, evitando duplicação.
-- Finalizar a expedição fora de Gier avisa que a carga continua na base e só pode ser recolhida entrando na expedição.
+- Recolher a carga drena o núcleo e transfere os itens para o inventário global.
+- Na retirada, a carga restante no núcleo é recolhida automaticamente antes de o campo ser descartado.
+- Finalizar a expedição fora de Gier avisa que a carga não recolhida será perdida, porque o campo é sorteado de novo a cada entrada.
 - A mineração das naves usa depósitos finitos por raridade e aceita ordens por mineral alvo; a fábrica aérea evolui de nível e cresce fisicamente, e o HUD avisa as melhorias que o núcleo consegue pagar na hora.
 
-O inventário global ainda não é consumido por custos de construção, fabricação de naves ou preparação de expedições. A personalização da nave por torretas, módulos dorsais e placas já existe (`TurretLoadoutDialog`); a economia de equipamentos e as naves de apoio dedicadas continuam como etapas posteriores. A pilotagem e a mineração usam os sistemas de unidade e `MinerAI` já existentes no motor.
+No jogo local, o inventário global cobre a diferença dos custos de construção quando o núcleo não tem recursos suficientes; o núcleo é sempre gasto primeiro. Ainda não cobre fabricação de naves nem preparação de expedições. A personalização da nave por torretas, módulos dorsais e placas já existe (`TurretLoadoutDialog`); a economia de equipamentos e as naves de apoio dedicadas continuam como etapas posteriores. A pilotagem e a mineração usam os sistemas de unidade e `MinerAI` já existentes no motor.
 
 ### Próximo recorte de protótipo
 
-O próximo ciclo deve dar uso ao inventário global: custos para preparar expedições, fabricação ou melhoria de naves e uma primeira distinção entre recursos locais e globais. Também é o momento de definir a regra definitiva de perda ou preservação da carga quando o prazo vence e de transformar as naves menores em uma decisão econômica explícita durante a expedição.
+O próximo ciclo deve estender o uso do inventário global a custos para preparar expedições e fabricação ou melhoria de naves, consolidando a distinção entre recursos locais e globais. Também é o momento de definir a regra definitiva de perda ou preservação da carga quando o prazo vence e de transformar as naves menores em uma decisão econômica explícita durante a expedição.
 
 ---
 
@@ -259,7 +259,7 @@ O próximo ciclo deve dar uso ao inventário global: custos para preparar expedi
 |---|---|
 | Duração da expedição em Gier | 30 minutos em tempo real |
 | Avisos de tempo restante | 10 min, 5 min e 1 min |
-| Base de Gier após a retirada | Continua salva para a próxima expedição |
+| Campo de Gier a cada entrada | Gerado de novo, com minérios e posições sorteados |
 | Coleta da carga em Gier | Manual pelo HUD/tela da expedição; automática antes da retirada |
 | Inventário global | Persistente nas configurações, independente do save do setor |
 

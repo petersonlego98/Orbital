@@ -127,6 +127,20 @@ public final class ModuleLevels{
         upgrades.put(module, new Upgrade(duration(level(module) + 1)));
     }
 
+    /**
+     * Instantly raises one module by a level, ignoring cost (used by expedition artifact rewards).
+     * @return whether the level was actually granted.
+     */
+    public static boolean grantLevel(String module){
+        if(module == null || upgrades.containsKey(module) || level(module) >= maxLevel) return false;
+        levels.put(module, level(module) + 1);
+        if(player != null && player.unit() instanceof Weaponsc){
+            ((Weaponsc)player.unit()).refreshModuleLevel(module);
+        }
+        save();
+        return true;
+    }
+
     /** Advances every active upgrade. Called once per frame from the client loop. */
     public static void update(){
         if(upgrades.isEmpty()) return;

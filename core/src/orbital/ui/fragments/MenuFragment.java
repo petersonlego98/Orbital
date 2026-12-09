@@ -235,6 +235,7 @@ public class MenuFragment{
         //the info corner, so the main menu keeps only what can actually be played or opened.
         MobileButton
             starmap = new MobileButton(Icon.planet, "@starmap", () -> checkPlay(ui.planet::show)),
+            expedition = new MobileButton(Icon.terrain, "Expedição", () -> checkPlay(ui.expedition::show)),
             testFeatures = new MobileButton(Icon.terrain, "Novidades", () -> checkPlay(TestNewFeaturesMode::start)),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
             battle = new MobileButton(Icon.units, "@mode.battleRoyale.name",
@@ -255,7 +256,7 @@ public class MenuFragment{
         grid.add(starmap).right();
         grid.row();
         grid.add(tools).left();
-        grid.add().center();
+        grid.add(expedition).center();
         grid.add(ios ? about : exit).right();
 
         //Saved custom buttons keep their old slot, centred under the mode buttons.

@@ -52,6 +52,29 @@ class QuatiaResourcesTest{
     }
 
     @Test
+    void restoreTopsUpToTheFreshReserve(){
+        Tiles tiles = new Tiles(16, 16);
+        world.tiles = tiles;
+        world.beginMapLoad();
+        tiles.fill();
+        for(Tile tile : tiles) tile.setFloor((Floor)Blocks.stone);
+        Tile ore = world.tile(5, 5);
+        ore.setOverlay(Blocks.oreCopper);
+        world.endMapLoad();
+
+        int reserve = OreReserves.remaining(ore);
+        OreReserves.consume(ore, 10);
+        assertEquals(3, OreReserves.restore(ore, 3));
+        assertEquals(reserve - 7, OreReserves.remaining(ore));
+
+        //never above the fresh reserve, and dead tiles stay dead
+        assertEquals(7, OreReserves.restore(ore, 999));
+        assertEquals(reserve, OreReserves.remaining(ore));
+        assertEquals(0, OreReserves.restore(ore, 5));
+        assertEquals(0, OreReserves.restore(world.tile(6, 6), 5));
+    }
+
+    @Test
     void remainingSumsOnlyTheRequestedOre(){
         Tiles tiles = new Tiles(16, 16);
         world.tiles = tiles;

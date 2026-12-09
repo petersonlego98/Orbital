@@ -283,6 +283,7 @@ public class ResearchDialog extends BaseDialog{
         Label levelLabel = new Label(() -> Integer.toString(ModuleLevels.level(entry.key)));
         levelLabel.setFontScale(0.9f);
         badge.add(levelLabel).color(Color.valueOf("16242bff")).center();
+        if(ModuleLevels.level(entry.key) == 1) card.add(Styles.newBadge()).right().top().padRight(4f);
         card.add(badge).size(22f).right().top().row();
 
         card.add(resourceMeter(entry)).colspan(2).height(22f).growX().padTop(6f).row();

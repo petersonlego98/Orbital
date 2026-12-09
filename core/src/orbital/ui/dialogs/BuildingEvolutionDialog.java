@@ -23,6 +23,7 @@ import orbital.world.*;
 import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.production.Drill;
+import orbital.world.blocks.units.UnitFactory.UnitFactoryBuild;
 import orbital.world.meta.Stat;
 
 import static orbital.Vars.*;
@@ -129,6 +130,9 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
         card.add(build.block.localizedName == null ? build.block.name : build.block.localizedName)
             .left().growX().wrap();
+        if(build instanceof UnitFactoryBuild factory ? factory.canLevelUp() : BuildingLevels.canUpgrade(build, player.team())){
+            card.add(Styles.newBadge()).right().padLeft(6f);
+        }
         card.add(Core.bundle.format("building.level.label", build.level, BuildingLevels.maxLevel))
             .right().color(Color.lightGray).padLeft(6f);
 
@@ -243,6 +247,10 @@ public class BuildingEvolutionDialog extends BaseDialog{
         upgrade.defaults().left();
         upgrade.margin(8f);
         addRequirements(upgrade);
+
+        if(selected instanceof UnitFactoryBuild factory ? factory.canLevelUp() : BuildingLevels.canUpgrade(selected, player.team())){
+            upgrade.add(Styles.newBadge()).left().row();
+        }
 
         Label action = new Label(() ->
             Core.bundle.get("research.modules.upgrade") + "\n"

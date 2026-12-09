@@ -167,7 +167,7 @@ abstract class BuilderComp implements Posc, Statusc, Teamc, Rotc{
                         //derelict repair
                         (tile.team() == Team.derelict && tile.block() == current.block && tile.build != null && tile.block().allowDerelictRepair && state.rules.derelictRepair) ||
                         //make sure there's at least 1 item of each type first
-                        !Structs.contains(current.block.requirements, i -> !core.items.has(i.item, Math.min(Mathf.round(i.amount * state.rules.buildCostMultiplier), 1)));
+                        !Structs.contains(current.block.requirements, i -> !GlobalInventory.canPay(core.items, i.item, Math.min(Mathf.round(i.amount * state.rules.buildCostMultiplier), 1), team));
 
                         if(hasAll){
                             Call.beginPlace(self(), current.block, team, current.x, current.y, current.rotation, current.block.instantBuild ? current.config : null);
@@ -246,8 +246,8 @@ abstract class BuilderComp implements Posc, Statusc, Teamc, Rotc{
     boolean shouldSkip(BuildPlan plan, @Nullable Building core){
         if(state.rules.infiniteResources || team.rules().infiniteResources || plan.breaking || core == null || plan.isRotation(team) || plan.isDerelictRepair()) return false;
 
-        return (plan.stuck && !core.items.has(plan.block.requirements)) ||
-            (Structs.contains(plan.block.requirements, i -> !core.items.has(i.item, Math.min(i.amount, 15)) && Mathf.round(i.amount * state.rules.buildCostMultiplier) > 0));
+        return (plan.stuck && !GlobalInventory.canPay(core.items, plan.block.requirements, 1f, team)) ||
+            (Structs.contains(plan.block.requirements, i -> !GlobalInventory.canPay(core.items, i.item, Math.min(i.amount, 15), team) && Mathf.round(i.amount * state.rules.buildCostMultiplier) > 0));
     }
 
     void removeBuild(int x, int y, boolean breaking){

@@ -57,6 +57,7 @@ public class QuatiaSectorGenerator implements WorldGenerator{
         cryoStreams();
         shorelines();
         ores();
+        greenGround();
 
         if(squadSeed >= 0){
             squadLayout();
@@ -218,6 +219,13 @@ public class QuatiaSectorGenerator implements WorldGenerator{
                     tile.setOverlay(deposits[i]);
                 }
             }
+        }
+    }
+
+    /** Every solid floor becomes green ground; liquids (rivers, lava, cryofluid) stay as they are. */
+    private void greenGround(){
+        for(Tile tile : tiles){
+            if(!tile.floor().isLiquid) tile.setFloor(Blocks.grass.asFloor());
         }
     }
 

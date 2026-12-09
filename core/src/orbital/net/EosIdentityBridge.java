@@ -49,6 +49,7 @@ public final class EosIdentityBridge{
     // only: nothing is written to settings or sent anywhere except our own backends.
     private static @Nullable String idToken;
     private static @Nullable Cons<String> idTokenListener;
+    private static @Nullable String lastLoginError;
 
     private EosIdentityBridge(){
     }
@@ -61,6 +62,11 @@ public final class EosIdentityBridge{
     /** @return the current ID token, or null before the first successful exchange. */
     public static @Nullable String idToken(){
         return idToken;
+    }
+
+    /** @return the reason the last Play Games to EOS login failed, for diagnostics in the UI. */
+    public static @Nullable String lastLoginError(){
+        return lastLoginError;
     }
 
     /** Discards the cached token, e.g. when the player signs out. */
@@ -206,6 +212,7 @@ public final class EosIdentityBridge{
         String puid = EosBridge.nativeGetLocalPuid();
         if(puid != null && !puid.isEmpty()){
             Log.info("@ EOS Connect login complete: @", TAG, puid);
+            lastLoginError = null;
             if(onSuccess != null) onSuccess.get(puid);
             return;
         }
@@ -218,6 +225,7 @@ public final class EosIdentityBridge{
 
     private static void fail(@Nullable Cons<Throwable> onError, String message){
         Log.warn("@ @", TAG, message);
+        lastLoginError = message;
         if(onError != null) onError.get(new IllegalStateException(message));
     }
 }

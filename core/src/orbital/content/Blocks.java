@@ -78,6 +78,7 @@ public class Blocks{
 
     //ores
     oreCopper, oreLead, oreScrap, oreCoal, oreTitanium, oreThorium, orePetronio,
+    orePetronioRed, orePetronioGreen, orePetronioYellow,
     oreBeryllium, oreTungsten, oreCrystalThorium, wallOreThorium,
     //materials that used to be crafted are now natural deposits
     oreGraphite, oreSilicon, oreMetaglass, orePlastanium, orePhaseFabric, oreSurgeAlloy,
@@ -1012,6 +1013,11 @@ public class Blocks{
             oreThreshold = 0.81f;
             oreScale = 23.47619f;
         }};
+
+        //expedition-only variants: refining them yields the ores their module category consumes
+        orePetronioRed = new PetronioOreBlock(Items.petronioRed, Color.valueOf("ff2d2d"), "Red"){{}};
+        orePetronioGreen = new PetronioOreBlock(Items.petronioGreen, Color.valueOf("3cff5a"), "Green"){{}};
+        orePetronioYellow = new PetronioOreBlock(Items.petronioYellow, Color.valueOf("ffd23b"), "Yellow"){{}};
 
         //materials formerly made in crafters are now mineable in every sector
         oreGraphite = new OreBlock(Items.graphite){{
@@ -6566,7 +6572,9 @@ public class Blocks{
         //region campaign
 
         launchPad = new LaunchPad("launch-pad"){{
-            requirements(Category.effect, BuildVisibility.legacyLaunchPadOnly, with(Items.copper, 350, Items.silicon, 140, Items.lead, 200, Items.titanium, 150));
+            //the expedition launcher: always available, no research needed
+            requirements(Category.effect, BuildVisibility.shown, with(Items.copper, 350, Items.silicon, 140, Items.lead, 200, Items.titanium, 150));
+            alwaysUnlocked = true;
             size = 3;
             itemCapacity = 100;
             launchTime = 60f * 20;

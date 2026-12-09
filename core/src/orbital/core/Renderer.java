@@ -346,6 +346,9 @@ public class Renderer implements ApplicationListener{
             blocks.floor.drawLayer(CacheLayer.walls);
         });
 
+        //at full zoom-out the terrain gives way to the ore-deposit map
+        Draw.draw(Layer.block + 1f, OreMapRenderer::draw);
+
         Draw.drawRange(Layer.blockBuilding, () -> Draw.shader(Shaders.blockbuild, true), Draw::shader);
 
         //render all matching environments

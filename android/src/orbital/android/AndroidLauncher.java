@@ -38,9 +38,9 @@ public class AndroidLauncher extends AndroidApplication{
     FileChooserDialog chooser;
     Runnable permCallback;
 
-    /** Fixed orientation of the active layout: horizontal on x86/x64, vertical on ARM. */
+    /** Portrait by default; the device layout never decides the game's orientation. */
     private int defaultOrientation(){
-        return orientation(Vars.desktopUI);
+        return orientation(false);
     }
 
     /** Locked (no sensor) orientation; the layout setting decides which one. */
@@ -137,8 +137,8 @@ public class AndroidLauncher extends AndroidApplication{
         });
         //without this, GameService never registers the achievement events on Android
         Vars.service.init();
-        //Portrait is locked for the touch layout and landscape for the desktop layout; only the
-        //8x8 squad match temporarily overrides it. The manifest no longer locks the orientation.
+        //The game mode decides the orientation: portrait everywhere, landscape only in the 8x8
+        //match. The device layout is ignored. The manifest no longer locks the orientation.
         setRequestedOrientation(defaultOrientation());
         boolean tablet = !Vars.desktopUI && doubleScaleTablets && isTablet(this);
         if(tablet){
@@ -353,13 +353,13 @@ public class AndroidLauncher extends AndroidApplication{
 
             @Override
             public void endForceLandscape(){
-                //restore the layout-owned orientation instead of forcing landscape forever
-                setRequestedOrientation(orientation(Vars.desktopUI || BattleRoyaleMode.active()));
+                //restore the mode-owned orientation, independent of mobile/desktop detection
+                setRequestedOrientation(orientation(BattleRoyaleMode.active()));
             }
 
             @Override
             public void setGameOrientation(boolean landscape){
-                setRequestedOrientation(orientation(landscape || Vars.desktopUI));
+                setRequestedOrientation(orientation(landscape));
             }
 
         }, new AndroidApplicationConfiguration(){{

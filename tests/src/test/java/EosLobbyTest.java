@@ -78,6 +78,17 @@ public class EosLobbyTest{
         assertTrue(bundle.contains("mode.battleRoyale.setup.join ="), "the pt-BR bundle needs the join option");
     }
 
+    @Test
+    void aFailedEosLoginCanBeRetriedAndShowsWhy() throws Exception{
+        String setup = source("core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java");
+        String auth = source("core/src/orbital/net/EosIdentityBridge.java");
+        assumeTrue(setup != null && auth != null, "sources not reachable from this working directory");
+
+        assertTrue(auth.contains("lastLoginError()"), "the auth bridge must expose the failure reason");
+        assertTrue(setup.contains("signInRequested = false"), "a failed wait must allow another sign-in attempt");
+        assertTrue(setup.contains("EosIdentityBridge.lastLoginError()"), "the setup must show the real EOS error");
+    }
+
     /** @return a project source file, walking upward from the test working directory. */
     private static String source(String relative) throws Exception{
         File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();

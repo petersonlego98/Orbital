@@ -4,6 +4,7 @@ import arc.graphics.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.util.Align;
+import arc.util.Strings;
 import orbital.core.*;
 import orbital.game.*;
 import orbital.gen.*;
@@ -19,6 +20,8 @@ public class ExpeditionDialog extends BaseDialog{
     private final Label timer = new Label("", Styles.outlineLabel);
     private final Table globalItems = new Table();
     private final Table cargoItems = new Table();
+    private final Table artifactItems = new Table();
+    private final Label artifactStatus = new Label("", Styles.outlineLabel);
 
     public ExpeditionDialog(){
         super("Expedição asteroidária");
@@ -31,7 +34,7 @@ public class ExpeditionDialog extends BaseDialog{
         Table in = new Table();
         in.margin(12f);
 
-        in.add("Uma janela de " + minutes + " minutos em tempo real em Gier. O prazo continua correndo com o jogo fechado; quando ele termina, a partida é encerrada e você volta ao mapa.")
+        in.add("Uma janela de " + minutes + " minutos em tempo real em Gier. O prazo continua correndo com o jogo fechado; quando ele termina, a partida é encerrada e você volta ao mapa. O campo é gerado de novo a cada entrada, com asteroides e minérios em lugares aleatórios.")
             .width(520f).wrap().labelAlign(Align.center);
         in.row();
         in.add(status).width(520f).padTop(14f).labelAlign(Align.center);
@@ -52,6 +55,17 @@ public class ExpeditionDialog extends BaseDialog{
             t.add(cargoItems).left().padTop(6f);
             t.row();
             t.add("Durante a expedição, recolha a carga pelo botão ao lado do relógio no HUD.").color(Color.lightGray).left().padTop(6f);
+        }).width(520f).padTop(8f).left();
+        in.row();
+        in.table(Styles.black6, t -> {
+            t.margin(10f).left();
+            t.add("Artefatos").color(Pal.accent).left();
+            t.row();
+            t.add(artifactItems).left().padTop(6f);
+            t.row();
+            t.add(artifactStatus).color(Color.lightGray).left().padTop(6f);
+            t.row();
+            t.add("A carga recolhida é empacotada em artefatos (custo por nível T: 15/25/40/65/100/160 de minério); pesquisar um artefato sobe os módulos da categoria dele em tantos níveis.").color(Color.lightGray).left().wrap().width(480f).padTop(6f);
         }).width(520f).padTop(8f).left();
 
         ScrollPane pane = new ScrollPane(in);
@@ -80,12 +94,10 @@ public class ExpeditionDialog extends BaseDialog{
     }
 
     private void rebuild(){
-        Sector sector = ExpeditionClock.sector();
         boolean active = ExpeditionClock.active();
-        boolean hasBase = sector != null && sector.hasBase();
 
         if(active){
-            status.setText(hasBase ? "Base em Gier: continuar a última base." : "Base em Gier: nenhuma ainda.");
+            status.setText("Gier é gerado de novo a cada entrada: asteroides e minérios em lugares aleatórios.");
             timer.setText("Tempo restante: " + ExpeditionClock.formattedRemaining());
         }else{
             status.setText(ExpeditionClock.lastWithdrawn ? "A última expedição terminou por prazo vencido." : "Nenhuma expedição ativa.");
@@ -93,6 +105,15 @@ public class ExpeditionDialog extends BaseDialog{
         }
 
         timer.setColor(ExpeditionClock.lowTime() ? Color.scarlet : Color.white);
+
+        var queue = ExpeditionClock.artifactQueue();
+        if(queue.isEmpty()){
+            artifactStatus.setText("Nenhuma pesquisa de artefato na fila.");
+        }else{
+            String[] parts = queue.first().split(":");
+            String researching = artifactName(parts[0]) + (parts.length > 1 ? " T" + parts[1] : "");
+            artifactStatus.setText("Pesquisando: " + researching + " (" + Strings.formatMillis(ExpeditionClock.artifactRemainingMillis()) + ") — fila: " + queue.size + "/4");
+        }
     }
 
     /** Rebuilds both item lists; called when the dialog is shown and after a manual collection. */
@@ -101,6 +122,51 @@ public class ExpeditionDialog extends BaseDialog{
 
         Sector sector = ExpeditionClock.sector();
         buildItemList(cargoItems, sector == null ? new ItemSeq() : sector.items());
+
+        rebuildArtifacts();
+    }
+
+    /** Rebuilds the artifact rows: held count per type plus its research-enqueue button. */
+    private void rebuildArtifacts(){
+        artifactItems.clear();
+        artifactItems.top().left();
+
+        for(String type : ExpeditionClock.artifactTypes){
+            int count = ExpeditionClock.artifactCount(type);
+            StringBuilder breakdown = new StringBuilder();
+            for(int level = 1; level <= 6; level++){
+                int held = ExpeditionClock.artifactCount(type, level);
+                if(held > 0) breakdown.append(" T").append(level).append("×").append(held);
+            }
+            artifactItems.add(artifactName(type) + " ×" + count + (count > 0 ? " (" + breakdown.toString().trim() + ")" : ""))
+                .color(artifactColor(type)).left().growX().padRight(8f);
+            artifactItems.button("Pesquisar", () -> {
+                ExpeditionClock.enqueueArtifact(type);
+                rebuildArtifacts();
+            }).disabled(b -> count <= 0 || ExpeditionClock.artifactQueue().size >= 4)
+                .size(134f, 36f);
+            artifactItems.row();
+        }
+    }
+
+    private static String artifactName(String type){
+        return switch(type){
+            case "cargueiro" -> "Cargueiro";
+            case "mineracao" -> "Mineração";
+            case "combate" -> "Combate";
+            case "arma" -> "Arma";
+            default -> "Escudo";
+        };
+    }
+
+    private static Color artifactColor(String type){
+        return switch(type){
+            case "cargueiro" -> Color.valueOf("ffd75e");
+            case "mineracao" -> Color.valueOf("c58aff");
+            case "combate" -> Color.valueOf("7dff6a");
+            case "arma" -> Color.valueOf("ff7d9c");
+            default -> Color.valueOf("6ad2ff");
+        };
     }
 
     private void buildItemList(Table table, ItemSeq stacks){
@@ -143,7 +209,7 @@ public class ExpeditionDialog extends BaseDialog{
 
         if(!ExpeditionClock.inExpedition() && cargoWaiting){
             ui.showConfirm("Finalizar expedição",
-                "A carga ainda está na base de Gier e permanecerá lá. Entre na expedição e use \"Recolher carga\" antes de finalizar.\n\nFinalizar mesmo assim?",
+                "A carga ainda está no núcleo de Gier e será perdida: o campo é sorteado de novo a cada entrada. Entre na expedição e use \"Recolher carga\" antes de finalizar.\n\nFinalizar mesmo assim?",
                 ExpeditionClock::finish);
         }else{
             ExpeditionClock.finish();
@@ -161,6 +227,6 @@ public class ExpeditionDialog extends BaseDialog{
         dialog.mode = PlanetDialog.Mode.look;
         dialog.launchSector = null;
         dialog.selectSector(sector);
-        dialog.playSelected();
+        dialog.playSelected(true);
     }
 }

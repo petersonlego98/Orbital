@@ -885,6 +885,23 @@ public class DesktopInput extends InputHandler{
     }
 
     @Override
+    public boolean pan(float x, float y, float deltaX, float deltaY){
+        if(Core.scene == null || state.isMenu() || Core.scene.hasDialog() || Core.scene.hasField() || locked()) return false;
+        if(!Core.input.keyDown(Binding.select)) return false;
+        if(!selectPlans.isEmpty() || isPlacing() || mode != none || splan != null || deleting || commandRect || droppingItem) return false;
+
+        float scale = Core.camera.width / Core.graphics.getWidth();
+        Core.camera.position.x -= deltaX * scale;
+        Core.camera.position.y -= deltaY * scale;
+        camera.position.clamp(-camera.width / 4f, -camera.height / 4f, world.unitWidth() + camera.width / 4f, world.unitHeight() + camera.height / 4f);
+
+        panning = true;
+        spectating = null;
+        player.shooting = false;
+        return false;
+    }
+
+    @Override
     public boolean selectedBlock(){
         return isPlacing() && mode != breaking;
     }

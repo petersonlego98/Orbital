@@ -3,6 +3,7 @@ package orbital.world.blocks.environment;
 import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
+import arc.math.Mathf;
 import orbital.annotations.Annotations.*;
 import orbital.graphics.*;
 import orbital.graphics.MultiPacker.*;
@@ -72,6 +73,13 @@ public class OreBlock extends OverlayFloor{
 
             image.dispose();
         }
+    }
+
+    @Override
+    public void drawBase(Tile tile){
+        //drawn smaller than the tile, so the sector floor shows around and between the chunks
+        var region = variantRegions[Mathf.randomSeed(tile.pos(), 0, Math.max(0, variantRegions.length - 1))];
+        Draw.rect(region, tile.worldx(), tile.worldy(), tilesize * 0.72f, tilesize * 0.72f);
     }
 
     @Override

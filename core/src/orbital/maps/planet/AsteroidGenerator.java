@@ -2,20 +2,21 @@ package orbital.maps.planet;
 
 import arc.math.*;
 import arc.math.geom.*;
+import arc.struct.*;
 import arc.util.*;
 import arc.util.noise.*;
 import orbital.content.*;
 import orbital.game.*;
-import orbital.graphics.g3d.*;
 import orbital.maps.generators.*;
 import orbital.type.*;
+import orbital.world.*;
 import orbital.world.blocks.environment.*;
 
 import static orbital.Vars.*;
 
 public class AsteroidGenerator extends BlankPlanetGenerator{
     public int min = 20, max = 30, octaves = 2, foct = 3;
-    public float radMin = 12f, radMax = 60f, persistence = 0.4f, scale = 30f, mag = 0.46f, thresh = 1f;
+    public float radMin = 9f, radMax = 34f, persistence = 0.4f, scale = 30f, mag = 0.46f, thresh = 1f;
     public float fmag = 0.5f, fscl = 50f, fper = 0.6f;
     public float stoneChance = 0f, iceChance = 0f, carbonChance = 0f, berylChance = 0f, ferricChance = 1f;
 
@@ -28,7 +29,8 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
         defaultLoadout = Loadouts.basicNucleus;
     }
 
-    void asteroid(int ax, int ay, int radius){
+    /** Paints one rocky island and returns the rock it is made of. */
+    Floor asteroid(int ax, int ay, int radius){
         Floor floor = (
             rand.chance(iceChance) ? Blocks.ice :
             rand.chance(carbonChance) ? Blocks.carbonStone :
@@ -44,34 +46,73 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
                 }
             }
         }
+        return floor;
+    }
+
+    /** The petronio variant this rock carries: ferric feeds weapons, carbon feeds drills, the rest support. */
+    private static Block petronioFor(Floor floor){
+        if(floor == Blocks.carbonStone || floor == Blocks.ice) return Blocks.orePetronioYellow;
+        if(floor == Blocks.beryllicStone || floor == Blocks.stone || floor == Blocks.craters) return Blocks.orePetronioGreen;
+        return Blocks.orePetronioRed;
     }
 
     @Override
     public void generate(){
-        seed = state.rules.sector.planet.id;
+        //Gier is rebuilt from scratch on every expedition entry: the rock layout, the minerals and
+        //where they sit are drawn anew each time, so the seed must not come from the sector.
+        seed = Mathf.random(100000);
         int sx = width/2, sy = height/2;
         rand = new Rand(seed);
 
+        //nothing about this field persists between runs, so drop any leftover sector info
+        state.rules.sector.clearInfo();
+
+        //no floor under the field: the void stays empty and only rock islands float in it,
+        //with the starfield background texture showing through between them
         Floor background = Blocks.empty.asFloor();
 
         tiles.eachTile(t -> t.setFloor(background));
 
-        //spawn asteroids
-        asteroid(sx, sy, rand.random(30, 50));
+        //every island is remembered so its ore can sit in its middle
+        Seq<int[]> islands = new Seq<>();
+        Seq<Floor> islandRocks = new Seq<>();
+
+        //spawn asteroid
+        int spawnRadius = rand.random(30, 50);
+        islands.add(new int[]{sx, sy, spawnRadius});
+        islandRocks.add(asteroid(sx, sy, spawnRadius));
 
         int amount = rand.random(min, max);
         for(int i = 0; i < amount; i++){
-            float radius = rand.random(radMin, radMax), ax = rand.random(radius, width - radius), ay = rand.random(radius, height - radius);
+            int radius = (int)rand.random(radMin, radMax);
+            int ax = width / 2, ay = height / 2;
 
-            asteroid((int)ax, (int)ay, (int)radius);
+            //keep islands apart so each rock floats on its own in the void
+            //(the painted blob can reach ~1.46x its nominal radius, hence the margin factor)
+            for(int tries = 0; tries < 16; tries++){
+                ax = (int)rand.random(radius, width - radius);
+                ay = (int)rand.random(radius, height - radius);
+                if(clearOfIslands(ax, ay, radius, islands, 1.5f, 12f)) break;
+            }
+
+            islands.add(new int[]{ax, ay, radius});
+            islandRocks.add(asteroid(ax, ay, radius));
         }
 
         //tiny asteroids
         int smalls = rand.random(min, max) * 3;
         for(int i = 0; i < smalls; i++){
-            float radius = rand.random(1, 8), ax = rand.random(radius, width - radius), ay = rand.random(radius, height - radius);
+            int radius = (int)rand.random(1, 8);
+            int ax = width / 2, ay = height / 2;
 
-            asteroid((int)ax, (int)ay, (int)radius);
+            for(int tries = 0; tries < 4; tries++){
+                ax = (int)rand.random(radius, width - radius);
+                ay = (int)rand.random(radius, height - radius);
+                if(clearOfIslands(ax, ay, radius, islands, 1.2f, 3f)) break;
+            }
+
+            islands.add(new int[]{ax, ay, radius});
+            islandRocks.add(asteroid(ax, ay, radius));
         }
 
         //random noise stone
@@ -83,53 +124,42 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
             }
         });
 
-        //walls at insides
-        pass((x, y) -> {
-            if(floor == background || Ridged.noise2d(seed + 1, x, y, 4, 0.7f, 1f / 60f) > 0.45f || Mathf.within(x, y, sx, sy, 20 + Ridged.noise2d(seed, x, y, 3, 0.5f, 1f / 30f) * 6f)) return;
-
-            int radius = 6;
-            for(int dx = x - radius; dx <= x + radius; dx++){
-                for(int dy = y - radius; dy <= y + radius; dy++){
-                    if(Mathf.within(dx, dy, x, y, radius + 0.0001f) && tiles.in(dx, dy) && tiles.getn(dx, dy).floor() == background){
-                        return;
-                    }
-                }
-            }
-
-            block = floor.asFloor().wall;
-        });
-
         //random craters
         pass((x, y) -> {
             if(floor == Blocks.ferricStone && rand.chance(0.02)) floor = Blocks.ferricCraters;
             if(floor == Blocks.stone && rand.chance(0.02)) floor = Blocks.craters;
         });
 
+        //stone rim along every island contour, broken in places so the rock stays walkable
+        pass((x, y) -> {
+            Floor rock = floor.asFloor();
+            if(rock == background || rock == Blocks.empty || rock == Blocks.space || rock.wall == null) return;
+
+            boolean edge = false;
+            int rockNeighbors = 0;
+            for(Point2 dir : Geometry.d4){
+                int nx = x + dir.x, ny = y + dir.y;
+                if(tiles.in(nx, ny)){
+                    Floor other = tiles.getn(nx, ny).floor();
+                    if(other != background && other != Blocks.empty && other != Blocks.space) rockNeighbors++; else edge = true;
+                }else{
+                    edge = true;
+                }
+            }
+            //tiny specks stay wall-less; the rim itself is broken in places
+            if(edge && rockNeighbors >= 2 && rand.chance(0.8f)) block = rock.wall;
+        });
+
         decoration(0.017f);
 
-        //lead generates around stone walls
-        oreAround(Blocks.oreLead, Blocks.stoneWall, 3, 70f, 0.6f * leadScale);
+        //ore sits in the middle of every asteroid, matching the rock it is made of
+        for(int i = 0; i < islands.size; i++){
+            int[] island = islands.get(i);
+            centerDeposit(island[0], island[1], island[2], islandRocks.get(i), background);
+        }
 
-        //copper only generates on ferric stone
-        ore(Blocks.oreCopper, Blocks.ferricStone, 5f, 0.8f * copperScale);
-
-        //thorium only generates on beryllic stone and graphitic stone
-        ore(Blocks.oreThorium, Blocks.beryllicStone, 4f, 0.9f * thoriumScl);
-        ore(Blocks.oreThorium, Blocks.carbonStone, 4f, 0.9f * thoriumScl);
-
-        wallOre(Blocks.carbonWall, Blocks.graphiticWall, 35f, 0.57f * graphiteScale);
-
-        wallOre(Blocks.beryllicStoneWall, Blocks.wallOreBeryllium, 50f, 0.62f * berylliumScale);
-
-        //titanium
-        pass((x, y) -> {
-            if(floor != Blocks.stone) return;
-            int i = 4;
-
-            if(Math.abs(0.5f - noise(x, y + i*999 - x*1.5f, 2, 0.65, (60 + i * 2))) > 0.26f * 1f){
-                ore = Blocks.oreTitanium;
-            }
-        });
+        //the noise pass can detach a small rock speck; seed any island left without ore
+        ensureEveryAsteroidHasOre(background);
 
         int spawnSide = rand.random(3);
         int sizeOffset = width / 2 - 1;
@@ -137,12 +167,9 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
 
         Schematics.placeLaunchLoadout(sx, sy);
 
-        state.rules.planetBackground = new PlanetParams(){{
-            planet = sector.planet;
-            zoom = 1f;
-            camPos = new Vec3(1.2388899f, 1.6047299f, 2.4758825f);
-        }};
-
+        //the sky stays deep space: no planet drawn behind the asteroid field, only the starfield texture
+        state.rules.backgroundTexture = "sprites/space.png";
+        state.rules.backgroundScl = 0.3f; //zoom the starfield in so the stars read at game scale
         state.rules.dragMultiplier = 0.7f; //yes, space actually has 0 drag but true 0% drag is very annoying
         state.rules.borderDarkness = false;
         state.rules.waves = true;
@@ -151,6 +178,85 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
         state.rules.hideSpawns = false;
         //TODO better wavegen, do it by hand even
         state.rules.spawns = Waves.generate(0.5f, rand, false, true, false);
+    }
+
+    /** @return whether a candidate island at (ax, ay) keeps the given margin from every placed island. */
+    private static boolean clearOfIslands(int ax, int ay, int radius, Seq<int[]> islands, float factor, float gap){
+        for(int[] island : islands){
+            if(Mathf.dst(ax, ay, island[0], island[1]) < (radius + island[2]) * factor + gap) return false;
+        }
+        return true;
+    }
+
+    /** Places a speckled petronio disc at an asteroid's center, on rock tiles only. */
+    private void centerDeposit(int cx, int cy, int radius, Floor rock, Floor background){
+        Block ore = petronioFor(rock);
+
+        //bigger islands carry richer deposits: their T grade seeds each tile's finite reserve
+        int tier = Mathf.clamp(1 + radius / 8, OreTier.min, OreTier.max);
+        int reserve = OreTier.lowerBound(tier);
+        int disc = Math.max(1, (int)(radius * 0.22f));
+        for(int x = cx - disc; x <= cx + disc; x++){
+            for(int y = cy - disc; y <= cy + disc; y++){
+                if(!tiles.in(x, y)) continue;
+                float dist = Mathf.dst(x, y, cx, cy);
+                if(dist > disc) continue;
+                //solid core, speckled edge
+                if(dist > disc * 0.4f && !rand.chance(0.45f)) continue;
+
+                Tile tile = tiles.getn(x, y);
+                if(tile.floor() == background || tile.floor() == Blocks.empty || tile.floor() == Blocks.space || tile.block().solid) continue;
+                tile.setOverlay(ore);
+                tile.extraData = reserve;
+            }
+        }
+    }
+
+    /** Drops a single ore patch on every connected rock island that the ore passes missed. */
+    private void ensureEveryAsteroidHasOre(Floor background){
+        boolean[] seen = new boolean[width * height];
+        Seq<Tile> queue = new Seq<>();
+        int[][] d4 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+        for(int y = 0; y < height; y++){
+            for(int x = 0; x < width; x++){
+                int index = y * width + x;
+                if(seen[index]) continue;
+
+                Tile start = tiles.getn(x, y);
+                if(start == null || start.floor() == background || start.floor() == Blocks.empty) continue;
+
+                queue.clear();
+                queue.add(start);
+                seen[index] = true;
+
+                boolean hasOre = false;
+                Tile first = null;
+
+                while(queue.size > 0){
+                    Tile tile = queue.pop();
+                    if(first == null) first = tile;
+                    if(tile.overlay() != null && tile.overlay().itemDrop != null) hasOre = true;
+
+                    for(int[] offset : d4){
+                        int px = tile.x + offset[0], py = tile.y + offset[1];
+                        if(px < 0 || py < 0 || px >= width || py >= height) continue;
+                        int next = py * width + px;
+                        if(seen[next]) continue;
+
+                        Tile other = tiles.getn(px, py);
+                        if(other == null || other.floor() == background || other.floor() == Blocks.empty) continue;
+                        seen[next] = true;
+                        queue.add(other);
+                    }
+                }
+
+                if(!hasOre && first != null){
+                    first.setOverlay(petronioFor(first.floor()));
+                    first.extraData = OreTier.lowerBound(3);
+                }
+            }
+        }
     }
 
     @Override

@@ -10,6 +10,97 @@ substitui o clássico — a faixa de módulos só abre ao tocar a unidade no mod
 martelo do canto superior abre o catálogo de construções; desktop e 8x8 mantêm o HUD clássico.
 Armas de mesmo tipo de tiro também passaram a formar um grupo combinado 2x2 com tiers
 selecionáveis (§3.5).
+**Atualização em 7 de dezembro de 2026:** a carga das unidades passou a ser identificada pelo
+nome do minério + T, com o grau vindo da quantidade minerada; o HUD mostra a carga da unidade
+selecionada e cada grau tem valor próprio (1/2/4/8/16/32) num ledger separado do setor (§3.16).
+**Atualização em 7 de dezembro de 2026:** o campo de asteroide Gier voltou como destino da
+expedição, com o gerador e a malha originais (§3.17).
+**Atualização em 8 de dezembro de 2026:** cada botão de ícone do HUD ganhou um sinônimo curto
+embaixo do ícone — PESQ (pesquisa), FIXA (câmera fixa), MOVER, MENU, MENUS, PAUSA, CHAT, CONSTR
+(construções) e CANC — via `HudFragment.addNamedButton`, que mantém o ícone, o estilo e o nome de
+cada botão (§4.2).
+**Atualização em 8 de dezembro de 2026 (2):** construções pagáveis e nunca construídas, módulos
+de nível 1 e evoluções disponíveis ganharam o selo NEW dourado piscando lento (`Styles.newBadge`);
+no catálogo compacto, o bloco impagável fica cinza até os recursos bastarem.
+**Atualização em 8 de dezembro de 2026 (3):** minérios são desenhados a 72% do tile, deixando o
+piso do setor aparecer entre os pedaços; todo piso sólido gerado em Quatia vira grama (líquidos
+permanecem); o vazio da expedição em Gier é o piso de estrelas, com o fundo `sprites/space.png`
+aproximado (`backgroundScl = 0.3`).
+**Atualização em 8 de dezembro de 2026 (4):** a expedição não tem mais chão: o vazio é
+transparente (mostra o fundo de estrelas) e só existem ilhas de pedra separadas umas das outras,
+cada uma com um veio de minério moteado no centro conforme o tipo de rocha; as muralhas internas
+e os passes de minério por ruído foram removidos.
+**Atualização em 8 de dezembro de 2026 (5):** o contorno de cada ilha ganhou paredes de pedra
+(com brechas e sem muros em lascas minúsculas), e a expedição abre já no zoom que mostra o
+setor inteiro (`renderer.setScale(renderer.minScale())`).
+**Atualização em 8 de dezembro de 2026 (6):** a launch pad legada foi ativada (visível sem
+pesquisa, nome “Expedição”), a primeira construção dela é gratuita — reembolso único ao concluir,
+com selo GRÁTIS verde no lugar do NEW — e tocar nela construída lança a expedição para Gier
+(`ExpeditionClock.launchExpedition`), em vez de escolher destino de itens.
+**Atualização em 8 de dezembro de 2026 (7):** tocar numa área vazia depois de colocar
+construções confirma os planos pendentes e manda a unidade do jogador até o plano mais próximo
+(`MobileInput.buildNearestPlan` + `TestFeaturesMoveControl.orderToNearestPlan`); toques sobre
+unidades, construções ou enquanto ainda está colocando mantêm o comportamento anterior.
+**Atualização em 8 de dezembro de 2026 (8):** o cabeçalho do catálogo compacto ganhou o botão
+“i” (`construction-info`), que abre o menu de informações das construções no estilo do menu de
+módulos — lista por categoria, clique abre o detalhe com o painel de informações do jogo, custo
+e botão Colocar (`ConstructionInfoDialog`).
+**Atualização em 8 de dezembro de 2026 (9):** cada cartão do catálogo compacto ganhou o botão
+“i” no canto inferior direito (tocar abre o detalhe daquela construção direto), e os cartões
+cresceram (mínimo 132/124) para acomodar o botão sem cobrir o ícone.
+**Atualização em 8 de dezembro de 2026 (10):** o botão PAUSA da barra de colocação do HUD
+compacto virou **OK** (`compact-ok`): ele desmarca a construção sem cancelar os planos e manda
+a unidade construir o plano mais próximo (`MobileInput.deselectAndBuild`); o pause continua
+apenas no layout clássico.
+**Atualização em 8 de dezembro de 2026 (11):** o toque que seleciona a unidade do jogador agora
+acerta só o retângulo desenhado do sprite, rotacionado com ela
+(`TestFeaturesMoveControl.withinSprite`), sem o halo generoso mínimo de 17+6 unidades de mundo.
+**Atualização em 8 de dezembro de 2026 (12):** os botões do painel da unidade ganharam nome
+curto embaixo do ícone — MOVER e MINA no cabeçalho do painel compacto, ADD e MODS nas células
+de ação da barra de módulos (`HudFragment`).
+**Atualização em 8 de dezembro de 2026 (13):** inspirado no Dark Nebula (ver
+`IDEIAS_DARK_NEBULA_ORBITAL.md`): recolher a carga empacota minérios em artefatos tipados
+(25 por artefato) com fila de pesquisa temporizada que sobe módulos da categoria
+(`ExpeditionClock`); a Broca Planetária virou colhedora — ligada, recarrega as reservas dos
+veios próximos (`OreReserves.restore`); a primeira Batalha Real terminada do dia paga
+recompensa diária garantida de itens.
+**Atualização em 8 de dezembro de 2026 (14):** o nível do artefato empacotado é o nível T do
+minério (`OreTier` da pilha coletada): pesquisar um artefato T3 sobe os módulos da categoria em
+3 níveis (o cargueiro paga bens × nível), e a tela da expedição mostra o desdobramento por nível.
+**Atualização em 8 de dezembro de 2026 (15):** a quantidade de minério equivalente a um artefato
+passou a ser por nível T — 15/25/40/65/100/160 para T1–T6 (`ExpeditionClock.artifactCosts`) —
+com o empacotamento gastando a pilha do maior nível viável para baixo; recompensas de
+cargueiro/reciclagem ficaram abaixo do custo para nunca renderem lucro em minério.
+**Atualização em 8 de dezembro de 2026 (16):** levantamento executado dos minérios por
+categoria de módulo (`ModuleOreSurveyTest`, detalhe em `LEVANTAMENTO_MINERIOS_MODULOS.md`):
+silício é o gargalo universal (31 blocos), cobre domina armas em volume, grafite alimenta
+14 armas — o mapeamento de artefatos foi corrigido (grafite/metavidro→arma; carvão e demais
+sem uso em módulos ficam crus), e o gap de suprimento de Gier (sem silício/grafite hoje)
+ficou registrado como próximo passo.
+**Atualização em 9 de dezembro de 2026 (17):** os minérios da expedição viraram três
+petrônios — Vermelho (armas), Verde (suporte) e Amarelo (brocas) — com borda piscante na cor
+de cada um e rótulo “Yellow T3” perto do jogador; recolher refina cada variante nos minérios
+que a categoria consome, e os demais minérios não aparecem mais em Gier.
+**Atualização em 9 de dezembro de 2026 (18):** correção do atlas — sprites novos em
+`assets-raw` só entram no jogo após rodar `:tools:pack` uma vez, porque o `assembleDebug`
+pula o empacotamento quando já existem sprites empacotados (`hasSprites()`); sem isso os
+veios de petrônio apareciam só com a borda piscando, sem o minério desenhado.
+**Atualização em 9 de dezembro de 2026 (19):** correção visual dos petrônios — as três
+variantes voltaram a usar o desenho original do petrônio (cópias exatas dos sprites, sem
+recolorir); o que muda por variante é só a borda colorida piscante e o rótulo de proximidade.
+**Atualização em 9 de dezembro de 2026 (20):** a borda dos petrônios agora pisca igual à dos
+módulos dropados do multiplayer — desenho por frame em camada alta (`PetronioRenderer` em
+`Trigger.draw`, pulso `0.55 + 0.35·sin(Time.time·0.07 + pos)`, aditivo), porque o desenho do
+piso é cacheado e congelava o alfa. Rótulo “Yellow T6” aparece uma vez só, no tile mais perto
+do jogador; o preenchimento de fundo ficou dentro do tile para não lavar o sprite original.
+**Atualização em 9 de dezembro de 2026 (21):** revisão do efeito dos petrônios — saiu o
+preenchimento e a borda dupla (efeito grande demais); ficou uma única borda fina logo fora do
+sprite, e o pulso agora é unificado para o disco inteiro (a fase por tile dos drops virava um
+mosaico claro/escuro estático, sem piscar perceptível). Verificado no aparelho: brilho médio
+do veio oscilando ~45% entre frames a 1,5s de distância.
+**Atualização em 9 de dezembro de 2026 (22):** pulso dos petrônios mais lento (respiração
+em vez de piscada rápida) e bordas nunca desenhadas sobre construções — o núcleo nasce no
+centro do veio, e a borda aditiva por cima dele fazia o núcleo parecer piscar junto.
 **Escopo:** controles de toque para Android, controle físico (gamepad), teclas numéricas dos
 módulos, escolha de arma para atirar e regra de mira automática/manual.
 **Rótulos:** **[FATO]** = verificado no código, com arquivo/linha; **[IMPLEMENTADO]** = entregue
@@ -556,7 +647,10 @@ sincronizar saldo entre cliente e servidor e mudaria o equilíbrio das partidas 
 
 **[FATO]** `Renderer.minScale()` agora desce até `sectorFitScale(...)`, a escala em que as duas
 bordas do setor cabem na tela (em 256×256 no celular, ~0,35 — antes o piso era 1,5, ou 0,5 com o
-slider de ampliação no máximo). Cutscenes mantêm o limite próprio (`minZoom`).
+slider de ampliação no máximo). Nessa escala máxima, `OreMapRenderer` substitui o terreno por um
+mapa das jazidas: jazidas contíguas do mesmo mineral viram um bloco com a cor do item, borda mais
+escura e o nome do mineral no centro; rótulos sobrepostos são suprimidos. Cutscenes mantêm o limite
+próprio (`minZoom`).
 
 **[FATO]** Contratos em `TestFeaturesMoveControlTest`: ordem das paradas, travamento após
 partida, limite de 15, cancelamento, tempo de chegada igual à física (teste com passo
@@ -624,8 +718,10 @@ o feixe e a perfuratriz montada mina a área real do bloco
 valores: `auto` (detecção do launcher por ABI), `arm` (interface de toque/retrato)
 e `x86` (interface desktop). `apply()` roda em `Vars.loadSettings()` antes de
 `Vars.mobile` ser resolvido; os modos explícitos forçam `Vars.desktopUI` e
-`Vars.testMobile` correspondentes. A troca **exige reinício**, pois HUD, menu e
-orientação do Android são construídos uma vez. A opção fica em
+`Vars.testMobile` correspondentes. A troca **exige reinício**, pois HUD e menu são
+construídos uma vez. A orientação do Android **não** segue esse valor: ela é
+retrato no jogo normal e paisagem apenas na Batalha Real, mesmo ao trocar entre
+aparelho mobile e PC (ou entre ABIs no Android). A opção fica em
 Configurações → Gráficos (`setting.uilayout.*` nos bundles).
 
 **[FATO]** A escala de DPI passou a ser automática mandatória (`Vars.java`): o
@@ -640,6 +736,84 @@ módulos/pesquisas que cabem no núcleo. Com até duas opções, elas aparecem c
 `upgrade.available.buildings` ou `upgrade.available.total`). A lista é
 reconstruída só quando a assinatura muda, com throttling de 0,5 s; no HUD
 compacto ela desce abaixo dos cantos para não cobrir status e leituras do núcleo.
+
+### 3.16 Grau da carga minerada: nome do minério + T (07/12/2026)
+
+**[DECISÃO]** A carga que a unidade carrega deixa de ser um número solto e passa a ser
+identificada por **nome do minério + T + o nível**: "Cobre T3". O nível (T1 a T6) vem da
+**quantidade minerada** — quanto mais a unidade minerou, maior o grau. O estoque do setor
+continua numérico (as unidades físicas não mudam), mas o grau agora tem **valor próprio**:
+ele precifica o minério num ledger separado, que a expedição usará para decidir o valor de
+cada minério no setor. Nenhum item novo foi criado.
+
+**[DECISÃO]** Valores por nível (escolha do dono): **T1=1, T2=2, T3=4, T4=8, T5=16, T6=32**
+— dobra a cada nível. O valor depende **só do T**, não do mineral: cobre T3 e titânio T3
+valem o mesmo multiplicador; o que diferencia é a quantidade e o tipo no estoque.
+
+**[FATO]** `core/type/OreTier.java` é a fonte única do grau e do valor: `of(amount)` devolve
+T1–T6 (faixas 1–4, 5–9, 10–19, 20–39, 40–79, 80+), `label(item, amount)` monta o rótulo
+("Cobre T3"), `range(tier)` descreve a faixa e `value(tier)`/`valueOf(amount)` devolvem
+1/2/4/8/16/32.
+
+**[FATO]** `core/type/UnitType.java` (`drawItems`) escreve o rótulo no lugar do número que
+ficava acima da unidade: antes `unit.stack.amount + ""`, agora
+`OreTier.label(unit.item(), unit.stack.amount)`.
+
+**[FATO]** `core/ui/fragments/HudFragment.java` (`addCargoTable`) mostra a carga da unidade
+selecionada — ícone, nome, T e a quantidade exata — no HUD clássico (abaixo da caixa de
+ondas) e no HUD compacto do Android (abaixo da caixa de status). A dica `hud.cargo.tip`
+explica que o grau vem da quantidade minerada e que no setor tudo vira número.
+
+**[FATO]** O estoque segue numérico: `GlobalInventory`, `SectorInfo.items` e o `ItemModule`
+do núcleo guardam contagens por item, sem variante de grau. O valor vive em
+`SectorInfo.oreValues` (`ObjectIntMap<Item>`), persistido junto com a ficha do setor: cada
+corte de mineração soma `quantidade × OreTier.value(T)` ao mineral correspondente
+(`MinerComp.update` → `handleOreValue`, protegido por `!net.client()` para não contar duas
+vezes em rede). O painel de estatísticas do setor mostra o valor acumulado por mineral
+(`PlanetDialog.showStats`, chave `sectors.oreValues`).
+
+### 3.17 Retorno do campo de asteroide Gier (07/12/2026)
+
+**[DECISÃO]** O campo de asteroide voltou a ser o destino da expedição de 30 minutos. Quatia
+continua com todos os setores jogáveis diretamente; **Gier** é o único setor de expedição e só
+pode ser entrado com o relógio ativo. A implementação foi recuperada do histórico (commit que
+removeu o planeta único) e adaptada: Gier orbitava Erekir, que não existe mais, e agora orbita
+o sol.
+
+**[FATO]** `core/content/Planets.java` registra `Planets.gier` com o helper original
+`makeAsteroid`: `AsteroidGenerator`, um setor, malha de rocha com 7 fragmentos, `min=25`,
+`max=35`, `carbonChance=0.6`, `berylChance=0.1`, mapa de 500×500. O planeta é visível,
+acessível e sempre desbloqueado no mapa estelar.
+
+**[FATO]** `core/game/ExpeditionClock.java` aponta `sector()` para `Planets.gier.sectors.first()`;
+`isExpedition(sector)` volta a valer só para esse setor (o `false` de 22/11 existia para liberar
+o setor 0 de Quatia) e `inExpedition()` compara apenas o setor atual, porque o jogador também
+entra em Gier pelo mapa estelar. A retirada forçada anuncia Gier e devolve o mapa estelar para
+Gier. O HUD de expedição (`HudFragment.addExpeditionTable`) e a tela `ExpeditionDialog` voltam
+a operar sobre esse setor. O menu do Android ganhou o botão **Expedição** na célula livre do
+centro (`MenuFragment.buildMobile`) — sem ele não havia como iniciar o relógio no aparelho. O
+HUD compacto também recebeu `addExpeditionTable`, então o prazo e o botão de recolher carga
+aparecem no Android (antes só existiam no HUD clássico).
+
+### 3.18 Todo asteroide com minério e céu de espaço (08/12/2026)
+
+**[DECISÃO]** Nenhum asteroide de Gier fica vazio: grandes e pequenos mantêm a geração original,
+mas todos passam a carregar minério. O piso do setor continua como era; o que muda é o céu, que
+deixa de desenhar o planeta Gier e passa a mostrar espaço profundo.
+
+**[FATO]** `core/maps/planet/AsteroidGenerator.java` mantém a geração original de minério
+(`ore`, `oreAround`, `wallOre`, titânio). Depois dela, `ensureEveryAsteroidHasOre` varre as ilhas
+de piso rochoso por conectividade e deposita **um** patch em cada ilha que ficou sem minério —
+isso cobre os fragmentos que o ruído destaca sem transformar o asteroide num tapete de minério.
+O mineral segue o tipo de rocha: cobre em ferric/crateras, tório em carbono, berílio em beryllic,
+titânio em pedra e chumbo em gelo.
+
+**[FATO]** O bloco `state.rules.planetBackground` foi removido do gerador. Com ele, o céu do
+setor desenhava a própria malha de asteroide do planeta; sem ele, resta o fundo estrelado.
+
+**[FATO]** `tests/src/test/java/AsteroidFieldTest.java` gera o mapa de 500×500 em headless,
+faz uma varredura por componentes conectados de piso rochoso e falha se qualquer ilha ficar sem
+minério; também verifica que `planetBackground` é nulo.
 
 ---
 

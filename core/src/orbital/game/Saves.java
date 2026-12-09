@@ -87,6 +87,15 @@ public class Saves{
 
         clearOldMegabaseSectors();
 
+        //the Gier expedition is regenerated on every entry, so files written by older
+        //versions (when the base was kept) must not resurrect a stale field
+        saves.removeAll(slot -> {
+            if(slot.getSector() == null || !ExpeditionClock.isExpedition(slot.getSector())) return false;
+            if(slot == lastSectorSave) lastSectorSave = null;
+            slot.file.delete();
+            return true;
+        });
+
         lastSectorSave = saves.find(s -> s.isSector() && s.getName().equals(Core.settings.getString("last-sector-save", "<none>")));
 
         class Remap{
@@ -251,6 +260,9 @@ public class Saves{
     }
 
     public void saveSector(Sector sector){
+        //the expedition sector is always regenerated, so it never gets a save slot
+        if(ExpeditionClock.isExpedition(sector)) return;
+
         if(sector.save == null){
             sector.save = new SaveSlot(getSectorFile(sector));
             sector.save.setName(sector.save.file.nameWithoutExtension());

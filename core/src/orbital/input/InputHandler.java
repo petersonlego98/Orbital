@@ -1217,6 +1217,11 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     }
 
+    /** Deselects the armed block and starts building the queued constructions; platforms without placement ignore it. */
+    public void deselectAndBuild(){
+
+    }
+
     /** @return whether the placement controls should be shown right now. */
     public boolean showCancel(){
         return false;
