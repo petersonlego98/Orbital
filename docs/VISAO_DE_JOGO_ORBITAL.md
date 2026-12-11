@@ -196,7 +196,7 @@ Orbital usa a familiaridade do mapa espacial e da expansão entre planetas, mas 
 - as armas, os efeitos e a interação entre tropas fazem parte da preparação e do combate;
 - o prazo real mantém as estrelas vermelhas como oportunidades limitadas, mesmo quando o jogo está fechado.
 
-A intenção é competir com uma experiência diferente, não reproduzir nomes, história, arte ou apresentação específica de Hades' Star: DARK NEBULA.
+A intenção é competir com uma experiência diferente, não reproduzir nomes, história, arte ou apresentação específica de outros jogos do gênero.
 
 ---
 
@@ -240,7 +240,7 @@ O próximo ciclo deve estender o uso do inventário global a custos para prepara
 
 | Decisão | Estado |
 |---|---|
-| O produto deve ser um concorrente, não uma cópia de Dark Nebula | Confirmado |
+| O produto deve ser um concorrente, não uma cópia de outros jogos do gênero | Confirmado |
 | O mapa tem uma visão espacial com planetas que podem ser abertos | Confirmado |
 | Cada planeta abre um mapa de produção inspirado na construção do Mindustry | Confirmado |
 | Estrelas vermelhas são expedições temporárias | Confirmado |

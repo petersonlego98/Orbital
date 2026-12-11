@@ -75,6 +75,7 @@ public class UI implements ApplicationListener, Loadable{
     public ContentInfoDialog content;
     public PlanetDialog planet;
     public ExpeditionDialog expedition;
+    public OfflineReturnDialog offlineReturn;
     public ResearchDialog research;
     public ModsDialog mods;
     public ColorPicker picker;
@@ -167,6 +168,11 @@ public class UI implements ApplicationListener, Loadable{
         PerfCounter.ui.begin();
 
         //Orbital: real-time expedition deadline; this must run even while the game is paused
+        OfflineProgression.processOnce();
+        if(!state.isGame()){
+            var offlineReport = OfflineProgression.takePendingReport();
+            if(offlineReport != null && offlineReturn != null) offlineReturn.display(offlineReport);
+        }
         ExpeditionClock.update();
 
         Events.fire(Trigger.uiDrawBegin);
@@ -230,6 +236,7 @@ public class UI implements ApplicationListener, Loadable{
         content = new ContentInfoDialog();
         planet = new PlanetDialog();
         expedition = new ExpeditionDialog();
+        offlineReturn = new OfflineReturnDialog();
         research = new ResearchDialog();
         mods = new ModsDialog();
         logic = new LogicDialog();
@@ -426,6 +433,32 @@ public class UI implements ApplicationListener, Loadable{
         });
         table.actions(Actions.delay(duration * 0.9f), Actions.fadeOut(duration * 0.1f, Interp.fade), Actions.remove());
         table.top().table(Styles.black3, t -> t.margin(4).add(info).style(Styles.outlineLabel)).padTop(10);
+        Core.scene.add(table);
+        lastAnnouncement = table;
+    }
+
+    /**
+     * Icon toast at the top of the screen. Unlike {@link #showInfoToast} and the HUD toasts it is
+     * not suppressed on the compact Android HUD, so completions can notify there too.
+     */
+    public void showIconToast(Drawable icon, String info, float duration){
+        if(state.isMenu()) return;
+        Sounds.uiNotify.play();
+        var cinfo = Core.scene.find("coreinfo");
+        Table table = new Table();
+        table.touchable = Touchable.disabled;
+        table.setFillParent(true);
+        if(cinfo != null && cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
+        table.visible(() -> {
+            if(state.isMenu()) table.remove();
+            return ui.hudfrag.shown;
+        });
+        table.actions(Actions.delay(duration * 0.9f), Actions.fadeOut(duration * 0.1f, Interp.fade), Actions.remove());
+        table.top().table(Styles.black3, t -> {
+            t.margin(6f);
+            if(icon != null) t.image(icon).size(iconLarge).padRight(6f);
+            t.add(info).style(Styles.outlineLabel);
+        }).padTop(10);
         Core.scene.add(table);
         lastAnnouncement = table;
     }

@@ -40,7 +40,7 @@ public class ResearchDialog extends BaseDialog{
     //shared with the construction evolution dialog, which mirrors this screen
     static final Color cyan = Color.valueOf("8ddcff");
     private static final Color badgeCyan = Color.valueOf("a8e6ff");
-    static final Color panel = Color.valueOf("1b2b33ff");
+    static final Color panel = Color.valueOf("16265cff");
     static final Color cardBg = Color.valueOf("27373dff");
 
     private enum Category{

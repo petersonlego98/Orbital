@@ -64,6 +64,110 @@ public class OrbitalTheme{
     /** Translucent navy panel used behind the menu button columns and the attribution banner. */
     public static Drawable panel(){ return solid(spaceBlue, 0.78f); }
 
+    /**
+     * Dialog stage backdrop: the key art under a deep-navy veil, so every menu/dialog sits on the
+     * Orbital artwork instead of flat black. Falls back to a solid navy tint while the poster is
+     * not loaded yet (headless runs, early frames).
+     */
+    public static Drawable dialogBackdrop(float veil){
+        Drawable fallback = solid(spaceBlue, Math.min(1f, veil + 0.1f));
+        return new Drawable(){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                TextureRegion art = poster();
+                if(art == null){
+                    fallback.draw(x, y, width, height);
+                    return;
+                }
+                Draw.reset();
+                float scale = Math.max(width / art.width, height / art.height);
+                Draw.color(1f, 1f, 1f, 1f);
+                Draw.rect(art, x + width / 2f, y + height / 2f, art.width * scale, art.height * scale);
+                //nebula wash along the bottom edge, then the veil that keeps panels legible
+                gradient(x, y, width, height * 0.4f, nebula, 0f, 0.18f);
+                Draw.color(spaceBlue.r, spaceBlue.g, spaceBlue.b, veil);
+                //cover-scaled art overflows the rect: veil the whole screen so edges match
+                Fill.rect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
+                Draw.reset();
+            }
+            @Override
+            public void draw(float x, float y, float width, float height, float rotX, float rotY, float rotW, float rotH, float rotation){}
+            @Override public float getLeftWidth(){ return 0f; }
+            @Override public void setLeftWidth(float leftWidth){}
+            @Override public float getRightWidth(){ return 0f; }
+            @Override public void setRightWidth(float rightWidth){}
+            @Override public float getTopHeight(){ return 0f; }
+            @Override public void setTopHeight(float topHeight){}
+            @Override public float getBottomHeight(){ return 0f; }
+            @Override public void setBottomHeight(float bottomHeight){}
+            @Override public float getMinWidth(){ return 0f; }
+            @Override public float getMinHeight(){ return 0f; }
+            @Override public void setMinWidth(float minWidth){}
+            @Override public void setMinHeight(float minHeight){}
+        };
+    }
+
+    private static Drawable windowBackdropCache;
+
+    /**
+     * Opaque themed window backdrop for dialog title/content areas: deep-space vertical gradient
+     * with a nebula wash at the top. Opaque (unlike {@link #dialogBackdrop}) because stacked
+     * dialogs must not show through each other.
+     */
+    public static Drawable windowBackdrop(){
+        if(windowBackdropCache != null) return windowBackdropCache;
+        return windowBackdropCache = new Drawable(){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                Draw.reset();
+                float mid = y + height * 0.45f;
+                vGradient(x, y, width, mid - y, winBottom, winMid);
+                vGradient(x, mid, width, y + height - mid, winMid, winTop);
+                //nebula wash fading out from the top edge
+                float washTop = y + height, washBottom = y + height * 0.62f;
+                float cTop = Color.toFloatBits(nebula.r, nebula.g, nebula.b, 0.42f);
+                float cBottom = Color.toFloatBits(nebula.r, nebula.g, nebula.b, 0f);
+                Fill.quad(
+                    x, washBottom, cBottom,
+                    x + width, washBottom, cBottom,
+                    x + width, washTop, cTop,
+                    x, washTop, cTop
+                );
+                Draw.reset();
+            }
+            @Override public void draw(float x, float y, float width, float height, float rotX, float rotY, float rotW, float rotH, float rotation){}
+            @Override public float getLeftWidth(){ return 0f; }
+            @Override public void setLeftWidth(float leftWidth){}
+            @Override public float getRightWidth(){ return 0f; }
+            @Override public void setRightWidth(float rightWidth){}
+            @Override public float getTopHeight(){ return 0f; }
+            @Override public void setTopHeight(float topHeight){}
+            @Override public float getBottomHeight(){ return 0f; }
+            @Override public void setBottomHeight(float bottomHeight){}
+            @Override public float getMinWidth(){ return 0f; }
+            @Override public float getMinHeight(){ return 0f; }
+            @Override public void setMinWidth(float minWidth){}
+            @Override public void setMinHeight(float minHeight){}
+        };
+    }
+
+    private static final Color
+        winBottom = Color.valueOf("0a1c3f"),
+        winMid = Color.valueOf("0e1850"),
+        winTop = Color.valueOf("2a1660");
+
+    /** Vertical two-stop opaque gradient quad (bottom color to top color). */
+    private static void vGradient(float x, float y, float w, float h, Color bottom, Color top){
+        float cBottom = Color.toFloatBits(bottom.r, bottom.g, bottom.b, 1f);
+        float cTop = Color.toFloatBits(top.r, top.g, top.b, 1f);
+        Fill.quad(
+            x, y, cBottom,
+            x + w, y, cBottom,
+            x + w, y + h, cTop,
+            x, y + h, cTop
+        );
+    }
+
     /** Menu button style: silver text, violet hover, electric-blue checked state. */
     public static TextButtonStyle menuButton(){
         return new TextButtonStyle(){{

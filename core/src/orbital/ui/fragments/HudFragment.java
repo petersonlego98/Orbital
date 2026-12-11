@@ -147,7 +147,15 @@ public class HudFragment{
      */
     private Cell<ImageButton> addNamedButton(Table cont, Drawable icon, String synonym, ImageButtonStyle style, float size, Runnable listener){
         Table box = new Table();
-        Cell<ImageButton> cell = box.button(icon, style, size, listener).center();
+        PressableImageButton pressable = new PressableImageButton(icon, style);
+        pressable.addListener(new ClickListener(){
+            @Override
+            public void clicked(InputEvent event, float x, float y){
+                listener.run();
+            }
+        });
+        @SuppressWarnings("unchecked")
+        Cell<ImageButton> cell = (Cell<ImageButton>)(Cell<?>)box.add(pressable).size(size).center();
         box.row();
         Label label = new Label(synonym, Styles.outlineLabel);
         label.setFontScale(0.65f);

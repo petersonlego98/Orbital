@@ -2,6 +2,7 @@ package orbital.core;
 
 import arc.*;
 import arc.files.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.struct.*;
 import arc.util.serialization.*;
@@ -94,6 +95,9 @@ public interface Platform{
     }
 
     /** Update discord RPC. */
+    /** Android: post a system notification when a module upgrade completes. Default: no-op (desktop). */
+    default void notifyUpgradeComplete(String module, String name, int level, TextureRegion icon){}
+
     default void updateRPC(){
     }
 

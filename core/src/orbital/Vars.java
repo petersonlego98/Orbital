@@ -519,6 +519,9 @@ public class Vars implements Loadable{
         settings.defaults("locale", "default", "blocksync", true);
         settings.setAutosave(false);
         settings.load();
+        //sentinel for lazy loaders (e.g. ModuleLevels) that may be touched by the update loop
+        //before the async asset load above has run: they must not latch empty settings
+        settings.put("orbital.settings.loaded", true);
 
         //the layout choice has to win over the launcher's ABI detection before mobile is resolved
         UiLayoutPreference.apply();

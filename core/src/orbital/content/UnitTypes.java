@@ -20,7 +20,11 @@ import orbital.graphics.*;
 import orbital.type.*;
 import orbital.type.unit.*;
 import orbital.type.weapons.*;
+import orbital.ctype.Content;
+import orbital.ctype.MappableContent;
 import orbital.world.meta.*;
+
+import java.lang.reflect.*;
 
 import static arc.graphics.g2d.Draw.*;
 import static arc.graphics.g2d.Lines.*;
@@ -69,6 +73,33 @@ public class UnitTypes{
 
     //air, legacy
     public static @EntityDef(value = {Unitc.class}, legacy = true) UnitType alpha, beta, gamma;
+
+    //air, stellar brood: red variants of every aerial unit above (see stellarBroodVariant)
+    public static @EntityDef({Unitc.class}) UnitType flareStellarBrood, eclipseStellarBrood, horizonStellarBrood, zenithStellarBrood, antumbraStellarBrood,
+    avertStellarBrood, obviateStellarBrood;
+
+    public static @EntityDef(value = {Unitc.class}, legacy = true) UnitType monoStellarBrood, polyStellarBrood,
+    alphaStellarBrood, betaStellarBrood, gammaStellarBrood;
+
+    public static @EntityDef({Unitc.class, Payloadc.class}) UnitType megaStellarBrood,
+    evokeStellarBrood, inciteStellarBrood, emanateStellarBrood, quellStellarBrood, disruptStellarBrood;
+
+    public static @EntityDef(value = {Unitc.class, Payloadc.class}, legacy = true) UnitType quadStellarBrood, octStellarBrood;
+
+    //air, eclipse heralds: dark, slow, smoke-trailing variants (see eclipseHeraldVariant)
+    public static @EntityDef({Unitc.class}) UnitType flareEclipseHerald, eclipseEclipseHerald, horizonEclipseHerald, zenithEclipseHerald, antumbraEclipseHerald,
+    avertEclipseHerald, obviateEclipseHerald;
+
+    public static @EntityDef(value = {Unitc.class}, legacy = true) UnitType monoEclipseHerald, polyEclipseHerald,
+    alphaEclipseHerald, betaEclipseHerald, gammaEclipseHerald;
+
+    public static @EntityDef({Unitc.class, Payloadc.class}) UnitType megaEclipseHerald,
+    evokeEclipseHerald, inciteEclipseHerald, emanateEclipseHerald, quellEclipseHerald, disruptEclipseHerald;
+
+    public static @EntityDef(value = {Unitc.class, Payloadc.class}, legacy = true) UnitType quadEclipseHerald, octEclipseHerald;
+
+    //Gargantua: resource asteroid that orbits the hole; mined by destruction (see BlackHoleBlock)
+    public static @EntityDef({Unitc.class}) UnitType orbitalFragment;
 
     //naval
     public static @EntityDef({Unitc.class, WaterMovec.class}) UnitType risso, minke, bryde, sei, omura, retusa, oxynoe, cyerce, aegires, navanax;
@@ -1043,6 +1074,21 @@ public class UnitTypes{
 
         //endregion
         //region air attack
+
+        orbitalFragment = new UnitType("orbital-fragment"){{
+            speed = 0f;
+            accel = 0f;
+            flying = true;
+            health = 900;
+            armor = 2f;
+            hitSize = 24;
+            itemCapacity = 0;
+            omniMovement = true;
+            rotateSpeed = 0f;
+            trailLength = 14;
+            trailColor = Color.valueOf("d8dee8");
+            trailScl = 1.2f;
+        }};
 
         flare = new UnitType("flare"){{
             researchCostMultiplier = 0.5f;
@@ -4650,6 +4696,114 @@ public class UnitTypes{
         }};
 
         //endregion
+        //region stellar brood: red variants of every aerial unit (own sprites: <name>-stellar-brood*)
+
+        flareStellarBrood = cloneAerialVariant(flare, "flare-stellar-brood");
+        eclipseStellarBrood = cloneAerialVariant(eclipse, "eclipse-stellar-brood");
+        horizonStellarBrood = cloneAerialVariant(horizon, "horizon-stellar-brood");
+        zenithStellarBrood = cloneAerialVariant(zenith, "zenith-stellar-brood");
+        antumbraStellarBrood = cloneAerialVariant(antumbra, "antumbra-stellar-brood");
+        avertStellarBrood = cloneAerialVariant(avert, "avert-stellar-brood");
+        obviateStellarBrood = cloneAerialVariant(obviate, "obviate-stellar-brood");
+        monoStellarBrood = cloneAerialVariant(mono, "mono-stellar-brood");
+        polyStellarBrood = cloneAerialVariant(poly, "poly-stellar-brood");
+        megaStellarBrood = cloneAerialVariant(mega, "mega-stellar-brood");
+        evokeStellarBrood = cloneAerialVariant(evoke, "evoke-stellar-brood");
+        inciteStellarBrood = cloneAerialVariant(incite, "incite-stellar-brood");
+        emanateStellarBrood = cloneAerialVariant(emanate, "emanate-stellar-brood");
+        quellStellarBrood = cloneAerialVariant(quell, "quell-stellar-brood");
+        disruptStellarBrood = cloneAerialVariant(disrupt, "disrupt-stellar-brood");
+        quadStellarBrood = cloneAerialVariant(quad, "quad-stellar-brood");
+        octStellarBrood = cloneAerialVariant(oct, "oct-stellar-brood");
+        alphaStellarBrood = cloneAerialVariant(alpha, "alpha-stellar-brood");
+        betaStellarBrood = cloneAerialVariant(beta, "beta-stellar-brood");
+        gammaStellarBrood = cloneAerialVariant(gamma, "gamma-stellar-brood");
+
+        //region eclipse heralds: dark, slower, smoke-trailing ghost-fleet variants
+
+        flareEclipseHerald = eclipseHeraldVariant(flare, "flare-eclipse-herald");
+        eclipseEclipseHerald = eclipseHeraldVariant(eclipse, "eclipse-eclipse-herald");
+        horizonEclipseHerald = eclipseHeraldVariant(horizon, "horizon-eclipse-herald");
+        zenithEclipseHerald = eclipseHeraldVariant(zenith, "zenith-eclipse-herald");
+        antumbraEclipseHerald = eclipseHeraldVariant(antumbra, "antumbra-eclipse-herald");
+        avertEclipseHerald = eclipseHeraldVariant(avert, "avert-eclipse-herald");
+        obviateEclipseHerald = eclipseHeraldVariant(obviate, "obviate-eclipse-herald");
+        monoEclipseHerald = eclipseHeraldVariant(mono, "mono-eclipse-herald");
+        polyEclipseHerald = eclipseHeraldVariant(poly, "poly-eclipse-herald");
+        megaEclipseHerald = eclipseHeraldVariant(mega, "mega-eclipse-herald");
+        evokeEclipseHerald = eclipseHeraldVariant(evoke, "evoke-eclipse-herald");
+        inciteEclipseHerald = eclipseHeraldVariant(incite, "incite-eclipse-herald");
+        emanateEclipseHerald = eclipseHeraldVariant(emanate, "emanate-eclipse-herald");
+        quellEclipseHerald = eclipseHeraldVariant(quell, "quell-eclipse-herald");
+        disruptEclipseHerald = eclipseHeraldVariant(disrupt, "disrupt-eclipse-herald");
+        quadEclipseHerald = eclipseHeraldVariant(quad, "quad-eclipse-herald");
+        octEclipseHerald = eclipseHeraldVariant(oct, "oct-eclipse-herald");
+        alphaEclipseHerald = eclipseHeraldVariant(alpha, "alpha-eclipse-herald");
+        betaEclipseHerald = eclipseHeraldVariant(beta, "beta-eclipse-herald");
+        gammaEclipseHerald = eclipseHeraldVariant(gamma, "gamma-eclipse-herald");
+
+        //endregion
+    }
+
+    /**
+     * Clones a unit definition under a new name (variant groups): same stats and
+     * weapons, own identity so sprites load from the {@code <name>-stellar-brood} regions.
+     * Identity fields from {@link Content}/{@link MappableContent} (id, name) are kept from the
+     * constructor; abilities are copied per instance, weapons/engines stay shared definitions.
+     */
+    private static UnitType cloneAerialVariant(UnitType base, String name){
+        UnitType type;
+        try{
+            type = base.getClass().getConstructor(String.class).newInstance(name);
+        }catch(Exception e){
+            type = new UnitType(name);
+        }
+        for(Class<?> c = base.getClass(); c != null && c != Object.class; c = c.getSuperclass()){
+            if(c == Content.class || c == MappableContent.class) continue;
+            for(Field f : c.getDeclaredFields()){
+                int modifiers = f.getModifiers();
+                if(Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers)) continue;
+                f.setAccessible(true);
+                try{
+                    Object value = f.get(base);
+                    if(value instanceof Seq seq) value = new Seq<>(seq);
+                    else if(value instanceof ObjectMap map) value = new ObjectMap<>(map);
+                    f.set(type, value);
+                }catch(Exception ignored){}
+            }
+        }
+        type.weapons = new Seq<>(base.weapons);
+        type.abilities = new Seq<>();
+        for(Ability ability : base.abilities) type.abilities.add(ability.copy());
+        return type;
+    }
+
+    /**
+     * Eclipse Herald variant: a dark ghost-fleet clone of an aerial unit. Slower than its base,
+     * with a long dark engine trail and smoke puffs shed while moving.
+     */
+    private static UnitType eclipseHeraldVariant(UnitType base, String name){
+        UnitType type = cloneAerialVariant(base, name);
+        type.speed *= 0.62f;
+        type.accel *= 0.75f;
+        type.rotateSpeed *= 0.85f;
+        type.trailLength = Math.max(type.trailLength, 32);
+        type.trailScl = 1.6f;
+        type.trailColor = Color.valueOf("aebad2");
+        //dense smoke shadow: puffs grow to just under the unit's own size, shed while moving;
+        //grey body meshed with a white core that fades faster than the grey around it
+        float smokeR = Mathf.clamp(base.hitSize * 0.42f, 4.5f, 11f);
+        Effect heraldSmoke = new Effect(150f, 48f, e -> {
+            float grow = e.fin(Interp.pow2Out);
+            float rad = smokeR * (0.35f + 0.65f * grow);
+            Draw.color(0.42f, 0.47f, 0.58f, (1f - grow) * 0.75f);
+            Fill.circle(e.x, e.y, rad);
+            float coreFade = 1f - grow;
+            Draw.color(0.85f, 0.88f, 0.95f, coreFade * coreFade * 0.55f);
+            Fill.circle(e.x, e.y, rad * 0.55f);
+        });
+        type.abilities.add(new MoveEffectAbility(0f, -type.engineOffset, Color.valueOf("5a6474"), heraldSmoke, 2f){{ amount = 3; }});
+        return type;
     }
 
     /** Shared weapon for Flare and its dorsal demonstration variant. */

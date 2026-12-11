@@ -7,7 +7,11 @@ import arc.graphics.Texture.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.util.*;
+import orbital.content.Blocks;
+import orbital.content.Planets;
+import orbital.game.EventType.*;
 import orbital.type.*;
+import orbital.world.blocks.environment.BlackHoleBlock;
 import orbital.world.meta.*;
 
 import static orbital.Vars.*;
@@ -26,6 +30,18 @@ public class EnvRenderers{
         Color particleColor = Color.valueOf("a7c1fa");
         float windSpeed = 0.03f, windAngle = 45f;
         float windx = Mathf.cosDeg(windAngle) * windSpeed, windy = Mathf.sinDeg(windAngle) * windSpeed;
+
+        //Gargantua dive loop: gravity + timed extraction, ticked with the client update
+        Events.run(Trigger.update, BlackHoleBlock::tickRun);
+        Events.on(UnitDestroyEvent.class, BlackHoleBlock::onUnitDestroyed);
+
+        //Gargantua: the hole at the sector centre, drawn after the darkness overlay so the
+        //disk keeps its full brightness far from any light source
+        renderer.addEnvRenderer(Env.space, () -> {
+            if(state.rules.sector != null && state.rules.sector.planet == Planets.gargantua){
+                Draw.draw(Layer.darkness + 0.5f, () -> ((BlackHoleBlock)Blocks.blackHole).drawAt(world.unitWidth() / 2f, world.unitHeight() / 2f));
+            }
+        });
 
         renderer.addEnvRenderer(Env.underwater, () -> {
             Draw.draw(Layer.light + 1, () -> {

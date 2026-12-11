@@ -14,7 +14,9 @@ public class Items{
     /** The universal ore: the junction of every mineral in Orbital. */
     petronio,
     /** Expedition petronio variants: refine into the ores their module category consumes. */
-    petronioRed, petronioGreen, petronioYellow;
+    petronioRed, petronioGreen, petronioYellow,
+    /** Currency of the Gargantua dive: dropped by Eclipse Heralds, spent on permanent upgrades. */
+    eclipseEcho;
 
     /** All non-hidden resources of the single playable world, used by the universal loadout. */
     public static final Seq<Item> universalItems = new Seq<>();
@@ -179,6 +181,11 @@ public class Items{
         petronioYellow = new Item("petronio-yellow", Color.valueOf("ffd23b")){{
             hardness = 1;
             cost = 1.5f;
+        }};
+
+        eclipseEcho = new Item("eclipse-echo", Color.valueOf("9a7bff")){{
+            hardness = 3;
+            cost = 4f;
         }};
 
         serpuloItems.addAll(

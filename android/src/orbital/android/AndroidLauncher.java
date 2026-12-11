@@ -8,8 +8,10 @@ import android.net.*;
 import android.os.*;
 import android.os.Build.*;
 import android.telephony.*;
+import android.graphics.*;
 import android.view.*;
 import arc.*;
+import arc.graphics.g2d.*;
 import arc.backend.android.*;
 import arc.files.*;
 import arc.scene.ui.layout.*;
@@ -360,6 +362,59 @@ public class AndroidLauncher extends AndroidApplication{
             @Override
             public void setGameOrientation(boolean landscape){
                 setRequestedOrientation(orientation(landscape));
+            }
+
+            @Override
+            public void notifyUpgradeComplete(String module, String name, int level, TextureRegion icon){
+                try{
+                    NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+                    if(manager == null) return;
+                    String channelId = "upgrades";
+                    if(Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null){
+                        manager.createNotificationChannel(new NotificationChannel(channelId, "Melhorias concluídas", NotificationManager.IMPORTANCE_DEFAULT));
+                    }
+                    if(Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED){
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+                        return;
+                    }
+                    Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                        ? new Notification.Builder(AndroidLauncher.this, channelId)
+                        : new Notification.Builder(AndroidLauncher.this);
+                    builder.setSmallIcon(R.mipmap.ic_launcher);
+                    Bitmap large = regionBitmap(icon);
+                    if(large != null) builder.setLargeIcon(large);
+                    builder.setContentTitle(name);
+                    builder.setContentText("Melhoria concluída — nível " + level);
+                    builder.setStyle(new Notification.BigTextStyle().bigText(name + " — melhoria concluída para o nível " + level));
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if(launch != null){
+                        builder.setContentIntent(PendingIntent.getActivity(AndroidLauncher.this, 0, launch, PendingIntent.FLAG_IMMUTABLE));
+                        builder.setAutoCancel(true);
+                    }
+                    manager.notify(module.hashCode(), builder.build());
+                }catch(Throwable e){
+                    Log.warn("[Android] upgrade notification failed", e);
+                }
+            }
+
+            /** Downloads an atlas region to a Bitmap for the notification large icon; null on any failure. */
+            private Bitmap regionBitmap(TextureRegion region){
+                if(region == null || region.texture == null) return null;
+                try{
+                    arc.graphics.Pixmap pixmap = region.texture.getTextureData().consumePixmap();
+                    Bitmap full = Bitmap.createBitmap(pixmap.width, pixmap.height, Bitmap.Config.ARGB_8888);
+                    pixmap.getPixels().rewind();
+                    full.copyPixelsFromBuffer(pixmap.getPixels());
+                    int rx = Math.round(region.u * pixmap.width);
+                    int ryTop = Math.round((1f - region.v2) * pixmap.height);
+                    //GL readback rows are bottom-up
+                    int y = pixmap.height - ryTop - region.height;
+                    Bitmap cropped = Bitmap.createBitmap(full, rx, y, region.width, region.height);
+                    if(cropped != full) full.recycle();
+                    return cropped;
+                }catch(Throwable e){
+                    return null;
+                }
             }
 
         }, new AndroidApplicationConfiguration(){{

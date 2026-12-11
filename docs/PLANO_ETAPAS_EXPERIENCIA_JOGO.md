@@ -1,6 +1,6 @@
 # Plano B — Experiência de jogo e retenção, em etapas
 
-**Fonte adaptada:** `pesquisa-dark-nebula-hades-star.md` (2026-11-09). Apenas **princípios e mecanismos** das seções 6–8 da pesquisa; nenhum nome, lore ou arte do Hades' Star/DN entra no projeto (regra de identidade do baseline).
+**Fonte:** princípios de retenção em jogos espaciais persistentes (pesquisa de 2026-11-09). Apenas **princípios e mecanismos**; nenhum nome, lore ou arte de outros jogos entra no projeto (regra de identidade do baseline).
 **Ancoragem no projeto:** visão de jogo consolidada em `docs/VISAO_DE_JOGO_ORBITAL.md` (estrela vermelha com relógio real que **continua mesmo com o jogo fechado** — decisão já confirmada; Quatia como primeira colônia; Serpulo/Erekir fora da campanha).
 
 Rótulos: **[LIÇÃO VERIFICADA]** = princípio observado na pesquisa do concorrente; **[PROPOSTA]** = tradução para o Orbital, a confirmar; **[DEPENDÊNCIA]** = requisito do Plano C.
@@ -9,7 +9,7 @@ Rótulos: **[LIÇÃO VERIFICADA]** = princípio observado na pesquisa do concorr
 
 ## Etapa B1 — Expedição de estrela vermelha com janela real
 
-**[LIÇÃO VERIFICADA]** Modo PvE curto cooperativo com janela de tempo fechada (10 min no DN) cria sessões de "bolso de tempo" que se acumulam em progressão de longo prazo.
+**[LIÇÃO VERIFICADA]** Modo PvE curto cooperativo com janela de tempo fechada cria sessões de "bolso de tempo" que se acumulam em progressão de longo prazo.
 
 1. **[FATO DO PROJETO]** A visão já decide: contagem real, não para com o jogo fechado. **[PROPOSTA]** Implementar o relógio de expedição como tempo de servidor (não de cliente), com estado da expedição persistido entre sessões — depende de C3 (mundo compartilhado).
 2. **[PROPOSTA]** Recompensa por participação, não só por conclusão completa (evita punir quem volta tarde).

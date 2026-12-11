@@ -8,6 +8,7 @@ import orbital.core.GameState.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.ui.OrbitalTheme;
 import orbital.ui.Styles;
 
 import static orbital.Vars.*;
@@ -38,12 +39,12 @@ public class BaseDialog extends Dialog{
         //Configurações) sits at the same stage origin. Without an opaque strip behind
         //its own title, the previous dialog's title is still visible and the two
         //labels are painted over each other ("Con[Idioma]ções"). The dialog's own
-        //windowEmpty background is translucent, so it has to be solid black here.
-        titleTable.background(Styles.black);
+        //windowEmpty background is translucent, so it has to be opaque here (themed window backdrop).
+        titleTable.background(OrbitalTheme.windowBackdrop());
         //The same applies to the content area: windowEmpty is translucent, so dialogs
         //stacked over the settings menu (Sobre, Idioma, Dados) showed the old rows
         //through the new text. Keep the window frame, make the content opaque.
-        cont.background(Styles.black);
+        cont.background(OrbitalTheme.windowBackdrop());
         titleTable.row();
         titleImage = titleTable.image(Tex.whiteui, Pal.accent).growX().height(3f).pad(4f).get();
 

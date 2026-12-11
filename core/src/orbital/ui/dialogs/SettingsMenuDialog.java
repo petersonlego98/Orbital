@@ -97,7 +97,7 @@ public class SettingsMenuDialog extends BaseDialog{
         sound = new SettingsTable();
         dev = new SettingsTable();
 
-        prefs = new Table(Tex.button);
+        prefs = new Table(OrbitalTheme.windowBackdrop());
         prefs.top();
         prefs.margin(mobile ? 20f : 14f);
 

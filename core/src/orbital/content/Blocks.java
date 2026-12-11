@@ -75,6 +75,7 @@ public class Blocks{
     cruxRuneOverlay,
 
     pebbles, tendrils,
+    blackHole,
 
     //ores
     oreCopper, oreLead, oreScrap, oreCoal, oreTitanium, oreThorium, orePetronio,
@@ -641,6 +642,8 @@ public class Blocks{
             ferricStone.asFloor().wall = this;
             attributes.set(Attribute.sand, 0.5f);
         }};
+
+        blackHole = new BlackHoleBlock("black-hole");
 
         beryllicStoneWall = new StaticWall("beryllic-stone-wall"){{
             beryllicStone.asFloor().wall = this;

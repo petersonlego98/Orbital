@@ -11,6 +11,7 @@ import orbital.game.*;
 import orbital.graphics.*;
 import orbital.graphics.g3d.*;
 import orbital.graphics.g3d.PlanetGrid.*;
+import orbital.maps.generators.BlackHoleGenerator;
 import orbital.maps.generators.QuatiaPlanetGenerator;
 import orbital.maps.planet.*;
 import orbital.type.*;
@@ -26,7 +27,8 @@ public class Planets{
     public static Planet
     sun,
     gier,
-    qatia;
+    qatia,
+    gargantua;
 
     /** Key of the first procedural planet. Changing this changes its name, mesh and orbit seed. */
     private static final String originKey = "orbital:origin";
@@ -51,6 +53,67 @@ public class Planets{
 
         createOrigin();
         createAsteroidField();
+        createBlackHole();
+    }
+
+    /**
+     * Gargantua: a black hole far outside Quatia's orbit. One maximum-size void sector with the
+     * hole at its centre (visual only for now). The system-view body is a black sphere wrapped
+     * by a tilted ring of dark fragments.
+     */
+    private static void createBlackHole(){
+        gargantua = new Planet("gargantua", sun, 0.55f){{
+            sectors.add(new Sector(this, Ptile.empty));
+            generator = new BlackHoleGenerator();
+            defaultCore = Blocks.coreShard;
+
+            accessible = true;
+            visible = true;
+            alwaysUnlocked = true;
+            hasAtmosphere = false;
+            updateLighting = false;
+            defaultEnv = Env.space;
+            drawOrbit = true;
+            camRadius = 2.2f;
+            minZoom = 0.6f;
+            clipRadius = 2f;
+            iconColor = Color.valueOf("1d3570");
+
+            //far outside Quatia's 9.2 orbit: the outer edge of the system map
+            orbitRadius = 26f;
+            totalRadius = radius;
+            orbitTime = Mathf.pow(orbitRadius, 1.5f) * 1000f;
+
+            ruleSetter = rules -> {
+                rules.waveTeam = Team.crux;
+                rules.waves = false;
+                rules.attackMode = false;
+                //observatory sector: no fog and no lighting overlay, so the void stays deep-space
+                //black and the starfield/disk drawn by the space env renderer keep full brightness
+                rules.fog = false;
+                rules.lighting = false;
+            };
+
+            meshLoader = () -> {
+                Seq<GenericMesh> meshes = new Seq<>();
+                meshes.add(new NoiseMesh(
+                    this, 7, 4, radius, 5, 0.35f, 9f, 0.08f,
+                    Color.valueOf("05060a"), Color.valueOf("140a24"), 5, 0.55f, 7.5f, 0.10f
+                ));
+                //tilted accretion-ring fragments around the shadow sphere
+                for(int j = 0; j < 36; j++){
+                    float ang = j / 36f * Mathf.PI * 2f;
+                    Vec3 pos = new Vec3(Mathf.cos(ang) * radius * 1.65f, Mathf.sin(ang) * radius * 1.65f * 0.32f, 0f)
+                        .rotate(Vec3.X, -68f);
+                    meshes.add(new MatMesh(
+                        new NoiseMesh(this, 300 + j, 1, 0.075f, 2, 0.6f, 0.38f, 20f,
+                            Color.valueOf("5a2408"), Color.valueOf("a85a1e"), 3, 0.6f, 0.38f, 0.7f),
+                        new Mat3D().setToTranslation(pos)
+                    ));
+                }
+                return new MultiMesh(meshes.toArray(GenericMesh.class));
+            };
+        }};
     }
 
     /**

@@ -107,17 +107,23 @@ public class Styles{
     public static void load(){
         var whiteui = (TextureRegionDrawable)Tex.whiteui;
 
-        black = whiteui.tint(0f, 0f, 0f, 1f);
-        black9 = whiteui.tint(0f, 0f, 0f, 0.9f);
-        black8 = whiteui.tint(0f, 0f, 0f, 0.8f);
-        black6 = whiteui.tint(0f, 0f, 0f, 0.6f);
-        black5 = whiteui.tint(0f, 0f, 0f, 0.5f);
-        black3 = whiteui.tint(0f, 0f, 0f, 0.3f);
+        //Orbital theme: menu/panel surfaces use the key-art deep navy instead of flat black
+        Color navy = OrbitalTheme.spaceBlue;
+        black = whiteui.tint(navy.r, navy.g, navy.b, 1f);
+        black9 = whiteui.tint(navy.r, navy.g, navy.b, 0.9f);
+        black8 = whiteui.tint(navy.r, navy.g, navy.b, 0.8f);
+        black6 = whiteui.tint(navy.r, navy.g, navy.b, 0.6f);
+        black5 = whiteui.tint(navy.r, navy.g, navy.b, 0.5f);
+        black3 = whiteui.tint(navy.r, navy.g, navy.b, 0.3f);
         none = whiteui.tint(0f, 0f, 0f, 0f);
-        grayPanel = whiteui.tint(Pal.darkestGray);
-        grayPanelDark = whiteui.tint(Pal.darkestestGray);
+        grayPanel = whiteui.tint(navy.r, navy.g, navy.b, 0.85f);
+        grayPanelDark = whiteui.tint(OrbitalTheme.space.r, OrbitalTheme.space.g, OrbitalTheme.space.b, 0.92f);
         flatDown = createFlatDown();
-        flatOver = whiteui.tint(Color.valueOf("454545"));
+        flatOver = whiteui.tint(Color.valueOf("31457a"));
+
+        //Orbital theme: the button/pane sprites themselves carry the navy-violet-cyan states
+        //with a dark border (see assets-raw/sprites/ui/button*.9.png), so no runtime tint is
+        //applied on top of them here.
         accentDrawable = whiteui.tint(Pal.accent);
 
         defaultb = new ButtonStyle(){{
@@ -303,19 +309,23 @@ public class Styles{
             imageUpColor = Color.white;
             imageDownColor = Color.lightGray;
 
-            over = flatOver;
-            down = flatOver;
-            up = grayPanel;
+            over = buttonOver;
+            down = buttonDown;
+            up = button;
+            disabled = buttonDisabled;
+            checked = buttonDown;
         }};
         flati = new ImageButtonStyle(){{
-            down = flatOver;
-            up = black;
-            over = flatOver;
+            down = buttonDown;
+            up = button;
+            over = buttonOver;
+            disabled = buttonDisabled;
         }};
         squarei = new ImageButtonStyle(){{
-            down = whiteui;
+            down = buttonDown;
             up = pane;
-            over = flatDown;
+            over = buttonOver;
+            disabled = buttonDisabled;
         }};
         clearNonei = new ImageButtonStyle(){{
             down = flatDown;
@@ -326,31 +336,34 @@ public class Styles{
             imageUpColor = Color.white;
         }};
         squareTogglei = new ImageButtonStyle(){{
-            down = flatDown;
-            checked = flatDown;
-            up = black;
-            over = flatOver;
+            down = buttonDown;
+            checked = buttonDown;
+            up = button;
+            over = buttonOver;
+            disabled = buttonDisabled;
         }};
         grayTogglei = new ImageButtonStyle(){{
-            over = flatOver;
-            disabled = grayPanelDark;
-            down = flatOver;
-            up = grayPanel;
-            checked = flatDown;
+            over = buttonOver;
+            disabled = buttonDisabled;
+            down = buttonDown;
+            up = button;
+            checked = buttonDown;
         }};
         cleari = new ImageButtonStyle(){{
-            down = flatDown;
-            up = black6;
-            over = flatOver;
-            disabled = black6;
+            down = buttonDown;
+            up = button;
+            over = buttonOver;
+            disabled = buttonDisabled;
+            checked = buttonDown;
             imageDisabledColor = Color.lightGray;
             imageUpColor = Color.white;
         }};
         clearTogglei = new ImageButtonStyle(){{
-            down = flatDown;
-            checked = flatDown;
-            up = black6;
-            over = flatOver;
+            down = buttonDown;
+            checked = buttonDown;
+            up = button;
+            over = buttonOver;
+            disabled = buttonDisabled;
         }};
         clearNoneTogglei = new ImageButtonStyle(){{
             down = flatDown;
@@ -460,13 +473,13 @@ public class Styles{
         }};
 
         defaultDialog = new DialogStyle(){{
-            stageBackground = black9;
+            stageBackground = OrbitalTheme.dialogBackdrop(0.82f);
             titleFont = Fonts.def;
             background = windowEmpty;
             titleFontColor = Pal.accent;
         }};
         fullDialog = new DialogStyle(){{
-            stageBackground = black;
+            stageBackground = OrbitalTheme.dialogBackdrop(0.92f);
             titleFont = Fonts.def;
             background = windowEmpty;
             titleFontColor = Pal.accent;

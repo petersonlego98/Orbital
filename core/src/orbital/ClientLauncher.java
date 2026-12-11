@@ -274,8 +274,6 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void update(){
         PerfCounter.update.begin();
 
-        ModuleLevels.update();
-
         boolean battleRoyale = BattleRoyaleMode.active();
         if(battleRoyale != lastBattleRoyale){
             lastBattleRoyale = battleRoyale;
@@ -399,6 +397,10 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             super.update();
 
             asyncCore.end();
+
+            //after super.update(): UI.update runs OfflineProgression.processOnce() first, so
+            //offline completions are counted/reported before this tick can grant them silently
+            ModuleLevels.update();
         }
 
         if(limitFps){

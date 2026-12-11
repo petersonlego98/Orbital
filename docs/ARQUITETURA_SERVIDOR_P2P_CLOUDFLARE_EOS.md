@@ -1,6 +1,6 @@
 # Arquitetura de Servidor Online (Custo Zero) — Orbital
 
-Documentação da arquitetura híbrida **P2P + Backend Serverless** projetada para operar o Orbital no estilo *Hades' Star / Dark Nebula* com **custo zero**, **sem exigência de CNPJ** e **sem cartão de crédito**.
+Documentação da arquitetura híbrida **P2P + Backend Serverless** projetada para operar o Orbital (jogo espacial persistente, sessões curtas) com **custo zero**, **sem exigência de CNPJ** e **sem cartão de crédito**.
 
 > **Estado atual:** esta arquitetura descreve os serviços **quando ativados**. Nesta versão,
 > Cloudflare, Supabase e Epic Online Services ficam **desligados por padrão**; o Play Games
@@ -144,7 +144,7 @@ Como o gargalo do plano gratuito é o limite de **100.000 requisições/dia** do
 * **EOS P2P + Relay:** gratuito sem cota de banda para sessões P2P.
 
 ### Capacidade por Frequência de Abertura do App
-Considerando um jogo estilo *Dark Nebula* (sessões curtas várias vezes ao dia) com as otimizações da Seção 3 (~2 requisições por sessão efetiva):
+Considerando um jogo espacial de sessões curtas várias vezes ao dia, com as otimizações da Seção 3 (~2 requisições por sessão efetiva):
 
 | Perfil do Jogador | Aberturas / dia | Req / jogador / dia | Capacidade (100k req/dia) |
 |---|---|---|---|
@@ -196,3 +196,69 @@ flowchart TD
 Caso o jogo ultrapasse ~10.000 jogadores ativos por dia:
 1. **1º passo (US$ 5/mês):** Migrar apenas a Cloudflare para o plano *Workers Paid* (inclui milhões de requisições no Worker, D1 e Durable Objects), mantendo **EOS P2P** e **Play Games** em custo zero.
 2. **2º passo (se necessário):** Adicionar *sharding* de bancos D1 ou migrar o banco para PostgreSQL dedicado caso o modelo relacional cresça.
+
+## 7. Multiplayer sem servidor próprio: Host P2P
+
+Além do backend serverless das seções acima, o multiplayer em tempo real usa
+**Host P2P via EOS**: um dos jogadores hospeda a simulação da partida e os
+demais são clientes. Nenhum servidor contratado é necessário para jogar junto.
+
+### 7.1 Como funciona (já implementado na Battle Royale)
+
+1. O jogador A cria a partida/sala (lobby EOS).
+2. O jogador B entra pelo ID do lobby — o dono do lobby é o endereço P2P do host.
+3. A conexão é `EOS_P2P` com relay liberado (`EOS_RC_AllowRelays`): direta
+   quando o NAT permite, intermediada pela Epic em 4G/CGNAT, sem expor IP.
+4. O host executa a simulação e é a autoridade (ex.: o loot largado no chão é
+   autoritativo no host e replicado via `BattleRoyaleLootNet`); os clientes
+   enviam comandos pela sincronização do ArcNet sobre `EosNetProvider`
+   (`eos:<puid>`).
+
+Implementação: `EosLobbies`/`EosNetProvider`/`EosIdentityBridge` em
+`orbital.net`, partida em `BattleRoyaleMode.startHostedMatch`. Ver o fluxo
+completo na seção 2.5 e em [SERVIDOR_BATTLE_ROYALE.md](SERVIDOR_BATTLE_ROYALE.md).
+
+**Limitação conhecida:** se o host fechar o jogo ou cair, a partida acaba junto.
+Transferência de host/recuperação de sessão **não está implementada** — é
+trabalho futuro obrigatório antes de partidas cooperativas longas dependerem
+disso. Hoje a descoberta é por ID de lobby, sem matchmaking automático.
+
+### 7.2 As três modalidades e onde cada uma se apoia
+
+| Modalidade | Infraestrutura | Estado no Orbital |
+|---|---|---|
+| Campanha individual | Local (+ snapshot de nuvem só do modo Novidades, ver `PLAY_GAMES_CLOUD_SAVE.md`) | Saves de campanha só no aparelho, como sempre |
+| Partidas cooperativas/competitivas efêmeras | EOS P2P, host = jogador | Battle Royale implementada; "expedição cooperativa" cronometrada ainda não existe como modo |
+| Universo persistente / economia compartilhada | **Backend autoritativo necessário** | Cloudflare/Supabase projetados nas seções 2–5, mas **desligados por padrão** (`orbital.service.*`) |
+
+O P2P sozinho **não** sustenta um universo persistente: se todos desligarem, o
+estado precisa continuar válido em algum lugar, e transações precisam de
+validação. É para isso que o backend serverless existe — ele só é ligado quando
+esse modo justificar, não antes.
+
+### 7.3 Custo zero na prática
+
+- **EOS** assume login, lobbies, P2P e relay; **Play Games** assume identidade
+  e conquistas no Android. Nenhum dos dois é servidor contratado.
+- A partida roda na máquina de um jogador (host P2P ou servidor dedicado
+  abaixo) — a capacidade de processamento é da comunidade, não de um servidor pago.
+- Cloudflare/Supabase ficam para o universo persistente. Ligá-los na v1 sem
+  esse modo só gasta cota e complexidade à toa.
+
+### 7.4 Advertência: economia não mora no save do jogador
+
+Não colocar o inventário global/economia inteira como fonte de verdade dentro
+do arquivo de save local: save editável permite manipulação e duplicação de
+recursos. No modo solo isso é aceito e limitado (teto + cursor anti-repetição
+da [progressão offline](PROGRESSAO_OFFLINE.md)); numa economia compartilhada,
+o cliente nunca é a autoridade — quem valida é o backend, quando ele existir.
+
+### 7.5 Servidor dedicado comunitário (já existe em Java)
+
+A ideia de um executável para a comunidade hospedar universos/servidores
+privados já tem equivalente: o `server.jar` (core Java) sobe um servidor
+dedicado com o comando `host-br`, sem relay e sem custo para o autor. Reescrever
+isso em C++/MSVC (`OrbitalServer.exe`) foi descartado — duplicaria a simulação
+que já roda em Java. O que falta é empacotar/distribuir esse servidor para
+jogadores não-técnicos e, se um dia houver universo persistente com mods,
+definir como as regras desse servidor são validadas pelo backend.

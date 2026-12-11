@@ -39,7 +39,6 @@ Release **v1.3 reconstruída**: os anexos abaixo substituem o APK antigo sem ass
 - **Battle Royale 8x8 sem núcleos**: 8 regiões, módulos no chão, tela de preparação, controle mobile twin-stick e HUD dedicado.
 - **Android**: escala automática por DPI, diálogos que respeitam barras de sistema e layout adaptado ao modo de teste.
 - **Privacidade**: política dentro do jogo (*Sobre → Política de Privacidade*) — sem telemetria, rastreamento ou relatório remoto de erros.
-- **Comparativo**: `docs/RELATORIO_COMPARATIVO_DARK_NEBULA.md` documenta equivalências e diferenças em relação ao Dark Nebula.
 
 ### Battle Royale / Android (da build original v1.3)
 

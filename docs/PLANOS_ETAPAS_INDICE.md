@@ -1,7 +1,7 @@
 # Índice dos planos de implementação em etapas
 
 **Data:** 2026-11-10
-**Fontes adaptadas:** os três documentos de pesquisa de 2026-11-09 (baseline dos sistemas, pesquisa Dark Nebula/Hades' Star, pesquisa do motor Mindustry).
+**Fontes adaptadas:** os documentos de pesquisa de 2026-11-09 (baseline dos sistemas, pesquisa de experiência e retenção, pesquisa do motor Mindustry).
 **Método:** cada plano parte de um documento de pesquisa e foi ancorado no estado real do código (`core/src/orbital/`), verificado nesta sessão. O que é **proposta de design** está rotulado como tal; o que é **fato do código** cita o arquivo.
 
 ---
@@ -11,7 +11,7 @@
 | Plano | Arquivo | Fonte | Escopo |
 |---|---|---|---|
 | **A — Economia do sistema de módulos** | [PLANO_ETAPAS_MODULOS.md](PLANO_ETAPAS_MODULOS.md) | `estado-fork-baseline-sistemas-existentes.md` | Fechar as pendências do sistema de módulos: auditoria documental, persistência de loadout, economia de tiers/custos, compatibilidade, balanceamento |
-| **B — Experiência de jogo e retenção** | [PLANO_ETAPAS_EXPERIENCIA_JOGO.md](PLANO_ETAPAS_EXPERIENCIA_JOGO.md) | `pesquisa-dark-nebula-hades-star.md` | Traduzir as lições verificadas de Hades' Star/DN em etapas jogáveis: expedição com relógio real, economia de três moedas, progresso offline, ganchos diários, temporadas |
+| **B — Experiência de jogo e retenção** | [PLANO_ETAPAS_EXPERIENCIA_JOGO.md](PLANO_ETAPAS_EXPERIENCIA_JOGO.md) | pesquisa de experiência (2026-11-09) | Traduzir as lições de retenção verificadas em etapas jogáveis: expedição com relógio real, economia de três moedas, progresso offline, ganchos diários, temporadas |
 | **C — Infraestrutura de servidor persistente** | [PLANO_ETAPAS_INFRA_SERVIDOR.md](PLANO_ETAPAS_INFRA_SERVIDOR.md) | `pesquisa-motor-mindustry.md` | Construir o que o motor não tem (lacunas B1–B17): contas, banco de dados, estado de mundo compartilhado, economia servidor-autoritativa, alianças, chat, eventos, anti-cheat, sharding |
 
 ---
@@ -39,5 +39,5 @@ A2 (formato de loadout) ──► C2 (schema do BD)
 ## Regras válidas para os três planos
 
 - Nenhuma etapa declara sucesso sem evidência executada (build, teste ou captura). Segue a regra do projeto: apagar binário velho antes de recompilar.
-- Nomes, lore e arte de Dark Nebula / Hades' Star **não** entram no código; só princípios e mecanismos (regra de identidade do baseline, seção 6).
+- Nomes, lore e arte de outros jogos **não** entram no código; só princípios e mecanismos próprios (regra de identidade do baseline, seção 6).
 - Alterações fora do escopo da etapa atual precisam ser sinalizadas antes de feitas.

@@ -354,14 +354,19 @@ public final class ExpeditionClock{
         return true;
     }
 
-    /** Completes due artifact research in queue order, granting each bonus. */
-    private static void tickArtifacts(){
+    /**
+     * Completes due artifact research in queue order, granting each bonus.
+     * Used every frame by {@link #update()} and once at launch by {@link OfflineProgression},
+     * since the finish timestamps kept counting while the game was closed.
+     * @return how many queued artifacts were completed.
+     */
+    public static int processDueArtifacts(){
         Seq<String> queue = queueData();
-        if(queue.isEmpty()) return;
+        if(queue.isEmpty()) return 0;
 
         long now = System.currentTimeMillis();
         long finish = Core.settings.getLong(artifactFinishKey, 0L);
-        boolean changed = false;
+        int completed = 0;
         while(!queue.isEmpty() && now >= finish){
             String entry = queue.remove(0);
             String[] parts = entry.split(":");
@@ -369,13 +374,14 @@ public final class ExpeditionClock{
             int level = parts.length > 1 ? Integer.parseInt(parts[1]) : OreTier.min;
             completeArtifact(type, level);
             finish += artifactResearchMillis;
-            changed = true;
+            completed++;
             if(ui != null && state.isGame()) ui.showInfoToast("Artefato pesquisado: " + type + " T" + level, 4f);
         }
-        if(changed){
+        if(completed > 0){
             Core.settings.put(artifactFinishKey, finish);
             saveArtifacts();
         }
+        return completed;
     }
 
     /** Grants one researched artifact's bonus, scaled by its level: module levels by category, or trade goods for logistics. */
@@ -455,7 +461,7 @@ public final class ExpeditionClock{
     /** Called every frame by the UI; handles the warnings and the forced withdrawal. */
     public static void update(){
         if(ui == null || headless) return;
-        tickArtifacts();
+        processDueArtifacts();
         //the leave sequence is already queued for the end of this frame
         if(leaving) return;
 

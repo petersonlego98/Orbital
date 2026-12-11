@@ -58,8 +58,7 @@ acerta só o retângulo desenhado do sprite, rotacionado com ela
 **Atualização em 8 de dezembro de 2026 (12):** os botões do painel da unidade ganharam nome
 curto embaixo do ícone — MOVER e MINA no cabeçalho do painel compacto, ADD e MODS nas células
 de ação da barra de módulos (`HudFragment`).
-**Atualização em 8 de dezembro de 2026 (13):** inspirado no Dark Nebula (ver
-`IDEIAS_DARK_NEBULA_ORBITAL.md`): recolher a carga empacota minérios em artefatos tipados
+**Atualização em 8 de dezembro de 2026 (13):** recolher a carga empacota minérios em artefatos tipados
 (25 por artefato) com fila de pesquisa temporizada que sobe módulos da categoria
 (`ExpeditionClock`); a Broca Planetária virou colhedora — ligada, recarrega as reservas dos
 veios próximos (`OreReserves.restore`); a primeira Batalha Real terminada do dia paga
