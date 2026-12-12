@@ -18,8 +18,8 @@ public class SectorInputTest{
             "dragging the camera must not move the unit in a sector");
         assertTrue(source.contains("}else if(state.rules.sector == null){"),
             "the camera must not follow the unit in a sector");
-        assertTrue(source.contains("!BattleRoyaleMode.active() && state.rules.sector == null && buildingTapped != null"),
-            "tapping the core must not respawn a new unit in a sector");
+        assertFalse(source.contains("Call.unitControl("),
+            "tapping must not possess units: double-tap possession is disabled");
     }
 
     @Test

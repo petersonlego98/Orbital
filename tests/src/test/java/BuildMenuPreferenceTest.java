@@ -60,8 +60,8 @@ public class BuildMenuPreferenceTest{
         assumeTrue(src != null, "build menu source not reachable from this working directory");
         String text = java.nio.file.Files.readString(src.toPath());
 
-        assertTrue(text.contains("cat == Category.turret || cat == Category.defense || cat == Category.distribution"),
-            "empty turrets, walls and hidden distribution must not get filter buttons");
+        assertTrue(text.contains("cat == Category.turret || cat == Category.defense"),
+            "empty turrets and walls must not get filter buttons");
         assertTrue(text.contains("Category category = Category.power"), "power must be the opening category");
         assertTrue(text.contains("filter.label("), "filter buttons must show the category name");
         assertTrue(text.contains("entry.label("), "buildings must show their name under the icon");

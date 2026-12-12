@@ -930,7 +930,7 @@ public class ApplicationTests{
                 assertFalse(state.rules.allowEditRules, "Sector " + sector.name + " must not have rule editing enabled.");
                 assertFalse(state.rules.allowEditWorldProcessors, "Sector " + sector.name + " must not have world processor editing enabled.");
                 assertEquals(Team.sharded, state.rules.defaultTeam, "Sector " + sector.name + " must have the Sharded player team.");
-                assertEquals(Vars.state.getPlanet() == Planets.qatia ? Team.crux : Team.malis, state.rules.waveTeam, "Sector " + sector.name + " must have the correct enemy team.");
+                assertEquals((Vars.state.getPlanet() == Planets.qatia || Vars.state.getPlanet() == Planets.krios0) ? Team.crux : Team.malis, state.rules.waveTeam, "Sector " + sector.name + " must have the correct enemy team.");
 
                 Seq<TimerObjective> timers = state.rules.objectives.all.select(m -> m instanceof TimerObjective && !m.hidden && ((TimerObjective)m).text != null &&
                 !((TimerObjective)m).text.isEmpty() && !((TimerObjective)m).text.contains("@")).as();
