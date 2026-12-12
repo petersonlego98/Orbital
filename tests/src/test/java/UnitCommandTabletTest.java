@@ -31,6 +31,17 @@ public class UnitCommandTabletTest{
         "tablet.modules"
     };
 
+    /** Locates the tablet source by walking up from the test working directory (Gradle runs from core/assets, IDEs from the repo root or core/). */
+    private static Path tabletSource(){
+        for(Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()){
+            Path candidate = dir.resolve("core/src/orbital/ui/fragments/UnitCommandTablet.java");
+            if(Files.isRegularFile(candidate)) return candidate;
+            candidate = dir.resolve("src/orbital/ui/fragments/UnitCommandTablet.java");
+            if(Files.isRegularFile(candidate)) return candidate;
+        }
+        return Path.of("core/src/orbital/ui/fragments/UnitCommandTablet.java");
+    }
+
     private static String bundle(String file) throws Exception{
         String content = Files.readString(Path.of(file));
         assertFalse(content.isEmpty(), "bundle must be readable: " + file);
@@ -66,8 +77,7 @@ public class UnitCommandTabletTest{
     /** The MINE button sends the mining command and the chosen ore stance through existing RPCs. */
     @Test
     void mineButtonChoosesAllOrOneOre() throws Exception{
-        Path src = Path.of("src/orbital/ui/fragments/UnitCommandTablet.java");
-        if(!Files.isRegularFile(src)) src = Path.of("../core/src/orbital/ui/fragments/UnitCommandTablet.java");
+        Path src = tabletSource();
         assumeTrue(Files.isRegularFile(src), "tablet source not reachable from this working directory");
         String text = Files.readString(src);
 
@@ -81,8 +91,7 @@ public class UnitCommandTabletTest{
     /** In the test mode the hull the player flies has a Player controller, not a CommandAI. */
     @Test
     void mineButtonAlsoReachesThePilotedHull() throws Exception{
-        Path src = Path.of("src/orbital/ui/fragments/UnitCommandTablet.java");
-        if(!Files.isRegularFile(src)) src = Path.of("../core/src/orbital/ui/fragments/UnitCommandTablet.java");
+        Path src = tabletSource();
         assumeTrue(Files.isRegularFile(src), "tablet source not reachable from this working directory");
         String text = Files.readString(src);
 
