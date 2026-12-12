@@ -16,6 +16,10 @@ import orbital.mod.Mods.*;
 import orbital.type.*;
 import orbital.world.*;
 
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
+
 import static arc.Core.*;
 import static orbital.Vars.*;
 
@@ -32,6 +36,11 @@ public class ContentLoader{
     private @Nullable LoadedMod currentMod;
     private @Nullable Content lastAdded;
     private ObjectSet<Cons<Content>> initialization = new ObjectSet<>();
+
+    /** Global pace factor for every unit (base and mods): half speed makes distances feel much larger. */
+    public static final float unitSpeedScale = 0.5f;
+    /** Unit instances already scaled, so a repeated init()/copy() never applies the factor twice. */
+    private static final Set<UnitType> speedScaled = Collections.newSetFromMap(new WeakHashMap<>());
 
     public ContentLoader(){
         for(ContentType type : ContentType.all){
@@ -136,6 +145,13 @@ public class ContentLoader{
         initialize(Content::init);
         initialize(Content::postInit);
         if(logicVars != null) logicVars.init();
+
+        //half speed on every unit (once per type instance, mods included): travel takes twice
+        //as long, so sectors feel much larger; patches that set speed afterwards still win
+        for(UnitType unit : units()){
+            if(speedScaled.add(unit)) unit.speed *= unitSpeedScale;
+        }
+
         Events.fire(new ContentInitEvent());
     }
 

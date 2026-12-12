@@ -79,8 +79,21 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         state.renderer = this;
         state.drawUi = true;
+        //the planet seen from outside keeps its atmosphere glow whatever the Graphics toggle says
+        state.alwaysDrawAtmosphere = true;
 
         shouldPause = true;
+
+        //universe time only runs inside a live sector, so planets would freeze in this dialog:
+        //accumulate a visual clock here instead, sped up so the slow spin and orbit actually
+        //drift while browsing (a full Quatia turn is ~2.4 minutes of looking at the map)
+        update(() -> {
+            float delta = Core.graphics.getDeltaTime();
+            if(delta > 0 && delta < 1f){
+                for(Planet planet : content.planets()) planet.visualTimeOffset += delta * 10f;
+            }
+        });
+
         state.planet = content.getByName(ContentType.planet, Core.settings.getString("lastplanet", "serpulo"));
         if(state.planet == null) state.planet = Planets.qatia;
 
@@ -111,6 +124,13 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         onResize(this::rebuildButtons);
 
+        registerInputListeners();
+
+        shown(this::setup);
+    }
+
+    /** Camera input listeners: drag orbit, scroll zoom and pinch/tap gestures. */
+    private void registerInputListeners(){
         dragged((cx, cy) -> {
             //no multitouch drag
             if(Core.input.getTouches() > 1) return;
@@ -188,8 +208,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 }
             }
         });
-
-        shown(this::setup);
     }
 
     /** show with no limitations, just as a map. */
@@ -200,6 +218,13 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             return this;
         }
 
+        prepareShow();
+
+        return super.show();
+    }
+
+    /** Resets selection/zoom/camera state and announces newly unlocked presets before the map is shown. */
+    private void prepareShow(){
         //view current planet by default
         if(Vars.state.rules.sector != null){
             state.planet = Vars.state.rules.sector.planet;
@@ -254,8 +279,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             ? Vars.state.rules.sector : state.planet.getLastSector();
         focusSector = state.systemView ? null : focus;
         if(!state.systemView && focus != null) lookAt(focus);
-
-        return super.show();
     }
 
     void rebuildButtons(){
@@ -628,7 +651,70 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         margin(0f);
 
         stack(
-        mainView = new Element(){
+        mainView = buildMainView(),
+        buildInfoText(),
+        buttons,
+
+        buildPlanetSelectionTable(),
+
+        new Table(c -> expandTable = c)).grow();
+        rebuildExpand();
+    }
+
+    /** Planet/system selection table of the star map: scrollable planet buttons grouped by solar system. */
+    private Element buildPlanetSelectionTable(){
+        return new Table(t -> {
+            t.top().left();
+            ScrollPane pane = new ScrollPane(null, Styles.smallPane);
+            t.add(pane).colspan(2).row();
+            //the difficulty button is not part of the star map anymore
+            t.button("@campaign.difficulty", Icon.bookSmall, () -> {
+                Vars.ui.campaignRules.show(state.planet);
+            }).margin(12f).size(208f, 40f).padTop(12f).visible(() -> false).row();
+            t.add().height(64f); //padding for close button
+            Table starsTable = new Table(Styles.black);
+            pane.setWidget(starsTable);
+            pane.setScrollingDisabled(true, false);
+
+            int starCount = 0;
+            for(Planet star : content.planets()){
+                if(star.solarSystem != star || !content.planets().contains(p -> p.solarSystem == star && selectable(p))) continue;
+
+                starCount++;
+                if(starCount > 1) starsTable.add(star.localizedName).padLeft(10f).padBottom(10f).padTop(10f).left().width(190f).row();
+                Table planetTable = new Table();
+                planetTable.margin(4f); //less padding
+                starsTable.add(planetTable).left().row();
+                for(Planet planet : content.planets()){
+                    if(planet.solarSystem == star && selectable(planet)){
+                        Button planetButton = planetTable.button(planet.localizedName, Icon.icons.get(planet.icon + "Small", Icon.icons.get(planet.icon, Icon.commandRallySmall)), Styles.flatTogglet, () -> {
+                            viewPlanet(planet, false);
+                        }).width(200).height(40).update(bb -> bb.setChecked(state.planet == planet)).with(w -> w.marginLeft(10f)).get();
+                        planetButton.getChildren().get(1).setColor(planet.iconColor);
+                        planetButton.setColor(planet.iconColor);
+                        planetTable.background(Tex.pane).row();
+                    }
+                }
+            }
+        }).visible(() -> mode != select);
+    }
+
+    /** Mode hint label at the top of the star map (select/launch prompts). */
+    private Table buildInfoText(){
+        return new Table(t -> {
+            t.touchable = Touchable.disabled;
+            t.top();
+            t.label(() ->
+                mode == select ? "@sectors.select" :
+                mode == planetLaunch ? "@sectors.launchselect" :
+                ""
+            ).style(Styles.outlineLabel).color(Pal.accent);
+        });
+    }
+
+    /** Background element of the star map: tap sector picking, debug attack editing, scroll focus and planet rendering. */
+    private Element buildMainView(){
+        return new Element(){
             {
                 //add listener to the background rect, so it doesn't get unnecessary touch input
                 addListener(new ElementGestureListener(){
@@ -724,57 +810,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             public void draw(){
                 planets.render(state);
             }
-        },
-        //info text
-        new Table(t -> {
-            t.touchable = Touchable.disabled;
-            t.top();
-            t.label(() ->
-                mode == select ? "@sectors.select" :
-                mode == planetLaunch ? "@sectors.launchselect" :
-                ""
-            ).style(Styles.outlineLabel).color(Pal.accent);
-        }),
-        buttons,
-
-        // planet selection
-        new Table(t -> {
-            t.top().left();
-            ScrollPane pane = new ScrollPane(null, Styles.smallPane);
-            t.add(pane).colspan(2).row();
-            //the difficulty button is not part of the star map anymore
-            t.button("@campaign.difficulty", Icon.bookSmall, () -> {
-                Vars.ui.campaignRules.show(state.planet);
-            }).margin(12f).size(208f, 40f).padTop(12f).visible(() -> false).row();
-            t.add().height(64f); //padding for close button
-            Table starsTable = new Table(Styles.black);
-            pane.setWidget(starsTable);
-            pane.setScrollingDisabled(true, false);
-
-            int starCount = 0;
-            for(Planet star : content.planets()){
-                if(star.solarSystem != star || !content.planets().contains(p -> p.solarSystem == star && selectable(p))) continue;
-
-                starCount++;
-                if(starCount > 1) starsTable.add(star.localizedName).padLeft(10f).padBottom(10f).padTop(10f).left().width(190f).row();
-                Table planetTable = new Table();
-                planetTable.margin(4f); //less padding
-                starsTable.add(planetTable).left().row();
-                for(Planet planet : content.planets()){
-                    if(planet.solarSystem == star && selectable(planet)){
-                        Button planetButton = planetTable.button(planet.localizedName, Icon.icons.get(planet.icon + "Small", Icon.icons.get(planet.icon, Icon.commandRallySmall)), Styles.flatTogglet, () -> {
-                            viewPlanet(planet, false);
-                        }).width(200).height(40).update(bb -> bb.setChecked(state.planet == planet)).with(w -> w.marginLeft(10f)).get();
-                        planetButton.getChildren().get(1).setColor(planet.iconColor);
-                        planetButton.setColor(planet.iconColor);
-                        planetTable.background(Tex.pane).row();
-                    }
-                }
-            }
-        }).visible(() -> mode != select),
-
-        new Table(c -> expandTable = c)).grow();
-        rebuildExpand();
+        };
     }
 
     void rebuildExpand(){
@@ -832,6 +868,22 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 con.clearChildren();
                 for(Sector sec : all){
                     if(sec.hasBase() && (searchText.isEmpty() || sec.name().toLowerCase().contains(searchText.toLowerCase()))){
+                        addSectorListEntry(con, sec);
+                        //for resources: .tooltip(sec.info.resources.toString("", u -> u.emoji()))
+                    }
+                }
+
+                if(con.getChildren().isEmpty()){
+                    con.add("@none.found").pad(10f);
+                }
+            };
+
+            readd[0].run();
+        }).grow().scrollX(false);
+    }
+
+    /** One sector row of the notifications/search list: name header, survived info and click-to-focus. */
+    private void addSectorListEntry(Table con, Sector sec){
                         con.button(t -> {
                             t.marginRight(10f);
                             t.left();
@@ -862,17 +914,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                             selected = sec;
                             updateSelected();
                         }).margin(8f).marginLeft(13f).marginBottom(6f).marginTop(6f).padBottom(3f).padTop(3f).growX().checked(b -> selected == sec).row();
-                        //for resources: .tooltip(sec.info.resources.toString("", u -> u.emoji()))
-                    }
-                }
-
-                if(con.getChildren().isEmpty()){
-                    con.add("@none.found").pad(10f);
-                }
-            };
-
-            readd[0].run();
-        }).grow().scrollX(false);
     }
 
     public Planet getHoverPlanet(float mouseX, float mouseY){
@@ -936,7 +977,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         newPresets.clear();
 
         state.systemView = true;
-        state.planet = Planets.sun;
+        state.planet = state.planet.solarSystem;
         state.otherCamPos = null;
         state.otherCamAlpha = 0f;
         state.camPos.set(0.18f, 1f, 0.24f).nor();
@@ -971,29 +1012,22 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public void act(float delta){
         super.act(delta);
 
-        //update lerp
-        if(state.otherCamPos != null){
-            state.otherCamAlpha = Mathf.lerpDelta(state.otherCamAlpha, 1f, 0.05f);
-            state.camPos.set(0f, camLength, 0.1f);
+        updateCameraTransition();
 
-            if(Mathf.equal(state.otherCamAlpha, 1f, 0.01f)){
-                //TODO change zoom too
-                state.camPos.set(Tmp.v31.set(state.otherCamPos).slerp(state.planet.position, state.otherCamAlpha).add(state.camPos).sub(state.planet.position));
+        updateHoverLabel();
 
-                state.otherCamPos = null;
-                //announce new sector
-                if(!state.planet.sectors.isEmpty()){
-                    newPresets.add(state.planet.sectors.get(state.planet.startSector));
-                }
+        updateFocus();
 
-            }
-        }
+        updatePresetShowcase();
 
-        //fade in sector dialog after panning
-        if(sectorTop != null && state.otherCamPos == null){
-            sectorTop.color.a = Mathf.lerpDelta(sectorTop.color.a, 1f, 0.1f);
-        }
+        updateHoverSelection();
 
+        state.zoom = Mathf.lerpDelta(state.zoom, zoom, 0.4f);
+        state.uiAlpha = Mathf.lerpDelta(state.uiAlpha, Mathf.num(state.zoom < 1.9f), 0.1f);
+    }
+
+    /** Positions and fills the hovered-sector label, or removes it when nothing is hovered. */
+    private void updateHoverLabel(){
         if(hovered != null && state.planet.hasGrid()){
             addChild(hoverLabel);
             hoverLabel.toFront();
@@ -1022,15 +1056,36 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         }else{
             hoverLabel.remove();
         }
+    }
 
-        if(launching && selected != null){
-            lookAt(selected, 0.1f);
-        }else if(focusSector != null && !state.systemView && focusSector.planet == state.planet){
-            //the preset showcase and the planet rotation both fight the initial look: re-apply
-            //the focus every frame until the player drags or picks another sector
-            lookAt(focusSector, 0.11f);
+    /** Camera transition between planets (otherCamPos slerp) and the sector panel fade-in after panning. */
+    private void updateCameraTransition(){
+        //update lerp
+        if(state.otherCamPos != null){
+            state.otherCamAlpha = Mathf.lerpDelta(state.otherCamAlpha, 1f, 0.05f);
+            state.camPos.set(0f, camLength, 0.1f);
+
+            if(Mathf.equal(state.otherCamAlpha, 1f, 0.01f)){
+                //TODO change zoom too
+                state.camPos.set(Tmp.v31.set(state.otherCamPos).slerp(state.planet.position, state.otherCamAlpha).add(state.camPos).sub(state.planet.position));
+
+                state.otherCamPos = null;
+                //announce new sector
+                if(!state.planet.sectors.isEmpty()){
+                    newPresets.add(state.planet.sectors.get(state.planet.startSector));
+                }
+
+            }
         }
 
+        //fade in sector dialog after panning
+        if(sectorTop != null && state.otherCamPos == null){
+            sectorTop.color.a = Mathf.lerpDelta(sectorTop.color.a, 1f, 0.1f);
+        }
+    }
+
+    /** New-preset showcase while the dialog is showing: keeps the camera on each new sector and announces it. */
+    private void updatePresetShowcase(){
         if(showing()){
             Sector to = newPresets.peek();
 
@@ -1050,7 +1105,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 presetShow = 0f;
             }
         }
+    }
 
+    /** Picks the hovered sector for grid/landable planets (auto-selecting the first landable sector) and hides closed Quatia sectors. */
+    private void updateHoverSelection(){
         if(!state.planet.mapView && state.planet.hasGrid()){
             hovered = Core.scene.getDialog() == this ? state.planet.getSector(planets.cam.getMouseRay(), PlanetRenderer.outlineRad * state.planet.radius) : null;
         }else if(!state.planet.mapView && state.planet.isLandable()){
@@ -1071,9 +1129,17 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         if(hovered != null && hovered.planet == Planets.qatia && !SquadSectorRegistry.quatiaOpen(hovered)){
             hovered = null;
         }
+    }
 
-        state.zoom = Mathf.lerpDelta(state.zoom, zoom, 0.4f);
-        state.uiAlpha = Mathf.lerpDelta(state.uiAlpha, Mathf.num(state.zoom < 1.9f), 0.1f);
+    /** Keeps the camera on the launching target or the initially focused sector until the player interacts. */
+    private void updateFocus(){
+        if(launching && selected != null){
+            lookAt(selected, 0.1f);
+        }else if(focusSector != null && !state.systemView && focusSector.planet == state.planet){
+            //the preset showcase and the planet rotation both fight the initial look: re-apply
+            //the focus every frame until the player drags or picks another sector
+            lookAt(focusSector, 0.11f);
+        }
     }
 
     void displayItems(Table c, ObjectMap<Item, ExportStat> stats, String name){
@@ -1175,6 +1241,16 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 });
             }
 
+            addStoredAndOreValues(c, sector);
+        });
+
+        dialog.addCloseButton();
+
+        dialog.show();
+    }
+
+    /** Stored-resources grid and mined-ore value ledger of the sector stats dialog. */
+    private void addStoredAndOreValues(Table c, Sector sector){
             ItemSeq items = sector.items();
 
             //stored resources
@@ -1213,11 +1289,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                     }
                 }).padLeft(10f).left().row();
             }
-        });
-
-        dialog.addCloseButton();
-
-        dialog.show();
     }
 
     public void abandonSectorConfirm(Sector sector, Runnable listener){
@@ -1270,6 +1341,26 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         stable.clear();
         stable.background(Styles.black6);
 
+        addSectorTitle(stable, sector);
+
+        stable.image().color(Pal.accent).fillX().height(3f).pad(3f).row();
+
+        boolean locked = isLocked(sector);
+
+        addSectorStatus(stable, sector, locked);
+
+        stable.row();
+
+        addSectorActions(stable, sector, locked);
+
+        stable.pack();
+        stable.setPosition(x, y, Align.center);
+
+        stable.act(0f);
+    }
+
+    /** Title row of the selected-sector panel: name, rename button and sector icon picker. */
+    private void addSectorTitle(Table stable, Sector sector){
         stable.table(title -> {
             title.add("[accent]" + (sector.planet == Planets.qatia ? "#" + sector.id : sector.name()) + (debugSelect && (sector.info.name != null || sector.preset != null) ? " [lightgray](" + sector.id + ")" : "")).padLeft(3);
             if(sector.preset == null || (!sector.preset.requireUnlock)){
@@ -1352,11 +1443,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 }}.show();
             }).size(40f).tooltip("@sector.changeicon").visible(() -> sector.planet != Planets.qatia);
         }).row();
+    }
 
-        stable.image().color(Pal.accent).fillX().height(3f).pad(3f).row();
-
-        boolean locked = isLocked(sector);
-
+    /** Status rows of the selected-sector panel: locked objectives or threat, survived/vulnerable/enemy-base notices and stored resources. */
+    private void addSectorStatus(Table stable, Sector sector, boolean locked){
         if(locked){
             stable.table(r -> {
                 r.add("@complete").colspan(2).left();
@@ -1389,9 +1479,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 addResourceIcons(t, sector.info.resources);
             }).padLeft(10f).left().row();
         }
+    }
 
-        stable.row();
-
+    /** Action rows of the selected-sector panel: stats, submission link and the launch/select/resume button. */
+    private void addSectorActions(Table stable, Sector sector, boolean locked){
         if(sector.hasBase()){
             stable.button("@stats", Icon.info, Styles.cleart, () -> showStats(sector)).height(40f).fillX().row();
         }
@@ -1417,11 +1508,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 "@sectors.launch",
                 locked ? Icon.lock : Icon.play, this::playSelected).growX().height(54f).minWidth(170f).padTop(4).disabled(locked || noCandidate);
         }
-
-        stable.pack();
-        stable.setPosition(x, y, Align.center);
-
-        stable.act(0f);
     }
 
     boolean hasNoCandidate(Sector sector){

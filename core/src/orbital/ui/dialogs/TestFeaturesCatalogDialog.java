@@ -163,7 +163,7 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
 
     private int buildBuildingGrid(int columns, float cell){
         int found = 0;
-        Seq<Block> blocks = TestNewFeaturesMode.enemyBlocks();
+        Seq<Block> blocks = EnemyBuildTool.enemyBlocks();
 
         //the catalogue is grouped the same way the build menu is: one header per category, and the
         //name-sorted blocks of that category below it
@@ -178,15 +178,15 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
             for(Block block : categoryBlocks){
                 ImageButton button = addEntry(block, blockIcon(block), cell, () -> {
                     if(armPlayerTool){
-                        TestNewFeaturesMode.togglePlayerBuildBlock(block);
+                        EnemyBuildTool.togglePlayerBuildBlock(block);
                     }else{
-                        TestNewFeaturesMode.armEnemyBlock(block);
+                        EnemyBuildTool.armEnemyBlock(block);
                     }
                     hide();
                 });
                 button.update(() -> button.setChecked(armPlayerTool
-                    ? TestNewFeaturesMode.playerBuildBlock == block
-                    : TestNewFeaturesMode.enemyBlock == block));
+                    ? EnemyBuildTool.playerBuildBlock == block
+                    : EnemyBuildTool.enemyBlock == block));
 
                 index++;
                 found++;

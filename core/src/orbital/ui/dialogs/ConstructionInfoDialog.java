@@ -91,8 +91,8 @@ public class ConstructionInfoDialog extends BaseDialog{
             pane.add(header).width(contentWidth).padBottom(8f).row();
 
             for(Category cat : Category.all){
-                //turret and defense are module-only in this fork; distribution is hidden, like in the catalogue
-                if(cat == Category.turret || cat == Category.defense || cat == Category.distribution) continue;
+                //turret and defense are module-only in this fork
+                if(cat == Category.turret || cat == Category.defense) continue;
 
                 Seq<Block> blocks = content.blocks().select(b -> b.category == cat && BuildCatalogDialog.isBuildable(b));
                 if(blocks.isEmpty()) continue;

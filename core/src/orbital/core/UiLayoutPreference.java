@@ -12,9 +12,10 @@ import static arc.Core.settings;
  * {@link #x86} under Settings &gt; Advanced Graphics.</p>
  *
  * <p>The value is read in {@link Vars#loadSettings()}, before {@code Vars.mobile} is resolved, and
- * changing it at runtime needs a restart because the HUD and menu are built once. Android screen
- * orientation is independent of this preference: it is portrait in normal play and landscape only
- * in Battle Royale, whatever the device or ABI.</p>
+ * changing it at runtime needs a restart to rebuild the HUD and menu. It also drives the Android
+ * screen orientation: {@link #arm} is portrait and {@link #x86} is landscape, whatever the device,
+ * while {@link #auto} follows the launcher's ABI detection (ARM portrait, x86 landscape). Battle
+ * Royale is the one exception and stays landscape whatever the layout.</p>
  */
 public final class UiLayoutPreference{
     /** Settings key holding the requested layout. */
@@ -42,6 +43,19 @@ public final class UiLayoutPreference{
     /** @return true when no explicit layout was chosen. */
     public static boolean isAuto(){
         return auto.equals(get());
+    }
+
+    /** @return true when the screen should be landscape for the stored layout request. */
+    public static boolean isLandscape(){
+        return isLandscape(get(), Vars.desktopUI);
+    }
+
+    /** Resolves the screen orientation for a layout value on a device of the given ABI class. */
+    public static boolean isLandscape(String value, boolean x86Device){
+        String normalized = normalize(value);
+        if(arm.equals(normalized)) return false;
+        if(x86.equals(normalized)) return true;
+        return x86Device;
     }
 
     /** Maps any stored value onto a known layout, keeping unknown leftovers safe. */

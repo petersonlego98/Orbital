@@ -1,8 +1,10 @@
 package orbital.world.blocks.production;
 
+import arc.Core;
 import arc.audio.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
+import arc.scene.ui.layout.Table;
 import arc.math.*;
 import arc.util.*;
 import arc.util.io.*;
@@ -11,6 +13,9 @@ import orbital.content.*;
 import orbital.engine.world.OreReserves;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.type.Item;
+import orbital.ui.Bar;
+import orbital.world.Tile;
 import orbital.world.meta.*;
 
 import static orbital.Vars.*;
@@ -33,8 +38,12 @@ public class InterplanetaryDrill extends PlanetDrill{
     public int rechargeRadius = 14;
     /** Seconds between reactivation ticks while powered. */
     public float rechargeInterval = 10f;
-    /** Items restored per deposit tile on each tick, up to the deposit's fresh reserve. */
-    public int rechargeAmount = 1;
+    /** Items restored per deposit tile on each tick (times the drill level), up to the deposit's fresh reserve. */
+    public int rechargeAmount = 10;
+    /** Seconds a single activation keeps generating resources before it switches itself off. */
+    public float activeDuration = 30f;
+    /** Seconds the drill must rest after a full activation before it can be used again (12h). */
+    public float cooldownDuration = 12f * 3600f;
 
     public InterplanetaryDrill(String name){
         super(name);
@@ -46,46 +55,149 @@ public class InterplanetaryDrill extends PlanetDrill{
     public class InterplanetaryDrillBuild extends PlanetDrillBuild{
         public float heat;
         public float rechargeTimer;
+        /** Seconds of powered operation; drives the rotating squares/arrow ring like the old accelerator. */
+        public float time;
+        public boolean notifiedFull;
+        /** Seconds left in the current activation run (only counts down while powered). */
+        public float activeTimer;
+        /** Wall-clock deadline (epoch millis) when the drill can be activated again; 0 means ready. Real time, so it also runs while the game is closed. */
+        public long cooldownEndsAt;
+
+        /** @return seconds left before the drill can be activated again, from the wall-clock deadline. */
+        public float cooldownSeconds(){
+            return cooldownEndsAt <= 0 ? 0f : Math.max(0f, (cooldownEndsAt - System.currentTimeMillis()) / 1000f);
+        }
 
         @Override
         public byte version(){
-            return 2;
+            return 5;
+        }
+
+        @Override
+        public String drillStateText(){
+            float cooldown = cooldownSeconds();
+            //bundle "@" placeholders do not substitute before a unit letter, so append the number here
+            if(cooldown > 0f) return Core.bundle.get("planetdrill.cooldown") + " " + (int)Math.ceil(cooldown / 3600f) + "h";
+            if(active) return Core.bundle.get("planetdrill.running") + " " + (int)Math.ceil(activeTimer) + "s";
+            return null;
+        }
+
+        @Override
+        public boolean drillCanToggle(){
+            return cooldownSeconds() <= 0f;
+        }
+
+        @Override
+        public void onDrillToggled(){
+            if(active && activeTimer <= 0f) activeTimer = activeDuration;
+        }
+
+        @Override
+        public int revealValue(Item item){
+            //what one recharge cycle adds per deposit tile at this level
+            return rechargeAmount * Math.max(1, level);
+        }
+
+        @Override
+        public void addDrillStatus(Table content){
+            if(cooldownEndsAt > 0){
+                content.add(new Bar(() -> "",
+                    () -> Pal.accent, () -> cooldownDuration <= 0 ? 0 : 1f - cooldownSeconds() / cooldownDuration)).growX().height(18f).padBottom(6f).row();
+            }else if(active){
+                content.add(new Bar(() -> "",
+                    () -> Pal.accent, () -> activeDuration <= 0 ? 0 : activeTimer / activeDuration)).growX().height(18f).padBottom(6f).row();
+            }
         }
 
         @Override
         public void updateTile(){
             super.updateTile();
-            heat = Mathf.lerpDelta(heat, efficiency, 0.05f);
+            heat = Mathf.lerpDelta(heat, active ? efficiency : 0f, 0.05f);
+            time += edelta();
 
-            if(efficiency > 0f){
+            float seconds = Time.delta / 60f;
+
+            if(active && cooldownSeconds() > 0f){
+                //inconsistent state (e.g. old save): a cooling drill cannot run
+                active = false;
+            }
+
+            if(active && efficiency > 0f){
+                if(activeTimer <= 0f) activeTimer = activeDuration;
+                activeTimer -= seconds;
+                if(activeTimer <= 0f){
+                    activeTimer = 0f;
+                    active = false;
+                    cooldownEndsAt = System.currentTimeMillis() + (long)(cooldownDuration * 1000f);
+                }
+
                 rechargeTimer += edelta();
                 if(rechargeTimer >= rechargeInterval){
                     rechargeTimer %= rechargeInterval;
                     rechargeNearby();
                 }
+            }else if(cooldownEndsAt > 0 && cooldownSeconds() <= 0f){
+                //finished while playing or while the game was closed: tell the player both ways
+                cooldownEndsAt = 0;
+                notifiedFull = false;
+                if(player != null && team == player.team() && ui != null && ui.hudfrag != null){
+                    ui.hudfrag.showToast(Icon.terrain, Core.bundle.get("planetdrill.ready"));
+                }
+                platform.notifyDrillReady();
             }
         }
 
-        /** Tops up the finite reserves of every deposit near the drill, like a star harvester. */
-        public void rechargeNearby(){
+        /**
+         * Tops up the finite reserves of every deposit near the drill, like a star harvester.
+         * The amount grows with the drill's level, up to each deposit's fresh reserve; deposits
+         * under buildings are never touched. @return how many items were actually restored
+         */
+        public int rechargeNearby(){
             int rad = rechargeRadius;
+            int amount = rechargeAmount * Math.max(1, level);
+            int restored = 0;
             for(int x = tileX() - rad; x <= tileX() + rad; x++){
                 for(int y = tileY() - rad; y <= tileY() + rad; y++){
-                    if(world.tiles.in(x, y)) OreReserves.restore(world.tile(x, y), rechargeAmount);
+                    if(!world.tiles.in(x, y)) continue;
+                    Tile tile = world.tile(x, y);
+                    if(tile.build != null) continue;
+                    restored += OreReserves.restore(tile, amount);
                 }
             }
+
+            if(restored > 0){
+                notifiedFull = false;
+            }else if(active && efficiency > 0f && !notifiedFull){
+                notifiedFull = true;
+                if(player != null && team == player.team() && ui != null && ui.hudfrag != null){
+                    ui.hudfrag.showToast(Icon.cancel, Core.bundle.get("planetdrill.full"));
+                }
+            }
+            return restored;
         }
 
         @Override
         public void write(Writes write){
             super.write(write);
             write.f(rechargeTimer);
+            write.f(activeTimer);
+            write.l(cooldownEndsAt);
         }
 
         @Override
         public void read(Reads read, byte revision){
             super.read(read, revision);
             if(revision >= 2) rechargeTimer = read.f();
+            if(revision >= 4){
+                activeTimer = read.f();
+                if(revision >= 5){
+                    cooldownEndsAt = read.l();
+                }else{
+                    //v4 stored remaining seconds: convert to a wall-clock deadline
+                    float cooldown = read.f();
+                    cooldownEndsAt = cooldown > 0f ? System.currentTimeMillis() + (long)(cooldown * 1000f) : 0;
+                }
+            }
         }
 
         @Override
@@ -102,6 +214,29 @@ public class InterplanetaryDrill extends PlanetDrill{
                     Draw.rect(arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180f);
                 }
             }
+            Draw.reset();
+
+            //counter-rotating squares and orbiting arrow ring, like the old accelerator
+            if(heat < 0.0001f) return;
+
+            float rad = size * tilesize / 2f * 0.74f;
+
+            Draw.z(Layer.bullet - 0.0001f);
+            Lines.stroke(1.75f * heat, Pal.accent);
+            Lines.square(x, y, rad * 1.22f, 45f);
+            Lines.stroke(3f * heat, Pal.accent);
+            Lines.square(x, y, rad, 45f + time / 2f);
+            Lines.square(x, y, rad, 45f - time / 2f);
+
+            Draw.color(team.color);
+            Draw.alpha(Mathf.clamp(heat * 3f));
+
+            for(int i = 0; i < 4; i++){
+                float rot = i * 90f + 45f + (-time / 3f) % 360f;
+                float length = 26f * heat;
+                Draw.rect(arrowRegion, x + Angles.trnsx(rot, length), y + Angles.trnsy(rot, length), rot + 180f);
+            }
+
             Draw.reset();
         }
 

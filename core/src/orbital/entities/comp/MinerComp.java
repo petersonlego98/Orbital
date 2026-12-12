@@ -88,10 +88,10 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
             }
         }
 
-        if((!net.client() || isLocal()) && !validMine(mineTile)){
+        if((!net.client() || isLocal()) && !validMine(mineTile, false)){
             mineTile = null;
             mineTimer = 0f;
-        }else if(mining() && item != null){
+        }else if(mining() && item != null && validMine(mineTile)){
             //a mounted drill makes the laser work like the drill block: it mines the whole
             //footprint, counting ore tiles the same way DrillBuild.countOre does
             Block drill = this.<Unit>self().miningDrill();

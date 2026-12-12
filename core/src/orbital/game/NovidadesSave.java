@@ -143,12 +143,12 @@ public final class NovidadesSave{
         data.put("version", version);
         data.put("build", Version.build);
         data.put("hull", TestNewFeaturesMode.selectedType.name);
-        data.put("waves", TestNewFeaturesMode.wavesStarted);
+        data.put("waves", WaveSetup.wavesStarted);
         data.put("wave", state.wave);
-        data.put("enemyBlock", blockName(TestNewFeaturesMode.enemyBlock));
-        data.put("playerBuildBlock", blockName(TestNewFeaturesMode.playerBuildBlock));
-        data.put("enemyRemoving", TestNewFeaturesMode.enemyRemoving);
-        data.put("enemyTeam", TestNewFeaturesMode.enemyTeam == null ? 0 : TestNewFeaturesMode.enemyTeam.id);
+        data.put("enemyBlock", blockName(EnemyBuildTool.enemyBlock));
+        data.put("playerBuildBlock", blockName(EnemyBuildTool.playerBuildBlock));
+        data.put("enemyRemoving", EnemyBuildTool.enemyRemoving);
+        data.put("enemyTeam", EnemyBuildTool.enemyTeam == null ? 0 : EnemyBuildTool.enemyTeam.id);
         data.put("tint", WallMount.sessionTint == null ? -1 : WallMount.sessionTint.rgba());
 
         Jval turrets = Jval.newArray();
@@ -246,15 +246,15 @@ public final class NovidadesSave{
 
             TestNewFeaturesMode.selectedType = hull;
             TestNewFeaturesMode.setupOpen = false;
-            TestNewFeaturesMode.wavesStarted = data.getBool("waves", false);
-            TestNewFeaturesMode.enemyBlock = findBlock(data.getString("enemyBlock", ""));
-            TestNewFeaturesMode.playerBuildBlock = findBlock(data.getString("playerBuildBlock", ""));
-            TestNewFeaturesMode.enemyRemoving = data.getBool("enemyRemoving", false);
-            TestNewFeaturesMode.enemyTeam = Team.get(data.getInt("enemyTeam", Team.crux.id));
+            WaveSetup.wavesStarted = data.getBool("waves", false);
+            EnemyBuildTool.enemyBlock = findBlock(data.getString("enemyBlock", ""));
+            EnemyBuildTool.playerBuildBlock = findBlock(data.getString("playerBuildBlock", ""));
+            EnemyBuildTool.enemyRemoving = data.getBool("enemyRemoving", false);
+            EnemyBuildTool.enemyTeam = Team.get(data.getInt("enemyTeam", Team.crux.id));
             if(data.getInt("tint", -1) >= 0) WallMount.sessionTint = new Color().set(data.getInt("tint", -1));
 
-            if(TestNewFeaturesMode.wavesStarted){
-                TestNewFeaturesMode.configureWaveRules(state.rules);
+            if(WaveSetup.wavesStarted){
+                WaveSetup.configureWaveRules(state.rules);
                 state.wave = data.getInt("wave", 1);
             }
 

@@ -176,7 +176,7 @@ public class TestNewFeaturesModeTest{
 
     @Test
     void enemyStructureCatalogOnlyHasStructures(){
-        var blocks = TestNewFeaturesMode.enemyBlocks();
+        var blocks = EnemyBuildTool.enemyBlocks();
         assertFalse(blocks.isEmpty());
         for(var block : blocks){
             assertFalse(block.isFloor(), block.name + " is a floor, not a structure");
@@ -188,7 +188,7 @@ public class TestNewFeaturesModeTest{
 
     @Test
     void enemyStructureCatalogCoversEveryBuildableStructure(){
-        var blocks = TestNewFeaturesMode.enemyBlocks();
+        var blocks = EnemyBuildTool.enemyBlocks();
         for(var block : content.blocks()){
             boolean eligible = block.canBeBuilt()
                 && block.placeablePlayer
@@ -201,7 +201,7 @@ public class TestNewFeaturesModeTest{
 
     @Test
     void enemyTeamsNeverContainThePlayerTeam(){
-        var teams = TestNewFeaturesMode.enemyTeams();
+        var teams = EnemyBuildTool.enemyTeams();
         assertFalse(teams.isEmpty());
         for(var team : teams){
             assertNotEquals(Team.derelict, team);
@@ -221,32 +221,32 @@ public class TestNewFeaturesModeTest{
             assertTrue(TestNewFeaturesMode.active());
 
             //far away from the player core: a normal build would refuse this, the tool does not
-            assertTrue(TestNewFeaturesMode.placeEnemyBuilding(Blocks.duo, Team.crux, 2, 2, 0, null));
+            assertTrue(EnemyBuildTool.placeEnemyBuilding(Blocks.duo, Team.crux, 2, 2, 0, null));
             assertEquals(Team.crux, world.tile(2, 2).team());
             assertEquals(Blocks.duo, world.tile(2, 2).block());
 
             //another team can take the same spot over
-            assertTrue(TestNewFeaturesMode.placeEnemyBuilding(Blocks.scatter, Team.malis, 2, 2, 0, null));
+            assertTrue(EnemyBuildTool.placeEnemyBuilding(Blocks.scatter, Team.malis, 2, 2, 0, null));
             assertEquals(Team.malis, world.tile(2, 2).team());
             assertEquals(Blocks.scatter, world.tile(2, 2).block());
 
             //a multiblock near an edge is pulled back into the map instead of failing
-            assertTrue(TestNewFeaturesMode.placeEnemyBuilding(Blocks.ripple, Team.green, 11, 11, 0, null));
+            assertTrue(EnemyBuildTool.placeEnemyBuilding(Blocks.ripple, Team.green, 11, 11, 0, null));
             assertEquals(Blocks.ripple, world.tile(10, 10).block());
             assertEquals(Team.green, world.tile(9, 9).team());
             assertEquals(world.tile(10, 10).build, world.tile(9, 9).build);
 
             //out of bounds is still a no-op
-            assertFalse(TestNewFeaturesMode.placeEnemyBuilding(Blocks.duo, Team.crux, -5, -5, 0, null));
+            assertFalse(EnemyBuildTool.placeEnemyBuilding(Blocks.duo, Team.crux, -5, -5, 0, null));
 
             //removal and bulk clearing
-            assertTrue(TestNewFeaturesMode.placeEnemyBuilding(Blocks.duo, Team.crux, 6, 6, 0, null));
-            assertTrue(TestNewFeaturesMode.removeEnemyBuilding(2, 2));
+            assertTrue(EnemyBuildTool.placeEnemyBuilding(Blocks.duo, Team.crux, 6, 6, 0, null));
+            assertTrue(EnemyBuildTool.removeEnemyBuilding(2, 2));
             assertEquals(Blocks.air, world.tile(2, 2).block());
-            assertFalse(TestNewFeaturesMode.removeEnemyBuilding(2, 2));
-            assertEquals(1, TestNewFeaturesMode.clearEnemyBuildings(Team.crux));
+            assertFalse(EnemyBuildTool.removeEnemyBuilding(2, 2));
+            assertEquals(1, EnemyBuildTool.clearEnemyBuildings(Team.crux));
             assertEquals(Blocks.air, world.tile(6, 6).block());
-            assertEquals(0, TestNewFeaturesMode.clearEnemyBuildings(Team.crux));
+            assertEquals(0, EnemyBuildTool.clearEnemyBuildings(Team.crux));
             assertEquals(Team.green, world.tile(10, 10).team());
         }finally{
             state.rules = previous;
@@ -258,30 +258,30 @@ public class TestNewFeaturesModeTest{
     @Test
     void enemyToolIsOnlyArmedInTestModeAndWhenEnabled(){
         Rules previous = state.rules;
-        boolean previousSetting = Core.settings.getBool(TestNewFeaturesMode.enemyBuildMenuKey, false);
+        boolean previousSetting = Core.settings.getBool(EnemyBuildTool.enemyBuildMenuKey, false);
         try{
             state.rules = Gamemode.testFeatures.apply(new Rules());
-            TestNewFeaturesMode.enemyBlock = Blocks.duo;
+            EnemyBuildTool.enemyBlock = Blocks.duo;
 
             //the tools stay hidden until the player enables them in settings
-            Core.settings.put(TestNewFeaturesMode.enemyBuildMenuKey, false);
-            assertFalse(TestNewFeaturesMode.enemyToolArmed());
+            Core.settings.put(EnemyBuildTool.enemyBuildMenuKey, false);
+            assertFalse(EnemyBuildTool.enemyToolArmed());
 
-            Core.settings.put(TestNewFeaturesMode.enemyBuildMenuKey, true);
-            assertTrue(TestNewFeaturesMode.enemyToolArmed());
+            Core.settings.put(EnemyBuildTool.enemyBuildMenuKey, true);
+            assertTrue(EnemyBuildTool.enemyToolArmed());
 
             state.rules = Gamemode.sandbox.apply(new Rules());
-            assertFalse(TestNewFeaturesMode.enemyToolArmed(), "the tools never leave the test mode");
+            assertFalse(EnemyBuildTool.enemyToolArmed(), "the tools never leave the test mode");
 
             state.rules = Gamemode.testFeatures.apply(new Rules());
-            TestNewFeaturesMode.enemyBlock = null;
-            TestNewFeaturesMode.enemyRemoving = true;
-            assertTrue(TestNewFeaturesMode.enemyToolArmed());
+            EnemyBuildTool.enemyBlock = null;
+            EnemyBuildTool.enemyRemoving = true;
+            assertTrue(EnemyBuildTool.enemyToolArmed());
         }finally{
             state.rules = previous;
-            TestNewFeaturesMode.enemyBlock = null;
-            TestNewFeaturesMode.enemyRemoving = false;
-            Core.settings.put(TestNewFeaturesMode.enemyBuildMenuKey, previousSetting);
+            EnemyBuildTool.enemyBlock = null;
+            EnemyBuildTool.enemyRemoving = false;
+            Core.settings.put(EnemyBuildTool.enemyBuildMenuKey, previousSetting);
         }
     }
 
@@ -309,7 +309,7 @@ public class TestNewFeaturesModeTest{
 
     @Test
     void airWaveGroupsOnlyContainFlyingUnits(){
-        var groups = TestNewFeaturesMode.airWaveGroups();
+        var groups = WaveSetup.airWaveGroups();
         assertFalse(groups.isEmpty());
         for(var group : groups){
             assertNotNull(group.type);
@@ -325,22 +325,22 @@ public class TestNewFeaturesModeTest{
 
     @Test
     void setupIntervalsArePositiveAndWavesStayDisabledUntilStarted(){
-        assertTrue(TestNewFeaturesMode.waveSpacing > 0f);
-        assertEquals(0.55f, TestNewFeaturesMode.waveDifficulty, 0.0001f);
+        assertTrue(WaveSetup.waveSpacing > 0f);
+        assertEquals(0.55f, WaveSetup.waveDifficulty, 0.0001f);
 
         //beginWaves must refuse to run outside the test environment
-        assertFalse(TestNewFeaturesMode.beginWaves());
+        assertFalse(WaveSetup.beginWaves());
     }
 
     @Test
     void wavesNeverStartOnTheirOwn(){
         Rules rules = new Rules();
-        TestNewFeaturesMode.configureWaveRules(rules);
+        WaveSetup.configureWaveRules(rules);
 
         assertTrue(rules.waves, "the wave groups must be ready");
         assertTrue(rules.waveSending, "the player still needs the manual wave button");
         assertFalse(rules.waveTimer, "the timer would send enemy groups without the player asking");
-        assertEquals(TestNewFeaturesMode.waveSpacing, rules.waveSpacing, 0.0001f);
+        assertEquals(WaveSetup.waveSpacing, rules.waveSpacing, 0.0001f);
     }
 
     /**
@@ -385,7 +385,7 @@ public class TestNewFeaturesModeTest{
      */
     @Test
     void oreCatalogCoversEveryVisibleGroundAndWallDeposit(){
-        Block[] ores = TestNewFeaturesMode.oreBlocks();
+        Block[] ores = SandboxTerrain.oreBlocks();
 
         assertEquals(25, ores.length);
         for(Block ore : ores){
@@ -418,8 +418,8 @@ public class TestNewFeaturesModeTest{
 
         int expected = year * 10000 + month * 100 + day;
 
-        assertEquals(expected, TestNewFeaturesMode.dailyOreSeed());
-        assertEquals(expected, TestNewFeaturesMode.dailyOreSeed(year, month, day));
+        assertEquals(expected, SandboxTerrain.dailyOreSeed());
+        assertEquals(expected, SandboxTerrain.dailyOreSeed(year, month, day));
         assertNotEquals(expected, year * 10000 + month * 100 + day + 1,
             "consecutive local dates must have different seeds");
     }
@@ -429,8 +429,8 @@ public class TestNewFeaturesModeTest{
         Tiles first = createOreTiles(96);
         Tiles second = createOreTiles(96);
 
-        TestNewFeaturesMode.placeFixedOreLayers(first);
-        TestNewFeaturesMode.placeFixedOreLayers(second);
+        SandboxTerrain.placeFixedOreLayers(first);
+        SandboxTerrain.placeFixedOreLayers(second);
 
         assertEquals(oreMap(first), oreMap(second));
     }
@@ -441,12 +441,12 @@ public class TestNewFeaturesModeTest{
         Tiles sameDay = createOreTiles(96);
         Tiles nextDay = createOreTiles(96);
 
-        int firstSeed = TestNewFeaturesMode.dailyOreSeed(2026, 11, 20);
-        int nextSeed = TestNewFeaturesMode.dailyOreSeed(2026, 11, 21);
+        int firstSeed = SandboxTerrain.dailyOreSeed(2026, 11, 20);
+        int nextSeed = SandboxTerrain.dailyOreSeed(2026, 11, 21);
 
-        TestNewFeaturesMode.placeDailyOreLayers(first, firstSeed);
-        TestNewFeaturesMode.placeDailyOreLayers(sameDay, firstSeed);
-        TestNewFeaturesMode.placeDailyOreLayers(nextDay, nextSeed);
+        SandboxTerrain.placeDailyOreLayers(first, firstSeed);
+        SandboxTerrain.placeDailyOreLayers(sameDay, firstSeed);
+        SandboxTerrain.placeDailyOreLayers(nextDay, nextSeed);
 
         assertEquals(oreMap(first), oreMap(sameDay), "the same local date must reproduce the same deposits");
         assertNotEquals(oreMap(first), oreMap(nextDay), "a new local date must move the daily deposits");
@@ -455,12 +455,12 @@ public class TestNewFeaturesModeTest{
     @Test
     void dailyOreLayerDoesNotOverwritePermanentDeposits(){
         Tiles tiles = createOreTiles(96);
-        TestNewFeaturesMode.placeFixedOreLayers(tiles);
+        SandboxTerrain.placeFixedOreLayers(tiles);
 
         HashMap<String, Block> fixed = oreMap(tiles);
         assertFalse(fixed.isEmpty(), "the permanent layer must actually place ores");
 
-        TestNewFeaturesMode.placeDailyOreLayers(tiles, 20261120);
+        SandboxTerrain.placeDailyOreLayers(tiles, 20261120);
         HashMap<String, Block> combined = oreMap(tiles);
 
         for(var entry : fixed.entrySet()){

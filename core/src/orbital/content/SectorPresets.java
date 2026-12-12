@@ -1,6 +1,7 @@
 package orbital.content;
 
 import orbital.maps.*;
+import orbital.maps.generators.KriosSectorGenerator;
 import orbital.type.*;
 
 import static orbital.content.Planets.*;
@@ -14,7 +15,8 @@ public class SectorPresets{
     coastline, navalFortress, weatheredChannels, perilousHarbor, littoralShipyard,
 
     onset, aegis, lake, intersect, basin, atlas, split, marsh, peaks, ravine, caldera,
-    stronghold, crevice, siege, crossroads, karst, origin;
+    stronghold, crevice, siege, crossroads, karst, origin,
+    twilightLanding, emberDunes, frostfall, slagWorks, theLongDusk, terminus;
 
     public static void load(){
         //region qatia
@@ -236,6 +238,56 @@ public class SectorPresets{
         origin = new SectorPreset("origin", qatia, 12){{
             difficulty = 10;
             isLastSector = true;
+        }};
+
+        //region krios-0: every sector is perpetual twilight (noLighting), and the waves that
+        //come at the player are stellar brood variants (see SpawnGroup)
+
+        twilightLanding = new SectorPreset("twilightLanding", krios0, 0){{
+            alwaysUnlocked = true;
+            addStartingItems = true;
+            captureWave = 10;
+            difficulty = 1;
+            overrideLaunchDefaults = true;
+            noLighting = true;
+            startWaveTimeMultiplier = 3f;
+            generator = new KriosSectorGenerator(sector);
+        }};
+
+        emberDunes = new SectorPreset("emberDunes", krios0, 6){{
+            captureWave = 18;
+            difficulty = 3;
+            noLighting = true;
+            generator = new KriosSectorGenerator(sector);
+        }};
+
+        frostfall = new SectorPreset("frostfall", krios0, 11){{
+            captureWave = 24;
+            difficulty = 4;
+            noLighting = true;
+            generator = new KriosSectorGenerator(sector);
+        }};
+
+        slagWorks = new SectorPreset("slagWorks", krios0, 17){{
+            captureWave = 30;
+            difficulty = 6;
+            noLighting = true;
+            generator = new KriosSectorGenerator(sector);
+        }};
+
+        theLongDusk = new SectorPreset("theLongDusk", krios0, 23){{
+            captureWave = 40;
+            difficulty = 8;
+            noLighting = true;
+            generator = new KriosSectorGenerator(sector);
+        }};
+
+        terminus = new SectorPreset("terminus", krios0, 30){{
+            captureWave = 50;
+            difficulty = 10;
+            isLastSector = true;
+            noLighting = true;
+            generator = new KriosSectorGenerator(sector);
         }};
 
         //endregion

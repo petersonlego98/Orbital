@@ -43,6 +43,9 @@ public class KeybindDialog extends Dialog{
         bindsTable = new Table();
         ScrollPane pane = new ScrollPane(bindsTable);
         pane.setFadeScrollBars(false);
+        //no horizontal scrolling: a retained scroll offset clipped the left of the rows
+        //when the content width changed between rebuilds
+        pane.setScrollingDisabled(true, false);
 
         top();
 
@@ -73,6 +76,8 @@ public class KeybindDialog extends Dialog{
             shown(() -> {
                 field.setText(searchText = "");
                 rebuildBinds();
+                pane.setScrollX(0);
+                pane.setScrollY(0);
                 app.post(field::requestKeyboard);
             });
         }).fillX().padBottom(4).top();
@@ -125,6 +130,11 @@ public class KeybindDialog extends Dialog{
         var tstyle = Styles.grayt;
 
         float bw = 140f, bh = 40f;
+        //the fixed desktop columns (name + key + two buttons) overflow a portrait phone:
+        //there the name column is capped and both buttons share one cell on the same row,
+        //still at full size, so every column fits the viewport width
+        boolean compact = Core.graphics.getWidth() / Scl.scl(1f) < 1000f;
+        float namePad = compact ? 16f : 40f, keyMin = compact ? 96f : 90f, keyPad = compact ? 10f : 20f;
 
         for(KeyBind keybind : KeyBind.all){
             if(!searchText.isEmpty() && !bundle.get("keybind." + keybind.name + ".name", keybind.name).toLowerCase(Locale.ROOT).contains(searchText.toLowerCase(Locale.ROOT))){
@@ -132,42 +142,59 @@ public class KeybindDialog extends Dialog{
             }
 
             if(lastCategory != keybind.category && keybind.category != null){
-                table.add(bundle.get("category." + keybind.category + ".name", Strings.capitalize(keybind.category))).color(Color.gray).colspan(4).pad(10).padBottom(4).row();
+                table.add(bundle.get("category." + keybind.category + ".name", Strings.capitalize(keybind.category))).color(Color.gray).colspan(4).left().padLeft(8).padTop(10).padBottom(4).row();
                 table.image().color(Color.gray).fillX().height(3).pad(6).colspan(4).padTop(0).padBottom(10).row();
                 lastCategory = keybind.category;
             }
 
+            TextButton rebindBtn = new TextButton(bundle.get("settings.rebind"), tstyle);
+            Cell<Label> nameCell = table.add(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)), Color.white).left().padRight(namePad).padLeft(8);
+            if(compact) nameCell.width(270f);
             if(keybind.defaultValue instanceof Axis){
-                table.add(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)), Color.white).left().padRight(40).padLeft(8);
 
                 table.labelWrap(() -> {
                     Axis axis = keybind.value;
                     return axis.key != null ? axis.key.getName() : axis.min.getName() + " [red]/[] " + axis.max.getName();
-                }).color(Pal.accent).left().minWidth(90).fillX().padRight(20);
+                }).color(Pal.accent).left().minWidth(keyMin).fillX().padRight(keyPad);
 
-                table.button("@settings.rebind", tstyle, () -> {
+                rebindBtn.clicked(() -> {
                     rebindAxis = true;
                     rebindMin = true;
                     openDialog(keybind);
-                }).size(bw, bh);
+                });
             }else{
-                table.add(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)), Color.white).left().padRight(40).padLeft(8);
                 table.add(keybind.value.key.getName()).update(l -> {
                     l.setText(keybind.value.key.getName());
                     l.setColor(keybind.value.key == KeyCode.unset ? Color.darkGray : Pal.accent);
-                }).color(Pal.accent).left().minWidth(90).padRight(20);
+                }).color(Pal.accent).left().minWidth(keyMin).padRight(keyPad);
 
-                table.button("@settings.rebind", tstyle, () -> {
+                rebindBtn.clicked(() -> {
                     rebindAxis = false;
                     rebindMin = false;
                     openDialog(keybind);
-                }).size(bw, bh);
+                });
             }
-            if(keybind != Binding.menu) table.button("@settings.resetKey", tstyle, keybind::resetToDefault).disabled(t -> keybind.isDefault()).size(bw, bh).pad(2f).padLeft(4f);
+
+            TextButton resetBtn = new TextButton(bundle.get("settings.resetKey"), tstyle);
+            resetBtn.clicked(keybind::resetToDefault);
+            resetBtn.update(() -> resetBtn.setDisabled(keybind.isDefault()));
+
+            if(compact){
+                //buttons on their own row, left-aligned under the name: name + key alone are
+                //narrower than the viewport, so nothing is clipped or scrolled sideways
+                table.row();
+                Table btns = new Table().left();
+                btns.add(rebindBtn).size(bw, bh).padRight(6f);
+                if(keybind != Binding.menu) btns.add(resetBtn).size(bw, bh);
+                table.add(btns).left().colspan(2).padTop(6f).padBottom(12f);
+            }else{
+                table.add(rebindBtn).size(bw, bh);
+                if(keybind != Binding.menu) table.add(resetBtn).size(bw, bh).pad(2f).padLeft(4f);
+            }
             table.row();
         }
 
-        table.button("@settings.reset", Icon.refresh, tstyle, KeyBind::resetAll).minWidth(200f).colspan(4).padTop(4).margin(10f).height(50f).fill();
+        table.button("@settings.reset", Icon.refresh, tstyle, KeyBind::resetAll).minWidth(200f).colspan(4).padTop(4).margin(10f).height(50f).fill().left();
     }
 
     void rebind(KeyBind bind, KeyCode newKey){

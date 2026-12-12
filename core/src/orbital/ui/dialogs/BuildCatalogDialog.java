@@ -61,8 +61,8 @@ public class BuildCatalogDialog extends BaseDialog{
             cats.top().left();
             int shown = 0;
             for(Category cat : Category.all){
-                //turret and defense are module-only in this fork; distribution is hidden
-                if(cat == Category.turret || cat == Category.defense || cat == Category.distribution) continue;
+                //turret and defense are module-only in this fork
+                if(cat == Category.turret || cat == Category.defense) continue;
                 final Category picked = cat;
                 Table filter = new Table(border(picked == category ? Pal.accent : Pal.gray));
                 filter.touchable = Touchable.enabled;

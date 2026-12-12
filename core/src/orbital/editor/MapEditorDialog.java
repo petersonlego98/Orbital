@@ -290,7 +290,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
         shown(() -> {
 
             saved = true;
-            if(!Core.settings.getBool("landscape")) platform.beginForceLandscape();
+            platform.beginForceLandscape();
             editor.clearOp();
             Core.scene.setScrollFocus(view);
             if(!shownWithMap){
@@ -307,7 +307,7 @@ public class MapEditorDialog extends Dialog implements Disposable{
         hidden(() -> {
             editor.clearOp();
             platform.updateRPC();
-            if(!Core.settings.getBool("landscape")) platform.endForceLandscape();
+            platform.endForceLandscape();
         });
 
         shown(this::build);

@@ -1769,7 +1769,7 @@ public class UnitType extends UnlockableContent implements Senseable{
     }
 
     public void drawMiningBeam(Unit unit, float px, float py){
-        if(!unit.mining()) return;
+        if(!unit.mining() || !unit.validMine(unit.mineTile)) return;
         float swingScl = 12f, swingMag = tilesize / 8f;
         float flashScl = 0.3f;
 

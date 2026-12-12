@@ -1,6 +1,7 @@
 package orbital.input;
 
 import arc.Core;
+import arc.Events;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.*;
 import arc.math.geom.Vec2;
@@ -44,6 +45,10 @@ public final class TestFeaturesMoveControl{
     private static float etaTime, etaSeconds, invalidHintUntil;
     /** Whether the tap-opened bottom module bar is shown on the Android compact HUD. */
     private static boolean moduleBarOpen;
+    /** Unit whose modules the bar shows; falls back to the player's unit (Novidades tap). */
+    private static @Nullable Unit barUnit;
+    /** Whether the next map tap issues a move order to the bar's allied unit. */
+    private static boolean awaitingCommand;
 
     private TestFeaturesMoveControl(){
     }
@@ -55,6 +60,8 @@ public final class TestFeaturesMoveControl{
         stops.clear();
         awaitingDestination = false;
         moduleBarOpen = false;
+        barUnit = null;
+        awaitingCommand = false;
         invalidHintUntil = 0f;
     }
 
@@ -62,9 +69,57 @@ public final class TestFeaturesMoveControl{
         return moduleBarOpen;
     }
 
-    /** One tap on the unit opens the bottom module bar; the next one closes it. */
+    /** One tap on the unit opens the bottom module bar; the next one closes it (and deselects). */
     public static void toggleModuleBar(){
-        moduleBarOpen = !moduleBarOpen;
+        if(moduleBarOpen){
+            closeModuleBar();
+        }else{
+            moduleBarOpen = true;
+            barUnit = playerUnit();
+        }
+    }
+
+    /** Opens the bottom module bar for the given unit (selection click and HUD menu together). */
+    public static void openModuleBarFor(@Nullable Unit unit){
+        barUnit = unit;
+        moduleBarOpen = unit != null;
+    }
+
+    /** Closes the bottom module bar and deselects its unit, keeping HUD and selection in sync. */
+    public static void closeModuleBar(){
+        moduleBarOpen = false;
+        barUnit = null;
+        awaitingCommand = false;
+        selectedUnit = null;
+        awaitingDestination = false;
+        if(control != null && control.input != null){
+            control.input.selectedUnits.clear();
+            control.input.commandBuildings.clear();
+            Events.fire(orbital.game.EventType.Trigger.unitCommandChange);
+        }
+    }
+
+    /** @return whether the next map tap issues a move order to the bar's allied unit. */
+    public static boolean awaitingCommandDestination(){
+        return awaitingCommand && moduleBarUnit() != null;
+    }
+
+    /** Arms a move order for the bar's allied unit: the next map tap sends the selection there. */
+    public static void armCommandMove(){
+        if(moduleBarUnit() != null) awaitingCommand = true;
+    }
+
+    /** The bar's Move button: routes the player's own unit (Novidades) or orders the allied selection. */
+    public static void armMoveOrCommand(){
+        Unit unit = moduleBarUnit();
+        if(unit != null && unit != playerUnit()) armCommandMove();
+        else armMove();
+    }
+
+    /** @return the unit whose modules the bar shows, or the player's unit in Novidades. */
+    public static @Nullable Unit moduleBarUnit(){
+        Unit unit = barUnit;
+        return unit != null && !unit.dead && unit.isValid() ? unit : playerUnit();
     }
 
     private static @Nullable Unit playerUnit(){
@@ -92,7 +147,7 @@ public final class TestFeaturesMoveControl{
     public static void select(@Nullable Unit unit){
         if(compactControls() && unit != null && unit == playerUnit()) selectedUnit = unit;
         else selectedUnit = null;
-        if(unit == null) moduleBarOpen = false;
+        if(unit == null) closeModuleBar();
     }
 
     /**
@@ -245,7 +300,19 @@ public final class TestFeaturesMoveControl{
      * Move add stops. Taps elsewhere are left to the normal input handling.
      */
     public static boolean handleTap(float x, float y, int count){
+        //a double-tap that closes the bar (tap unit open, tap unit shut) must be consumed here:
+        //falling through would reach tryStopMine() and cancel an active mining order
+        if(moduleBarOpen && count >= 2 && !awaitingDestination() && !awaitingCommandDestination()){
+            select(null);
+            return true;
+        }
         if(!compactControls() || count >= 2 || Core.scene == null || Core.scene.hasMouse(x, y)) return false;
+
+        if(awaitingCommandDestination()){
+            awaitingCommand = false;
+            if(control != null && control.input != null) control.input.commandTap(x, y);
+            return true;
+        }
 
         if(awaitingDestination()){
             Unit unit = playerUnit();
@@ -254,6 +321,9 @@ public final class TestFeaturesMoveControl{
                 Vec2 goal = destinationFor(point.x, point.y);
                 if(goal != null){
                     addStop(goal);
+                    //send at once: one destination tap is one move order, no second Move press needed
+                    awaitingDestination = false;
+                    dispatch(playerUnit());
                 }else{
                     invalidHintUntil = Time.time + 2f;
                 }
@@ -344,6 +414,8 @@ public final class TestFeaturesMoveControl{
     private static void dispatch(Unit unit){
         if(unit == null || stops.isEmpty()) return;
         walkingUnit = unit;
+        //a route is another command: it replaces any mining order (the mirror of cancelMove)
+        unit.mineTile = null;
         if(ui != null) ui.showInfoToast(Core.bundle.get("testfeatures.move.sent"), 2f);
     }
 

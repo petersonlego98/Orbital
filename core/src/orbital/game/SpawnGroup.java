@@ -79,7 +79,9 @@ public class SpawnGroup implements JsonSerializable, Cloneable{
 
     /** Creates a unit, and assigns correct values based on this group's data. */
     public Unit createUnit(Team team, float x, float y, float rotation, int wave, Cons<Unit> cons){
-        Unit unit = type.spawn(team, x, y, rotation, cons);
+        //on Krios-0 the stellar brood flies instead of the regular air fleet
+        boolean brood = state.hasSector() && state.getSector().planet == Planets.krios0;
+        Unit unit = (brood ? Waves.stellarVariant(type) : type).spawn(team, x, y, rotation, cons);
 
         if(effect != null){
             unit.apply(effect, 999999f);
@@ -95,7 +97,7 @@ public class SpawnGroup implements JsonSerializable, Cloneable{
         if(payloads != null && unit instanceof Payloadc pay){
             for(var type : payloads){
                 if(type == null) continue;
-                Unit payload = type.create(unit.team);
+                Unit payload = (brood ? Waves.stellarVariant(type) : type).create(unit.team);
                 pay.pickup(payload);
             }
         }

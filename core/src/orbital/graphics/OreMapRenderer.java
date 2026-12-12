@@ -91,7 +91,8 @@ public final class OreMapRenderer{
         }
         Draw.reset();
 
-        drawLabels();
+        //off by default: the names clutter the flat ore colours at max zoom-out (opt-in toggle)
+        if(Core.settings.getBool("showorenames", false)) drawLabels();
     }
 
     private static void drawLabels(){

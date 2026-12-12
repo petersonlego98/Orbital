@@ -19,6 +19,7 @@ import arc.struct.*;
 import arc.util.*;
 import dalvik.system.*;
 import orbital.*;
+import orbital.core.UiLayoutPreference;
 import orbital.game.BattleRoyaleMode;
 import orbital.game.EventType.*;
 import orbital.net.*;
@@ -40,9 +41,9 @@ public class AndroidLauncher extends AndroidApplication{
     FileChooserDialog chooser;
     Runnable permCallback;
 
-    /** Portrait by default; the device layout never decides the game's orientation. */
+    /** The layout's orientation by default. Settings are not loaded yet, so this resolves from the ABI detection above; the loaded preference is re-applied by the game loop. */
     private int defaultOrientation(){
-        return orientation(false);
+        return orientation(UiLayoutPreference.isLandscape());
     }
 
     /** Locked (no sensor) orientation; the layout setting decides which one. */
@@ -139,8 +140,8 @@ public class AndroidLauncher extends AndroidApplication{
         });
         //without this, GameService never registers the achievement events on Android
         Vars.service.init();
-        //The game mode decides the orientation: portrait everywhere, landscape only in the 8x8
-        //match. The device layout is ignored. The manifest no longer locks the orientation.
+        //The layout decides the orientation (see UiLayoutPreference); 8x8 forces landscape on top.
+        //The manifest no longer locks the orientation.
         setRequestedOrientation(defaultOrientation());
         boolean tablet = !Vars.desktopUI && doubleScaleTablets && isTablet(this);
         if(tablet){
@@ -355,8 +356,8 @@ public class AndroidLauncher extends AndroidApplication{
 
             @Override
             public void endForceLandscape(){
-                //restore the mode-owned orientation, independent of mobile/desktop detection
-                setRequestedOrientation(orientation(BattleRoyaleMode.active()));
+                //restore the layout-owned orientation (8x8 still forces landscape)
+                setRequestedOrientation(orientation(BattleRoyaleMode.active() || UiLayoutPreference.isLandscape()));
             }
 
             @Override
@@ -394,6 +395,37 @@ public class AndroidLauncher extends AndroidApplication{
                     manager.notify(module.hashCode(), builder.build());
                 }catch(Throwable e){
                     Log.warn("[Android] upgrade notification failed", e);
+                }
+            }
+
+            @Override
+            public void notifyDrillReady(){
+                try{
+                    NotificationManager manager = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
+                    if(manager == null) return;
+                    String channelId = "orbital_drill";
+                    if(Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null){
+                        manager.createNotificationChannel(new NotificationChannel(channelId, "Orbital", NotificationManager.IMPORTANCE_DEFAULT));
+                    }
+                    if(Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED){
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+                        return;
+                    }
+                    String text = Core.bundle.get("planetdrill.ready", "Planetary drill ready to use again.");
+                    Notification.Builder builder = Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) != null
+                        ? new Notification.Builder(AndroidLauncher.this, channelId)
+                        : new Notification.Builder(AndroidLauncher.this);
+                    builder.setSmallIcon(R.mipmap.ic_launcher)
+                        .setContentTitle(text)
+                        .setContentText(text)
+                        .setAutoCancel(true);
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if(launch != null){
+                        builder.setContentIntent(PendingIntent.getActivity(AndroidLauncher.this, 0, launch, PendingIntent.FLAG_IMMUTABLE));
+                    }
+                    manager.notify(4242, builder.build());
+                }catch(Throwable e){
+                    Log.warn("[Android] drill ready notification failed", e);
                 }
             }
 

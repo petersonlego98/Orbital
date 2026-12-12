@@ -11,6 +11,7 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
 import orbital.core.*;
+import orbital.game.TestFeaturePrefs;
 import orbital.game.TestNewFeaturesMode;
 import orbital.graphics.*;
 import orbital.ui.*;
@@ -41,7 +42,7 @@ public class PerformanceFragment{
                 //the global key keeps its old behaviour; in the Novidades mode the overlay has its
                 //own toggle (default on) so it can be disabled without leaving the session
                 return Core.settings.getBool("showperformance")
-                    || (TestNewFeaturesMode.active() && TestNewFeaturesMode.perfOverlayEnabled());
+                    || (TestNewFeaturesMode.active() && TestFeaturePrefs.perfOverlayEnabled());
             });
             t.touchable = Touchable.disabled;
             t.top().left();

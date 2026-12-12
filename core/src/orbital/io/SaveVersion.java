@@ -560,7 +560,10 @@ public abstract class SaveVersion extends SaveFileReader{
             try{
                 Planet planet = content.planet(new JsonReader().parse(saveState.ruleString).getString("planet", Planets.qatia.name));
                 state.rules.planet = planet == null ? Planets.qatia : planet;
-            }catch(Exception ignored){}
+            }catch(Exception e){
+                Log.warn("Failed to read planet from save rules, keeping the default planet @.", Planets.qatia.name);
+                Log.err(e);
+            }
         }
 
         int total = stream.readInt();

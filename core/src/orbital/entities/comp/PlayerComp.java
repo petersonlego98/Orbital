@@ -230,7 +230,7 @@ abstract class PlayerComp implements UnitController, Entityc, Syncc, Timerc, Dra
                 boolean shouldBoost = unit.onSolid() || boosting || (unit.isFlying() && !unit.canLand());
                 unit.elevation = Mathf.approachDelta(unit.elevation, shouldBoost ? 1f : 0f, shouldBoost ? unit.type.riseSpeed : unit.type.descentSpeed);
             }
-        }else if((core = bestCore()) != null){
+        }else if((core = bestCore()) != null && !CoreBlock.awaitingFirstControl(self())){
             //have a small delay before death to prevent the camera from jumping around too quickly
             //(this is not for balance, it just looks better this way)
             deathTimer += Time.delta;
@@ -285,6 +285,8 @@ abstract class PlayerComp implements UnitController, Entityc, Syncc, Timerc, Dra
         }
 
         if(this.unit == unit) return;
+
+        if(unit != null) CoreBlock.firstControlTaken(self());
 
         //save last command this unit had
         if(unit != null && unit.controller() instanceof CommandAI ai){

@@ -174,6 +174,292 @@ class AdvancedGraphicsSettingsTest{
     }
 
     @Test
+    void bloomAtmosphereAndWeatherShipOnAndPlanetViewKeepsItsAtmosphere(){
+        String vars = read(Paths.get("../../core/src/orbital/Vars.java"));
+        assertTrue(vars.contains("settings.put(\"bloom\", true)"), "bloom is re-enabled by default");
+        assertTrue(vars.contains("settings.put(\"atmosphere\", true)"), "atmosphere is re-enabled by default");
+        assertTrue(vars.contains("settings.put(\"showweather\", true)"), "weather is re-enabled by default");
+
+        String planet = read(Paths.get("../../core/src/orbital/ui/dialogs/PlanetDialog.java"));
+        assertTrue(planet.contains("state.alwaysDrawAtmosphere = true"),
+            "the planet seen from outside always draws its atmosphere");
+    }
+
+    @Test
+    void oreNamesAtMaxZoomAreOffByDefault(){
+        String source = read(dialog);
+        assertTrue(source.contains("graphics.checkPref(\"showorenames\", false)"),
+            "the ore-name toggle must default to off in Graphics");
+
+        String renderer = read(Paths.get("../../core/src/orbital/graphics/OreMapRenderer.java"));
+        assertTrue(renderer.contains("getBool(\"showorenames\", false)"),
+            "the max-zoom ore map must not draw names unless the toggle is on");
+
+        for(String locale : new String[]{"", "_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            assertTrue(localeKeys.contains("setting.showorenames.name"), "missing showorenames name in bundle" + locale);
+            assertTrue(localeKeys.contains("setting.showorenames.description"), "missing showorenames description in bundle" + locale);
+        }
+    }
+
+    @Test
+    void planetDrillPopupKeepsIconsBesideNames(){
+        String drill = read(Paths.get("../../core/src/orbital/world/blocks/production/PlanetDrill.java"));
+        assertTrue(drill.contains("table.background(Tex.button)"), "the drill popup needs a readable panel background");
+        assertTrue(drill.contains("new ScrollPane(list)"), "a long resource list must scroll instead of overflowing");
+        assertTrue(drill.contains("new Bar("), "the scanning state needs a progress bar");
+        assertTrue(drill.contains("Draw.rect(region, x, y);"), "the drill sprite is drawn static like the old accelerator");
+        assertFalse(drill.contains("Draw.rect(region, x, y, rotateSpeed"), "the drill sprite must not spin like the Radar parent");
+
+        String interplanetary = read(Paths.get("../../core/src/orbital/world/blocks/production/InterplanetaryDrill.java"));
+        assertTrue(interplanetary.contains("Lines.square("), "the old accelerator's rotating squares are back");
+
+        assertTrue(drill.contains("planetdrill.activate"), "the drill popup needs an activate toggle");
+        assertTrue(drill.contains("[green]+"), "revealed resource amounts are shown green with a plus");
+        assertTrue(interplanetary.contains("planetdrill.full"), "a full recharge area must warn it does not fit (toast)");
+        assertTrue(drill.contains("glowRegion.found()"), "the missing glow sprite must not draw the oh-no placeholder");
+        assertTrue(interplanetary.contains("activeTimer") && interplanetary.contains("cooldownEndsAt"), "the drill needs its activation/cooldown timers");
+        assertTrue(interplanetary.contains("revealValue(Item"), "the green value must follow the drill level");
+        assertTrue(interplanetary.contains("platform.notifyDrillReady()"), "a finished cooldown must notify on Android");
+
+        String platform = read(Paths.get("../../core/src/orbital/core/Platform.java"));
+        assertTrue(platform.contains("notifyDrillReady()"), "Platform needs the drill-ready notification hook");
+        String android = read(Paths.get("../../android/src/orbital/android/AndroidLauncher.java"));
+        assertTrue(android.contains("notifyDrillReady()"), "Android must post the drill-ready notification");
+
+        String mobileInput = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertTrue(mobileInput.contains("nearbyConfigurable() == null"), "sprite-overflow taps must not be eaten by build plans");
+        assertTrue(mobileInput.contains("buildingAtVisual(worldx, worldy)"), "mobile taps must hit the whole drawn sprite, not just the footprint");
+        assertTrue(mobileInput.contains("config.hideConfig()"), "tapping outside while a popup is open must close it");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("config.getSelected() == build"),
+            "tapping the open block again must close its popup");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("instanceof PlanetDrill"),
+            "only the drill gets the oversized visual tap margin (the core must not steal distant taps)");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("buildingAtVisual(float"), "the visual-area lookup must exist on the input handler");
+        assertTrue(interplanetary.contains("+ \"h\""), "cooldown hours are appended in code (bundle @h stays literal)");
+        assertTrue(interplanetary.contains("planetdrill.cooldown"), "the popup must show the remaining cooldown in hours");
+        String input = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
+        assertTrue(input.contains("nearbyConfigurable()"), "taps on sprite overflow must still select the block");
+        assertTrue(interplanetary.contains("rechargeAmount * Math.max(1, level)"), "recharge grows with drill level");
+        assertTrue(interplanetary.contains("tile.build != null"), "recharge must never overlap buildings");
+
+        for(String locale : new String[]{"_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            assertTrue(localeKeys.contains("planetdrill.full"), "missing planetdrill full warning in bundle" + locale);
+        }
+
+        for(String locale : new String[]{"_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            assertTrue(localeKeys.contains("planetdrill.title"), "missing planetdrill title in bundle" + locale);
+        }
+    }
+
+    @Test
+    void unitSelectionNeedsNoShiftOrDoubleClick(){
+        String desktop = read(Paths.get("../../core/src/orbital/input/DesktopInput.java"));
+        assertFalse(desktop.contains("Binding.commandMode"), "desktop must not read the Shift command-mode key anymore");
+        assertFalse(desktop.contains("selectTypedUnits"), "double-click must not select by type anymore");
+        assertTrue(desktop.contains("selected.build == null && !canMine(selected)"), "dragging from empty ground starts rect selection (mining keeps its branch)");
+
+        String mobile = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertFalse(mobile.contains("Call.unitControl(player, unitTapped)"), "double-tap possession is disabled on mobile too");
+        assertTrue(mobile.contains("selectedCommandUnit(worldx, worldy) != null"), "a single tap on a commandable unit selects it on mobile");
+
+        String handler = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
+        assertFalse(handler.contains("selectTypedUnits"), "the typed-selection helper is gone");
+    }
+
+    @Test
+    void holdToShootIsOffAndSelectionOpensTheModuleBar(){
+        String desktop = read(Paths.get("../../core/src/orbital/input/DesktopInput.java"));
+        assertFalse(desktop.contains("player.shooting = shouldShoot"), "holding the left mouse must not shoot on desktop");
+
+        String mobile = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertFalse(mobile.contains("manualShooting = true"), "touch-and-hold must not manual-shoot on mobile");
+
+        String handler = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
+        assertTrue(handler.contains("openModuleBarFor(unit)"), "selecting a unit must open its HUD module bar");
+
+        String control = read(Paths.get("../../core/src/orbital/input/TestFeaturesMoveControl.java"));
+        assertTrue(control.contains("openModuleBarFor"), "the module bar needs a per-unit open entry point");
+
+        String core = read(Paths.get("../../core/src/orbital/world/blocks/storage/CoreBlock.java"));
+        assertTrue(core.contains("shouldSpawnUncontrolled"), "the first core spawn must stay uncontrolled");
+        assertTrue(core.contains("awaitingFirstControl"), "respawn must wait while the first unit is untaken");
+        String playerComp = read(Paths.get("../../core/src/orbital/entities/comp/PlayerComp.java"));
+        assertTrue(playerComp.contains("awaitingFirstControl(self())"), "auto-respawn must pause while awaiting first control");
+        assertTrue(read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java")).contains("unit-control-compact"), "the HUD bar needs a take-control button");
+
+        String hud = read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java"));
+        assertTrue(hud.contains("TestFeaturesMoveControl.moduleBarUnit()"), "the compact bar must show the selected unit's modules");
+        assertTrue(hud.contains("armMoveOrCommand"), "the HUD Move button must work for allied selections too");
+        assertTrue(hud.contains("Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();"), "MINA must act on the bar's unit, not only the player's");
+        assertFalse(hud.contains("header.add(mineBox).visible"), "MINA must not disappear behind a selection gate");
+
+        assertTrue(control.contains("input.selectedUnits.clear()"), "closing the HUD bar must deselect its unit");
+    }
+
+    @Test
+    void allUnitsRunAtHalfSpeed(){
+        String loader = read(Paths.get("../../core/src/orbital/core/ContentLoader.java"));
+        assertTrue(loader.contains("unitSpeedScale = 0.5f"), "unit speed scale must be the chosen half");
+        assertTrue(loader.contains("unit.speed *= unitSpeedScale"), "every unit type must be scaled in init()");
+        assertTrue(loader.contains("speedScaled.add(unit)"), "scaling must apply only once per type instance");
+    }
+
+    @Test
+    void distantOreCanBeMarkedForMining(){
+        String handler = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
+        assertTrue(handler.contains("validMine(tile, false)"), "tapping a distant ore must still arm mining");
+
+        String miner = read(Paths.get("../../core/src/orbital/entities/comp/MinerComp.java"));
+        assertTrue(miner.contains("validMine(mineTile, false)"), "a far mine target must not be cleared for distance alone");
+        assertTrue(miner.contains("mining() && item != null && validMine(mineTile)"), "the laser only fires in range");
+
+        String mobile = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertTrue(mobile.contains("boolean mineable"), "ore taps must not be eaten by the sprite visual check");
+        assertTrue(handler.contains("steerToMine"), "the unit must walk to a far chosen ore on its own");
+        assertTrue(mobile.contains("steerToMine(unit, movement)"), "mobile movement must steer to the mine target when idle");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/DesktopInput.java")).contains("steerToMine(unit, movement)"),
+            "desktop movement must steer to the mine target when idle");
+
+        //an allied hull must get the tablet's mine command: parking mineTile on it is cleared
+        //by MinerAI on the next tick whenever the ore is out of mining range
+        assertTrue(handler.contains("instanceof CommandAI") && handler.contains("setUnitCommandChunked(ids, UnitCommand.mineCommand)"),
+            "choosing ore for an allied unit must order it with the mine command, not a parked mineTile");
+
+        //mining only stops for another command: a plain tap (HUD toggle, empty ground, the
+        //same ore again) must never cancel it on either platform
+        String mobileInput = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertTrue(!mobileInput.contains("!tryStopMine()"),
+            "a plain mobile tap must not cancel mining");
+        assertTrue(!read(Paths.get("../../core/src/orbital/input/DesktopInput.java")).contains("tryStopMine(selected)"),
+            "a plain desktop click must not cancel mining");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/TestFeaturesMoveControl.java")).contains("unit.mineTile = null"),
+            "dispatching a move route must replace the mining order");
+
+        //closing the module bar with a double-tap must not fall through to tryStopMine()
+        String moveControl = read(Paths.get("../../core/src/orbital/input/TestFeaturesMoveControl.java"));
+        assertTrue(moveControl.contains("if(moduleBarOpen && count >= 2"),
+            "a double-tap closing the bar must be consumed before it can cancel mining");
+
+        //MINA/CONTROLAR are momentary actions: a toggle style would stay lit after one click,
+        //since nothing ever syncs their checked state back
+        String hud = read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java"));
+        assertTrue(hud.contains("mineBox.button(Icon.icons.get(\"production\", Icon.cancel), Styles.clearNonei"),
+            "the MINA button must not stay lit after choosing an ore");
+        assertTrue(hud.contains("controlBox.button(Icon.play, Styles.clearNonei"),
+            "the CONTROLAR button must not stay lit after taking control");
+    }
+
+    @Test
+    void transportBlocksAreBuildableWithAutoLines(){
+        //the distribution category is offered again in the compact catalogue and info dialog
+        String catalog = read(Paths.get("../../core/src/orbital/ui/dialogs/BuildCatalogDialog.java"));
+        assertTrue(!catalog.contains("cat == Category.distribution"), "distribution must be offered in the build catalogue");
+        assertTrue(!read(Paths.get("../../core/src/orbital/ui/dialogs/ConstructionInfoDialog.java")).contains("cat == Category.distribution"),
+            "distribution must be offered in the construction info");
+
+        //placing the first item/liquid transport tile offers finished constructions as
+        //destinations and queues the auto-built line to the chosen one
+        String mobile = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
+        assertTrue(mobile.contains("TransportDestinationDialog") && mobile.contains("autoTransportLine"),
+            "the first transport tile must open the destination menu");
+        String handler = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
+        assertTrue(handler.contains("Placement.pathfindLine(true"), "the auto line must pathfind around obstacles");
+        assertTrue(handler.contains("block instanceof Conveyor || block instanceof Conduit || block instanceof Duct"),
+            "only straight item/liquid line blocks trigger the menu");
+        //desktop (x86) opens the same menu on a single-tile click, with its own free pick
+        String desktop = read(Paths.get("../../core/src/orbital/input/DesktopInput.java"));
+        assertTrue(desktop.contains("TransportDestinationDialog") && desktop.contains("pendingTransportStart"),
+            "desktop must offer destinations for a single transport tile too");
+
+        //the blocks themselves must not be hidden at load time either
+        String blocks = read(Paths.get("../../core/src/orbital/content/Blocks.java"));
+        assertTrue(!blocks.contains("hideDistributionBlocks"), "distribution blocks must not be hidden at load");
+
+        String dialog = read(Paths.get("../../core/src/orbital/ui/dialogs/TransportDestinationDialog.java"));
+        assertTrue(dialog.contains("ConstructBuild"), "only finished constructions may be destinations");
+        assertTrue(dialog.contains("transport.destination.title"), "the destination menu needs its title");
+        //with no finished construction to connect to, a free map tap must still end the line
+        assertTrue(dialog.contains("transport.destination.free"), "the menu must offer a free destination");
+        assertTrue(dialog.contains("cont.add(panel).align(Align.center)"),
+            "the destination panel must be centred over the opaque theme backdrop (no photo behind it)");
+        assertTrue(dialog.contains("Actions.scaleTo(1f, 1f, 0.25f, Interp.swingOut)"),
+            "the destination panel must scale in with an animation");
+        assertTrue(dialog.contains("t.getBackground() == getStyle().stageBackground"),
+            "the poster stage backdrop must be emptied (game visible behind the panel, no photo)");
+        assertTrue(mobile.contains("pendingTransportStart"), "the free destination must arm a pending line pick");
+    }
+
+    @Test
+    void planetsTurnSlowlyInThePlanetDialog(){
+        String planet = read(Paths.get("../../core/src/orbital/type/Planet.java"));
+        assertTrue(planet.contains("visualTimeOffset"), "planets need a visual clock offset for the dialog");
+        assertTrue(planet.contains("visualSeconds()"), "rotation and orbit must read the visual clock");
+
+        String dialog = read(Paths.get("../../core/src/orbital/ui/dialogs/PlanetDialog.java"));
+        assertTrue(dialog.contains("planet.visualTimeOffset += delta * 10f"),
+            "the dialog must advance the visual clock while it is shown");
+    }
+
+    @Test
+    void kriosSystemExistsAsVisualOnlyTwilightWorld(){
+        for(String locale : new String[]{"", "_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            assertTrue(localeKeys.contains("planet.krios.name"), "missing krios name in bundle" + locale);
+            assertTrue(localeKeys.contains("planet.krios-0.name"), "missing krios-0 name in bundle" + locale);
+            assertTrue(localeKeys.contains("planet.krios-0.description"), "missing krios-0 description in bundle" + locale);
+        }
+
+        String planets = read(Paths.get("../../core/src/orbital/content/Planets.java"));
+        assertTrue(planets.contains("new Planet(\"krios\", null"), "Krios must be its own solar-system root");
+        assertTrue(planets.contains("new Planet(\"krios-0\", krios"), "Krios-0 must orbit the Krios dwarf");
+        assertTrue(planets.contains("tidalLock = true"), "Krios-0 must keep the same face to its star");
+        assertTrue(planets.contains("new TwilightMesh(this, 7, 5)"), "Krios-0 uses the twilight mesh");
+
+        String mesh = read(Paths.get("../../core/src/orbital/graphics/g3d/TwilightMesh.java"));
+        assertTrue(mesh.contains("desert") && mesh.contains("ice") && mesh.contains("twilight"),
+            "the twilight mesh needs desert, ice and terminator colours");
+
+        assertTrue(planets.contains("new Planet(\"krios-0\", krios, 1.05f, 1)"), "Krios-0 has a 32-sector grid for its campaign");
+        assertTrue(planets.contains("new orbital.maps.generators.KriosPlanetGenerator()"), "Krios-0 needs its themed sector generator");
+        assertFalse(planets.contains("mapView = true;\n            tidalLock"), "Krios-0 is landable now, not just viewable");
+
+        String presets = read(Paths.get("../../core/src/orbital/content/SectorPresets.java"));
+        assertTrue(presets.contains("new SectorPreset(\"twilightLanding\", krios0"), "Krios needs a landing preset");
+        assertTrue(presets.contains("new SectorPreset(\"terminus\", krios0") && presets.contains("isLastSector = true"), "Krios needs a final sector");
+        assertTrue(presets.contains("new KriosSectorGenerator(sector)"), "Krios presets use the themed generator");
+
+        String spawns = read(Paths.get("../../core/src/orbital/game/SpawnGroup.java"));
+        assertTrue(spawns.contains("Waves.stellarVariant(type)"), "Krios waves must spawn stellar brood variants");
+
+        String waves = read(Paths.get("../../core/src/orbital/game/Waves.java"));
+        assertTrue(waves.contains("stellarVariant(UnitType"), "Waves needs the base-to-brood variant mapping");
+
+        for(String locale : new String[]{"", "_pt_BR", "_pt_PT"}){
+            Set<String> localeKeys = keysFor(locale);
+            for(String preset : new String[]{"twilightLanding", "emberDunes", "frostfall", "slagWorks", "theLongDusk", "terminus"}){
+                assertTrue(localeKeys.contains("sector." + preset + ".name"), "missing sector name " + preset + " in bundle" + locale);
+            }
+        }
+
+        assertTrue(planets.contains("corona = true"), "the dying dwarf needs a corona halo to read as a star");
+        String renderer = read(Paths.get("../../core/src/orbital/graphics/g3d/PlanetRenderer.java"));
+        assertTrue(renderer.contains("planet.corona"), "the renderer must draw the corona for corona planets");
+    }
+
+    @Test
+    void layoutDecidesOrientationIgnoringTheDeviceWhenExplicit(){
+        //auto follows the detected ABI: ARM portrait, x86 landscape
+        assertFalse(UiLayoutPreference.isLandscape(UiLayoutPreference.auto, false));
+        assertTrue(UiLayoutPreference.isLandscape(UiLayoutPreference.auto, true));
+        //explicit choices ignore the device detection
+        assertFalse(UiLayoutPreference.isLandscape(UiLayoutPreference.arm, true));
+        assertTrue(UiLayoutPreference.isLandscape(UiLayoutPreference.x86, false));
+    }
+
+    @Test
     void theDialogRegistersTheLayoutSwitchForEveryPlatform(){
         String source = read(dialog);
 
@@ -183,6 +469,8 @@ class AdvancedGraphicsSettingsTest{
             "changing the layout must warn that a restart is required");
         assertFalse(Pattern.compile("if\\(!mobile\\)\\{\\s*menu\\.button\\(\"@settings.advancedgraphics\"", Pattern.DOTALL)
             .matcher(source).find(), "the ARM layout must be able to reach Advanced Graphics to switch back");
+        assertFalse(source.contains("checkPref(\"landscape\""),
+            "the legacy lock-landscape row is gone; the layout in Advanced Graphics owns the rotation");
     }
 
     @Test

@@ -136,9 +136,10 @@ inventário global e para a expansão das colônias.
   filtro de pesquisa T1–T5, e a fábrica aérea sobe de nível crescendo para
   variantes ocultas de 5×5, 7×7 e 9×9. O aviso no topo do HUD lista as
   melhorias que o núcleo consegue pagar na hora.
-- **Preferência de layout de interface.** Em Configurações → Gráficos, a opção
-  de layout fica Automático (detecção por ABI), ARM (toque/retrato) ou x86
-  (desktop); a troca exige reiniciar o jogo.
+- **Preferência de layout de interface.** Em Configurações → Gráficos
+  Avançados, a opção de layout fica Automático (detecção por ABI), ARM
+  (toque/retrato) ou x86 (desktop/horizontal) — e comanda também a rotação da
+  tela no Android; a troca exige reiniciar o jogo.
 - **Base herdada do Mindustry** para automação, transporte, defesa, editor de
   mapas, mods e multiplayer.
 
@@ -285,6 +286,7 @@ Os documentos de design ficam em:
 - [Notas da build de desenvolvimento 1.4.8 (não publicada)](docs/RELEASE_NOTES_v1.4.8.md)
 - [Layout vertical dos menus do HUD compacto](docs/LAYOUT_VERTICAL_MENUS.md)
 - [Auditoria de licenças (novembro de 2026)](docs/auditoria-licencas-2026-11.md)
+- [Auditoria de refatoração (dezembro de 2026)](docs/RELATORIO_AUDITORIA_REFATORACAO_2026-12.md)
 - [Substituição de assets incompatíveis por MIT](docs/SUBSTITUICAO_ASSETS_MIT.md)
 - [Migração dos efeitos sonoros para MIT](docs/PROPOSTA_MIT_ASSETS.md)
 - [Instalador sem administrador](docs/INSTALADOR_SEM_ADMIN.md)

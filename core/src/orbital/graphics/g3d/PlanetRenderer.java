@@ -159,6 +159,10 @@ public class PlanetRenderer implements Disposable{
             planet.drawAtmosphere(atmosphere, cam);
         }
 
+        if(planet.corona && cam.frustum.containsSphere(planet.position, planet.clipRadius)){
+            planet.drawAtmosphere(atmosphere, cam);
+        }
+
         for(Planet child : planet.children){
             renderTransparent(child, params);
         }

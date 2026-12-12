@@ -21,6 +21,7 @@ import orbital.game.*;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.ui.*;
+import orbital.ui.dialogs.TransportDestinationDialog;
 import orbital.world.*;
 
 import static arc.Core.*;
@@ -41,6 +42,8 @@ public class DesktopInput extends InputHandler{
     public float selectScale;
     /** Selected build plan for movement. */
     public @Nullable BuildPlan splan;
+    /** First tile of a transport line whose free destination the next click will pick. */
+    private @Nullable BuildPlan pendingTransportStart;
     /** Whether player is currently deleting removal plans. */
     public boolean deleting = false, shouldShoot = false, panning = false, movedPlan = false;
     /** Mouse pan speed. */
@@ -278,22 +281,14 @@ public class DesktopInput extends InputHandler{
 
         shouldShoot = !scene.hasMouse() && !locked && !state.isEditor();
 
-        if(!locked && block == null && !scene.hasField() && !scene.hasDialog() &&
-                //disable command mode when player unit can boost and command mode binding is the same
-                !(!player.dead() && player.unit().type.canBoost && Binding.commandMode.value.key == Binding.boost.value.key)){
-            if(settings.getBool("commandmodehold")){
-                commandMode = input.keyDown(Binding.commandMode);
-            }else if(input.keyTap(Binding.commandMode)){
-                commandMode = !commandMode;
-            }
-        }else{
-            commandMode = false;
-        }
+        //no Shift command mode on desktop: units are selected with the left button directly
+        //(click a unit, or drag a rectangle from empty ground; see the select branches below)
+        commandMode = false;
 
         //validate commanding units
         selectedUnits.removeAll(u -> !u.allowCommand() || !u.isValid() || u.team != player.team());
 
-        if(commandMode && !scene.hasField() && !scene.hasDialog()){
+        if(!scene.hasField() && !scene.hasDialog()){
             if(input.keyTap(Binding.selectAllUnits)){
                 selectedUnits.clear();
                 commandBuildings.clear();
@@ -527,7 +522,7 @@ public class DesktopInput extends InputHandler{
 
             Tile selected = tileAt(Core.input.mouseX(), Core.input.mouseY());
 
-            if(commandMode){
+            if(selected != null && selected.build == null){
                 commandRect = true;
                 commandRectX = input.mouseWorldX();
                 commandRectY = input.mouseWorldY();
@@ -602,6 +597,10 @@ public class DesktopInput extends InputHandler{
             linePlans.clear();
         }
 
+        if(pendingTransportStart != null && block != pendingTransportStart.block){
+            pendingTransportStart = null;
+        }
+
         if(Core.input.keyTap(Binding.pauseBuilding)){
             isBuilding = !isBuilding;
             buildWasAutoPaused = false;
@@ -646,6 +645,12 @@ public class DesktopInput extends InputHandler{
             }else if(!selectPlans.isEmpty()){
                 flushPlans(selectPlans);
                 movedPlan = true;
+            }else if(pendingTransportStart != null && isTransportLineBlock(block) && block == pendingTransportStart.block){
+                //free destination pick: finish the deferred line at the cursor
+                flushPlans(transportLinePlans(block, pendingTransportStart.x, pendingTransportStart.y, cursorX, cursorY, cursorX, cursorY));
+                pendingTransportStart = null;
+                mode = none;
+                movedPlan = true;
             }else if(isPlacing()){
                 selectX = cursorX;
                 selectY = cursorY;
@@ -660,18 +665,19 @@ public class DesktopInput extends InputHandler{
                 buildPlanMouseOffsetY = splan.y * tilesize - Core.input.mouseWorld().y;
             }else if(plan != null && plan.breaking){
                 deleting = true;
-            }else if(commandMode){
+            }else if(selected != null && selected.build == null && !canMine(selected)){
+                //dragging from empty ground selects units in a rectangle (mining keeps its own branch below)
                 commandRect = true;
                 commandRectX = input.mouseWorldX();
                 commandRectY = input.mouseWorldY();
             }else if(!checkConfigTap() && selected != null && !tryRepairDerelict(selected)){
                 //only begin shooting if there's no cursor event
                 if(!tryTapPlayer(Core.input.mouseWorld().x, Core.input.mouseWorld().y) && !tileTapped(selected.build) && !player.unit().activelyBuilding() && !droppingItem
-                    && !(tryStopMine(selected) || (!settings.getBool("doubletapmine") || selected == prevSelected && Time.timeSinceMillis(selectMillis) < 500) && tryBeginMine(selected)) && !Core.scene.hasKeyboard()){
-                    player.shooting = shouldShoot;
+                    && !((!settings.getBool("doubletapmine") || selected == prevSelected && Time.timeSinceMillis(selectMillis) < 500) && tryBeginMine(selected)) && !Core.scene.hasKeyboard()){
+                    //holding left mouse no longer shoots: autotarget/modules still fire on their own
                 }
             }else if(!Core.scene.hasKeyboard()){ //if it's out of bounds, shooting is just fine
-                player.shooting = shouldShoot;
+                //no hold-to-shoot here either (see above)
             }
             }
             selectMillis = Time.millis();
@@ -714,6 +720,27 @@ public class DesktopInput extends InputHandler{
             if(mode == placing && block != null){ //touch up while placing, place everything in selection
                 if(input.keyDown(Binding.boost)){
                     flushPlansReverse(linePlans);
+                }else if(linePlans.size == 1 && isTransportLineBlock(block) && !player.dead()){
+                    //single transport tile: offer destinations before building; a drag keeps vanilla line placement
+                    BuildPlan start = linePlans.first().copy();
+                    boolean[] chosen = {false};
+                    var dialog = new TransportDestinationDialog(start.x, start.y, block, dest -> {
+                        chosen[0] = true;
+                        if(dest == null){
+                            pendingTransportStart = start;
+                        }else{
+                            Point2 entry = transportEntryTile(dest, start.x, start.y);
+                            if(entry != null){
+                                flushPlans(transportLinePlans(block, start.x, start.y, entry.x, entry.y, dest.tile.x, dest.tile.y));
+                            }else{
+                                flushPlans(Seq.with(start));
+                            }
+                        }
+                    });
+                    dialog.hidden(() -> {
+                        if(!chosen[0]) flushPlans(Seq.with(start));
+                    });
+                    dialog.show();
                 }else{
                     flushPlans(linePlans);
                 }
@@ -799,7 +826,7 @@ public class DesktopInput extends InputHandler{
                 cursorType = ui.drillCursor;
             }
 
-            if(commandMode && selectedUnits.any()){
+            if(selectedUnits.any()){
                 boolean canAttack = (cursor.build != null && !cursor.build.inFogTo(player.team()) && cursor.build.team != player.team());
 
                 if(!canAttack){
@@ -852,18 +879,13 @@ public class DesktopInput extends InputHandler{
             return tapped != null;
         }
 
-        if(scene.hasMouse() || !commandMode) return false;
+        if(scene.hasMouse()) return false;
 
         tappedOne = true;
 
-        //click: select a single unit
+        //click: select a single unit (double-clicks no longer select by type)
         if(button == KeyCode.mouseLeft){
-            if(count >= 2){
-                selectTypedUnits();
-            }else{
-                tapCommandUnit();
-            }
-
+            tapCommandUnit();
         }
 
         return super.tap(x, y, count, button);
@@ -871,7 +893,7 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public boolean touchDown(float x, float y, int pointer, KeyCode button){
-        if(scene.hasMouse() || !commandMode) return false;
+        if(scene.hasMouse()) return false;
 
         if(button == KeyCode.mouseRight){
             commandTap(x, y);
@@ -973,6 +995,7 @@ public class DesktopInput extends InputHandler{
             unit.lookAt(unit.prefRotation());
         }
 
+        steerToMine(unit, movement);
         unit.movePref(movement);
 
         unit.aim(input.mouseWorldX(), input.mouseWorldY(), true);

@@ -81,6 +81,8 @@ public class Planet extends UnlockableContent{
     public float sectorApproxRadius;
     /** Whether this planet is tidally locked relative to its parent - see https://en.wikipedia.org/wiki/Tidal_locking */
     public boolean tidalLock = false;
+    /** Visual seconds accumulated while browsing the planet dialog, where universe time is frozen (the dialog pauses the game). */
+    public float visualTimeOffset = 0f;
     /** Whether this planet is listed in the planet access UI. **/
     public boolean accessible = true;
     /** Whether this planet can be viewed/clicked in the map without being landable. */
@@ -101,6 +103,8 @@ public class Planet extends UnlockableContent{
     public float launchCapacityMultiplier = 0.25f;
     /** Whether the bloom render effect is enabled. */
     public boolean bloom = false;
+    /** Whether to draw an additive corona-style halo (stars only; planets use {@link #hasAtmosphere}). */
+    public boolean corona = false;
     /** Whether this planet is displayed. */
     public boolean visible = true;
     /** Tint of clouds displayed when landing. */
@@ -348,9 +352,14 @@ public class Planet extends UnlockableContent{
         return Tmp.v31.set(solarSystem.position).sub(position).nor();
     }
 
+    /** Universe time plus the visual offset accumulated in the planet dialog. */
+    public float visualSeconds(){
+        return universe.secondsf() + visualTimeOffset;
+    }
+
     /** Calculates orbital rotation based on universe time.*/
     public float getOrbitAngle(){
-        return (orbitOffset + universe.secondsf() / (orbitTime / 360f)) % 360f;
+        return (orbitOffset + visualSeconds() / (orbitTime / 360f)) % 360f;
     }
 
     /** Calculates rotation on own axis based on universe time.*/
@@ -361,7 +370,7 @@ public class Planet extends UnlockableContent{
         }
         //random offset for more variability
         float offset = Mathf.randomSeed(id+1, 360);
-        return (offset + universe.secondsf() / (rotateTime / 360f)) % 360f;
+        return (offset + visualSeconds() / (rotateTime / 360f)) % 360f;
     }
 
     /** Adds this planet's offset relative to its parent to the vector. Used for calculating world positions. */

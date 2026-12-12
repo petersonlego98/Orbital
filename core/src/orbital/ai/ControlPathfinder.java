@@ -123,11 +123,12 @@ public class ControlPathfinder implements Runnable{
 
     final Seq<PathRequest> threadPathRequests = new Seq<>(false);
 
-    //TODO: very dangerous usage;
-    //TODO - it is accessed from the main thread
-    //TODO - it is written to on the pathfinding thread
     //maps position in world in (x + y * width format) | path type | team (bitpacked to long with FieldIndex.get) to a cache of flow fields
+    //writes/removals happen on the pathfinding thread, reads on the main thread; every structural access
+    //(get/put/remove/iterate) to this map and to FieldCache.fields must hold fieldsLock. reading int[] contents
+    //outside the lock is safe: arrays are never replaced, only mutated in place.
     final LongMap<FieldCache> fields = new LongMap<>();
+    final Object fieldsLock = new Object();
     //MAIN THREAD ONLY
     final Seq<FieldCache> fieldList = new Seq<>(false);
 
@@ -253,7 +254,11 @@ public class ControlPathfinder implements Runnable{
                 //skipped N update -> drop it
                 if(field.lastUpdateId <= state.updateId - 30){
                     //make sure it's only modified on the main thread...? but what about calling get() on this thread??
-                    controlPath.queue.post(() -> controlPath.fields.remove(field.mapKey));
+                    controlPath.queue.post(() -> {
+                        synchronized(controlPath.fieldsLock){
+                            controlPath.fields.remove(field.mapKey);
+                        }
+                    });
                     Time.run(0f, () -> controlPath.fieldList.remove(field));
                 }
             }
@@ -978,6 +983,12 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void addFlowCluster(FieldCache cache, int cx, int cy, boolean addingFrontier){
+        synchronized(fieldsLock){
+            addFlowClusterLocked(cache, cx, cy, addingFrontier);
+        }
+    }
+
+    private void addFlowClusterLocked(FieldCache cache, int cx, int cy, boolean addingFrontier){
         //out of bounds
         if(cx < 0 || cy < 0 || cx >= cwidth || cy >= cheight) return;
 
@@ -1050,19 +1061,23 @@ public class ControlPathfinder implements Runnable{
             return;
         }
 
-        FieldCache cache = fields.get(FieldIndex.get(goalPos, costId, team));
+        FieldCache cache;
         //if true, extra values are added on the sides of existing field cells that face new cells.
         boolean addingFrontier = true;
 
-        //create the cache if it doesn't exist, and initialize it
-        if(cache == null){
-            cache = new FieldCache(pcost, costId, team, goalPos);
-            fields.put(cache.mapKey, cache);
-            FieldCache fcache = cache;
-            //register field in main thread for iteration
-            Core.app.post(() -> fieldList.add(fcache));
-            cache.frontier.addFirst(goalPos);
-            addingFrontier = false; //when it's a new field, there is no need to add to the frontier to merge the flowfield
+        synchronized(fieldsLock){
+            cache = fields.get(FieldIndex.get(goalPos, costId, team));
+
+            //create the cache if it doesn't exist, and initialize it
+            if(cache == null){
+                cache = new FieldCache(pcost, costId, team, goalPos);
+                fields.put(cache.mapKey, cache);
+                FieldCache fcache = cache;
+                //register field in main thread for iteration
+                Core.app.post(() -> fieldList.add(fcache));
+                cache.frontier.addFirst(goalPos);
+                addingFrontier = false; //when it's a new field, there is no need to add to the frontier to merge the flowfield
+            }
         }
 
         if(nodePath != null){
@@ -1202,11 +1217,9 @@ public class ControlPathfinder implements Runnable{
             request.lastUpdateId = state.updateId;
 
             Tile initialTileOn = tileOn;
-            //TODO: should fields be accessible from this thread?
-            FieldCache fieldCache = null;
-            try{
+            FieldCache fieldCache;
+            synchronized(fieldsLock){
                 fieldCache = fields.get(fieldKey);
-            }catch(Exception ignored){ //TODO fix this, rare crash due to remove() elsewhere
             }
             if(fieldCache == null) fieldCache = request.oldCache;
 
@@ -1319,10 +1332,9 @@ public class ControlPathfinder implements Runnable{
                 PathRequest old = request;
                 queue.post(() -> threadPathRequests.remove(old));
 
-                FieldCache current = null;
-                try{
+                FieldCache current;
+                synchronized(fieldsLock){
                     current = fields.get(FieldIndex.get(request.destination, costId, team));
-                }catch(Exception ignored){
                 }
 
                 if(current != null && current.frontier.isEmpty()){
@@ -1365,7 +1377,10 @@ public class ControlPathfinder implements Runnable{
 
     private int getCost(FieldCache cache, int x, int y, boolean requeue){
         try{
-            int[] field = cache.fields.get(x / clusterSize + (y / clusterSize) * cwidth);
+            int[] field;
+            synchronized(fieldsLock){
+                field = cache.fields.get(x / clusterSize + (y / clusterSize) * cwidth);
+            }
             if(field == null){
                 if(!requeue) return 0;
                 //request a new flow cluster if one wasn't found; this may be a spammed a bit, but the function will return early once it's created the first time
@@ -1374,8 +1389,7 @@ public class ControlPathfinder implements Runnable{
             }
             return field[(x % clusterSize) + (y % clusterSize) * clusterSize];
         }catch(ArrayIndexOutOfBoundsException e){
-            //TODO: this crashes because the fields are being added while they're accessed. really bad. needs a long-term solution and some way to cache the map lookup results.
-            //using an array instead of a map would be nice, but that can mean something like 2500 entries in a sparse array, which is pretty terrible...
+            //out-of-map coordinates can index past a field array; the map lookup itself is lock-guarded above
             return 0;
         }
     }
@@ -1510,8 +1524,12 @@ public class ControlPathfinder implements Runnable{
 
         for(var req : threadPathRequests){
             long mapKey = FieldIndex.get(req.destination, pathCost, team);
-            var field = fields.get(mapKey);
-            if((field != null && field.fields.containsKey(index)) || req.notFound){
+            boolean contains;
+            synchronized(fieldsLock){
+                var field = fields.get(mapKey);
+                contains = field != null && field.fields.containsKey(index);
+            }
+            if(contains || req.notFound){
                 invalidRequests.add(req);
             }
         }
@@ -1595,14 +1613,19 @@ public class ControlPathfinder implements Runnable{
 
                             long mapKey = FieldIndex.get(request.destination, request.costId, request.team);
 
-                            var field = fields.get(mapKey);
+                            FieldCache field;
+                            synchronized(fieldsLock){
+                                field = fields.get(mapKey);
+                            }
 
                             if(field != null){
                                 //it's only worth recalculating a path when the current frontier has finished; otherwise the unit will be following something incomplete.
                                 if(field.frontier.isEmpty()){
 
                                     //remove the field, to be recalculated next update once recalculatePath is processed
-                                    fields.remove(field.mapKey);
+                                    synchronized(fieldsLock){
+                                        fields.remove(field.mapKey);
+                                    }
                                     Core.app.post(() -> fieldList.remove(field));
 
                                     //once the field is invalidated, make sure that all the requests that have it stored in their 'old' field, so units don't stutter during recalculations
@@ -1631,11 +1654,15 @@ public class ControlPathfinder implements Runnable{
                     }
 
                     //each update time (not total!) no longer than maxUpdate
-                    fields.eachValue(cache -> {
+                    Seq<FieldCache> caches = new Seq<>(false);
+                    synchronized(fieldsLock){
+                        fields.eachValue(cache -> caches.add(cache));
+                    }
+                    for(var cache : caches){
                         if(cache != null){
                             updateFields(cache, maxUpdate);
                         }
-                    });
+                    }
                 }
 
                 try{

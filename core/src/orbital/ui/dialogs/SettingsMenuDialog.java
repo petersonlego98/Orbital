@@ -358,7 +358,8 @@ public class SettingsMenuDialog extends BaseDialog{
 
         //Mobile rows are taller so the label and icon are not squeezed into a strip;
         //the panel and its content keep the DPI-detected global scale.
-        menu.defaults().size(mobile ? 340f : 300f, mobile ? 76f : 60f);
+        //desktop rows are wider: at 300f the long "Developer options" label spilled out of its button
+        menu.defaults().size(mobile ? 340f : 440f, mobile ? 76f : 60f);
         menu.button("@settings.game", Icon.settings, style, isize, () -> visible(0)).marginLeft(marg).row();
         menu.button("@settings.constructions", Icon.hammer, style, isize, () -> visible(1)).marginLeft(marg).row();
         menu.button("@settings.graphics", Icon.image, style, isize, () -> visible(2)).marginLeft(marg).row();
@@ -389,70 +390,21 @@ public class SettingsMenuDialog extends BaseDialog{
     }
 
     void addSettings(){
-        //the classic fixed build menu is opt-in; the command tablet is the default interface
-        constructions.checkPref(BuildMenuPreference.oldMenuKey, false);
-        //the enemy-building tools of the Novidades mode are off unless explicitly enabled
-        constructions.checkPref(orbital.game.TestNewFeaturesMode.enemyBuildMenuKey, false, val -> {
-            if(!val) orbital.game.TestNewFeaturesMode.disarmStructureTools();
-        });
+        addConstructionSettings();
 
-        sound.checkPref("alwaysmusic", false);
-        sound.sliderPref("musicvol", 100, 0, 100, 1, i -> i + "%");
-        sound.sliderPref("sfxvol", 100, 0, 100, 1, i -> i + "%");
-        sound.sliderPref("ambientvol", 100, 0, 100, 1, i -> i + "%");
+        addSoundSettings();
 
-        game.sliderPref("saveinterval", 60, 10, 5 * 120, 10, i -> Core.bundle.format("setting.seconds", i));
+        addGameSettings();
 
-        if(mobile){
-            game.checkPref("autotarget", true);
-            game.checkPref("keyboard", false, val -> {
-                control.setInput(val ? new DesktopInput() : new MobileInput());
-                input.setUseKeyboard(val);
-            });
-            if(Core.settings.getBool("keyboard")){
-                control.setInput(new DesktopInput());
-                input.setUseKeyboard(true);
-            }
+        addGraphicsSettings();
 
-        }
-        //the issue with touchscreen support on desktop is that:
-        //1) I can't test it
-        //2) the SDL backend doesn't support multitouch
-        /*else{
-            game.checkPref("touchscreen", false, val -> control.setInput(!val ? new DesktopInput() : new MobileInput()));
-            if(Core.settings.getBool("touchscreen")){
-                control.setInput(new MobileInput());
-            }
-        }*/
+        addAdvancedGraphicsSettings();
 
-        game.checkPref("communityservers", true, val -> {
-            defaultServers.clear();
-            if(val){
-                JoinDialog.fetchServers();
-            }
-        });
+        addDevSettings();
+    }
 
-        game.checkPref("savecreate", true);
-        game.checkPref("blockreplace", true);
-        game.checkPref("conveyorpathfinding", true);
-        game.checkPref("hints", true);
-
-        if(!mobile){
-            game.checkPref("backgroundpause", true);
-            game.checkPref("buildautopause", false);
-            game.checkPref("distinctcontrolgroups", true);
-        }
-
-        game.checkPref("doubletapmine", false);
-        game.checkPref("commandmodehold", true);
-
-        if(steam){
-            game.sliderPref("playerlimit", 16, 2, 32, i -> {
-                platform.updateLobby();
-                return i + "";
-            });
-        }
-
+    /** Graphics category rows (UI padding/scale read-out, bloom, fps cap, opacities, toggles). */
+    private void addGraphicsSettings(){
         graphics.sliderPref("uiEdgePadding", 0, 0, 100, s -> s + "px", s -> {
             if(ui != null){
                 ui.updateMargins();
@@ -467,7 +419,7 @@ public class SettingsMenuDialog extends BaseDialog{
             @Override
             public void add(SettingsTable table){
                 table.add("[lightgray]" + bundle.get("setting.autodpi.name") + ": [accent]" + settings.getInt("uiscale") + "%")
-                    .left().pad(12f).row();
+                    .left().padLeft(33f).padTop(7f).row();
             }
         });
 
@@ -524,18 +476,6 @@ public class SettingsMenuDialog extends BaseDialog{
             if(Core.settings.getBool("fullscreen")){
                 Core.app.post(() -> Core.graphics.setFullscreen(true));
             }
-        }else if(!ios){
-            graphics.checkPref("landscape", false, b -> {
-                if(b){
-                    platform.beginForceLandscape();
-                }else{
-                    platform.endForceLandscape();
-                }
-            });
-
-            if(Core.settings.getBool("landscape")){
-                platform.beginForceLandscape();
-            }
         }
 
         graphics.checkPref("effects", true);
@@ -591,12 +531,16 @@ public class SettingsMenuDialog extends BaseDialog{
 
         graphics.checkPref("skipcoreanimation", false);
         graphics.checkPref("hidedisplays", false);
+        graphics.checkPref("showorenames", false);
         graphics.checkPref("logiclocalization", true);
 
         if(OS.isMac){
             graphics.checkPref("macnotch", false);
         }
+    }
 
+    /** Advanced graphics rows: UI layout switch, desktop window/renderer options and Orbital engine workers/parallel toggles. */
+    private void addAdvancedGraphicsSettings(){
         //layout switch is available on every platform: ARM and x86 are explicit choices, with
         //auto keeping the launcher's ABI detection. Both interfaces need a restart to rebuild.
         advancedgraphics.pref(new SettingsTable.OptionsSetting(UiLayoutPreference.key, UiLayoutPreference.auto,
@@ -715,7 +659,10 @@ public class SettingsMenuDialog extends BaseDialog{
             //values, and changing it drops the cached measurements
             advancedgraphics.checkPref(EngineCalibration.key, true, value -> EngineCalibration.reset());
         }
+    }
 
+    /** Developer category rows (console, hitboxes, performance overlay, mod crash disable). */
+    private void addDevSettings(){
         dev.checkPref("console", false, val -> {
             if(val == false && ui.consolefrag != null){
                 ui.consolefrag.close();
@@ -727,6 +674,79 @@ public class SettingsMenuDialog extends BaseDialog{
         if(!ios){
             dev.checkPref("modcrashdisable", true);
         }
+    }
+
+    /** Gameplay category rows (autosave interval, mobile keyboard, servers, pause/multiplayer toggles). */
+    private void addGameSettings(){
+        game.sliderPref("saveinterval", 60, 10, 5 * 120, 10, i -> Core.bundle.format("setting.seconds", i));
+
+        if(mobile){
+            game.checkPref("autotarget", true);
+            game.checkPref("keyboard", false, val -> {
+                control.setInput(val ? new DesktopInput() : new MobileInput());
+                input.setUseKeyboard(val);
+            });
+            if(Core.settings.getBool("keyboard")){
+                control.setInput(new DesktopInput());
+                input.setUseKeyboard(true);
+            }
+
+        }
+        //the issue with touchscreen support on desktop is that:
+        //1) I can't test it
+        //2) the SDL backend doesn't support multitouch
+        /*else{
+            game.checkPref("touchscreen", false, val -> control.setInput(!val ? new DesktopInput() : new MobileInput()));
+            if(Core.settings.getBool("touchscreen")){
+                control.setInput(new MobileInput());
+            }
+        }*/
+
+        game.checkPref("communityservers", true, val -> {
+            defaultServers.clear();
+            if(val){
+                JoinDialog.fetchServers();
+            }
+        });
+
+        game.checkPref("savecreate", true);
+        game.checkPref("blockreplace", true);
+        game.checkPref("conveyorpathfinding", true);
+        game.checkPref("hints", true);
+
+        if(!mobile){
+            game.checkPref("backgroundpause", true);
+            game.checkPref("buildautopause", false);
+            game.checkPref("distinctcontrolgroups", true);
+        }
+
+        game.checkPref("doubletapmine", false);
+
+
+        if(steam){
+            game.sliderPref("playerlimit", 16, 2, 32, i -> {
+                platform.updateLobby();
+                return i + "";
+            });
+        }
+    }
+
+    /** Sound category rows (music toggle and volumes). */
+    private void addSoundSettings(){
+        sound.checkPref("alwaysmusic", false);
+        sound.sliderPref("musicvol", 100, 0, 100, 1, i -> i + "%");
+        sound.sliderPref("sfxvol", 100, 0, 100, 1, i -> i + "%");
+        sound.sliderPref("ambientvol", 100, 0, 100, 1, i -> i + "%");
+    }
+
+    /** Construction category rows (classic build menu opt-in, Novidades enemy-building tools). */
+    private void addConstructionSettings(){
+        //the classic fixed build menu is opt-in; the command tablet is the default interface
+        constructions.checkPref(BuildMenuPreference.oldMenuKey, false);
+        //the enemy-building tools of the Novidades mode are off unless explicitly enabled
+        constructions.checkPref(orbital.game.EnemyBuildTool.enemyBuildMenuKey, false, val -> {
+            if(!val) orbital.game.EnemyBuildTool.disarmStructureTools();
+        });
     }
 
     public void exportData(Fi file) throws IOException{
@@ -861,6 +881,11 @@ public class SettingsMenuDialog extends BaseDialog{
             return list;
         }
 
+        /** The one column width every setting row uses, so labels and controls line up on every page. */
+        float rowWidth(){
+            return Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f);
+        }
+
         public void pref(Setting setting){
             list.add(setting);
             rebuild();
@@ -949,14 +974,25 @@ public class SettingsMenuDialog extends BaseDialog{
 
             @Override
             public void add(SettingsTable table){
-                Table content = table.table().left().growX().get();
-                content.add(title, Styles.outlineLabel).left();
-                addDesc(content);
+                //same title row as the sliders: a growX label anchored left at the column edge
+                Table content = new Table();
+                content.add(title, Styles.outlineLabel).left().growX().wrap();
+                addDesc(table.add(content).left().width(table.rowWidth()).get());
                 table.row();
 
-                Table options = table.table().left().get();
+                //one nested table per row, added to the grid exactly once: adding it a second
+                //time (table.add after table.table) left a phantom cell that shifted the buttons
+                //right, and a fixed 180f per option overflowed the pane in portrait anyway.
+                //Buttons now share the row width equally.
+                Table options = table.table().left().width(table.rowWidth()).padTop(3f).get();
                 ButtonGroup<TextButton> group = new ButtonGroup<>();
-                for(String value : values){
+                //equal fixed shares, not growX: growX distributed only the leftover space, so
+                //each button kept its own text width and the row looked uneven
+                float gap = values.size > 1 ? 6f : 0f;
+                float buttonWidth = (table.rowWidth() - gap * (values.size - 1)) / values.size;
+                for(int i = 0; i < values.size; i++){
+                    String value = values.get(i);
+                    boolean last = i == values.size - 1;
                     TextButton button = new TextButton(bundle.get("setting." + name + "." + value), Styles.flatTogglet);
                     button.clicked(() -> {
                         boolean modified = !value.equals(settings.getString(name, def));
@@ -965,9 +1001,10 @@ public class SettingsMenuDialog extends BaseDialog{
                             changed.get(value);
                         }
                     });
-                    options.add(button).group(group).update(b -> b.setChecked(value.equals(settings.getString(name, def)))).size(180f, 45f);
+                    float share = buttonWidth + (last ? 0f : gap);
+                    options.add(button).group(group).update(b -> b.setChecked(value.equals(settings.getString(name, def)))).width(share).minWidth(share).maxWidth(share).height(45f).padRight(last ? 0f : gap);
                 }
-                addDesc(table.add(options).left().padTop(3f).get());
+                addDesc(options);
                 table.row();
 
                 if(status != null){
@@ -1003,14 +1040,14 @@ public class SettingsMenuDialog extends BaseDialog{
 
             @Override
             public void add(SettingsTable table){
-                Table content = table.table().left().growX().get();
-                content.add(title, Styles.outlineLabel).left();
-                addDesc(content);
+                Table content = new Table();
+                content.add(title, Styles.outlineLabel).left().growX().wrap();
+                addDesc(table.add(content).left().width(table.rowWidth()).get());
                 table.row();
 
                 TextButton button = new TextButton(label(currentValue()), Styles.flatt);
                 button.clicked(() -> showOptions(button));
-                addDesc(table.add(button).left().width(300f).height(45f).padTop(3f).get());
+                addDesc(table.add(button).left().width(table.rowWidth()).height(45f).padTop(3f).get());
                 table.row();
             }
 
@@ -1060,7 +1097,7 @@ public class SettingsMenuDialog extends BaseDialog{
                     settings.remove(setting.name);
                 }
                 rebuild();
-            }).margin(14).width(240f).pad(6);
+            }).margin(14).width(240f).pad(6).left();
         }
 
         public abstract static class Setting{
@@ -1094,10 +1131,10 @@ public class SettingsMenuDialog extends BaseDialog{
 
             @Override
             public void add(SettingsTable table){
-                //Use the same row width as the sliders below. The old cell only had a
+                //Use the shared row width, like every other setting row. The old cell only had a
                 //minWidth, so a long label grew the cell (and the whole table) past the
                 //pane and was cut off by the screen edge.
-                float rowWidth = Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f);
+                float rowWidth = table.rowWidth();
                 //Button overhead: 10f margin on each side, 32f icon, 8f padRight, -4f padLeft.
                 float labelWidth = rowWidth - 56f;
                 Table box = Elems.check(title, () -> settings.getBool(name), value -> {
@@ -1156,7 +1193,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 //slider track below. The label table stays non-touchable so dragging the slider
                 //still works through it.
                 Table row = new Table();
-                float rowWidth = Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f);
+                float rowWidth = table.rowWidth();
                 row.add(content).growX().row();
                 row.add(slider).growX().padTop(2f);
                 addDesc(table.add(row).width(rowWidth).left().padTop(4f).get());
@@ -1187,8 +1224,8 @@ public class SettingsMenuDialog extends BaseDialog{
                     }
                 });
 
-                Table prefTable = table.table().left().padTop(3f).get();
-                prefTable.add(field);
+                Table prefTable = table.table().left().width(table.rowWidth()).padTop(3f).get();
+                prefTable.add(field).growX();
                 prefTable.label(() -> title);
                 addDesc(prefTable);
                 table.row();
@@ -1218,7 +1255,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 });
 
                 addDesc(table.label(() -> title).left().padTop(3f).get());
-                table.row().add(area).left();
+                table.row().add(area).left().width(table.rowWidth());
                 table.row();
             }
         }

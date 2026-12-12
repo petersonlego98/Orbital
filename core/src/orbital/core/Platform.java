@@ -98,6 +98,9 @@ public interface Platform{
     /** Android: post a system notification when a module upgrade completes. Default: no-op (desktop). */
     default void notifyUpgradeComplete(String module, String name, int level, TextureRegion icon){}
 
+    /** Android: post a system notification when a planetary drill finishes recharging. Default: no-op (desktop). */
+    default void notifyDrillReady(){}
+
     default void updateRPC(){
     }
 
@@ -148,7 +151,7 @@ public interface Platform{
     default void endForceLandscape(){
     }
 
-    /** Sets the orientation the game wants: portrait normally, landscape only in 8x8. */
+    /** Sets the orientation the game wants: the layout's (ARM portrait, x86 landscape), forced landscape in 8x8. */
     default void setGameOrientation(boolean landscape){
     }
 

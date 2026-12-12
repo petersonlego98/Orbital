@@ -28,7 +28,9 @@ public class Planets{
     sun,
     gier,
     qatia,
-    gargantua;
+    gargantua,
+    krios,
+    krios0;
 
     /** Key of the first procedural planet. Changing this changes its name, mesh and orbit seed. */
     private static final String originKey = "orbital:origin";
@@ -54,6 +56,75 @@ public class Planets{
         createOrigin();
         createAsteroidField();
         createBlackHole();
+        createKriosSystem();
+    }
+
+    /**
+     * Krios system: a dying red dwarf with one tidally locked world, Krios-0. Separate from the
+     * sun system on purpose: a later construction will unlock access to it. The campaign itself
+     * (sector presets, stellar brood waves) already lives here; only the unlock gate is pending.
+     */
+    private static void createKriosSystem(){
+        krios = new Planet("krios", null, 2.2f){{
+            bloom = true;
+            accessible = false;
+            visible = true;
+            lightColor = Color.valueOf("cf7a52");
+
+            //dying ember: mostly dark maroon surface with bright cracks that feed the
+            //planet-view bloom, plus an additive corona halo (see PlanetRenderer)
+            corona = true;
+            atmosphereColor = Color.valueOf("ff6630");
+            atmosphereRadIn = 0.02f;
+            atmosphereRadOut = 0.55f;
+
+            meshLoader = () -> new SunMesh(
+                this, 4,
+                5, 0.3, 1.7, 0.8, 1.2,
+                1.3f,
+                Color.valueOf("3d0d06"),
+                Color.valueOf("57180c"),
+                Color.valueOf("7d2210"),
+                Color.valueOf("a13413"),
+                Color.valueOf("c4481a"),
+                Color.valueOf("e06624"),
+                Color.valueOf("f06428"),
+                Color.valueOf("ff9a4d")
+            );
+        }};
+
+        krios0 = new Planet("krios-0", krios, 1.05f, 1){{
+            generator = new orbital.maps.generators.KriosPlanetGenerator();
+            defaultCore = Blocks.coreShard;
+            startSector = 0;
+            accessible = true;
+            alwaysUnlocked = true;
+            visible = true;
+            tidalLock = true;
+
+            //close orbit: this distance is permanent twilight
+            orbitRadius = 4.6f;
+            totalRadius = radius;
+            orbitTime = Mathf.pow(orbitRadius, 1.5f) * 1000f;
+            camRadius = 1f;
+            clipRadius = 2f;
+            minZoom = 0.6f;
+            drawOrbit = true;
+
+            //thin, bloody rim of air over the terminator
+            hasAtmosphere = true;
+            atmosphereColor = Color.valueOf("d97a52");
+            atmosphereRadIn = 0.01f;
+            atmosphereRadOut = 0.14f;
+            bloom = true;
+            updateLighting = false;
+            defaultEnv = Env.terrestrial;
+            iconColor = Color.valueOf("e08a5a");
+
+            meshLoader = () -> new TwilightMesh(this, 7, 5);
+            //campaign sectors are the presets in SectorPresets (stellar brood waves, see SpawnGroup);
+            //the construction that gates access to the system comes later
+        }};
     }
 
     /**

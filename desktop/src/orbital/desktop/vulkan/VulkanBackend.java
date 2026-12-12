@@ -13,6 +13,11 @@ import orbital.core.RendererPreference;
  * OpenGL remains the default and the fallback, and every Vulkan request - the {@link #OPTION}
  * launch flag or the {@link RendererPreference#key} setting from Settings > Advanced Graphics -
  * resolves to OpenGL with a log line explaining why.</p>
+ *
+ * <p><b>Frozen as experimental (2026-12-12):</b> do not wire {@link #rendererWired()} or remove
+ * the settings option until the real-game rendering defect above is reproduced and fixed on a
+ * Vulkan-capable machine and the windowed suites pass there. Until then Vulkan stays reachable
+ * only through the explicit self-check/app flags.</p>
  */
 public final class VulkanBackend{
     public static final String OPTION = "-vulkan";

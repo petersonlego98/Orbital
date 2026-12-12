@@ -188,7 +188,34 @@ public class Blocks{
     ;
 
     public static void load(){
-        //region environment
+        loadEnvironment();
+        loadOre();
+        loadCrafting();
+        loadDefense();
+        loadDistribution();
+        loadLiquid();
+        loadPower();
+        loadProduction();
+        loadStorage();
+        loadTurrets();
+        loadUnits();
+        loadUnitsErekir();
+        loadPayloads();
+        loadSandbox();
+        loadLegacy();
+        loadCampaign();
+        loadLogic();
+
+        hideModuleOnlyTurrets();
+        hideWallModules();
+        hideModuleOnlyDrills();
+        hideSupportModules();
+        setupFactoryEvolution();
+        hideNonAirUnitBlocks();
+        markDistributionModuleOnly();
+    }
+
+    private static void loadEnvironment(){
 
         air = new AirBlock("air");
 
@@ -975,8 +1002,9 @@ public class Blocks{
 
         tendrils = new OverlayFloor("tendrils");
 
-        //endregion
-        //region ore
+    }
+
+    private static void loadOre(){
 
         oreCopper = new OreBlock(Items.copper){{
             oreDefault = true;
@@ -1140,8 +1168,9 @@ public class Blocks{
             wallOre = true;
         }};
 
-        //endregion
-        //region crafting
+    }
+
+    private static void loadCrafting(){
 
 
 
@@ -1451,8 +1480,9 @@ public class Blocks{
 
 
 
-        //endregion
-        //region defense
+    }
+
+    private static void loadDefense(){
 
         int wallHealthMultiplier = 4;
 
@@ -1798,8 +1828,9 @@ public class Blocks{
             consumePower(5f);
         }};
 
-        //endregion
-        //region distribution
+    }
+
+    private static void loadDistribution(){
 
         conveyor = new Conveyor("conveyor"){{
             requirements(Category.distribution, with(Items.copper, 1));
@@ -2004,8 +2035,9 @@ public class Blocks{
 
 
 
-        //endregion
-        //region liquid
+    }
+
+    private static void loadLiquid(){
 
         mechanicalPump = new Pump("mechanical-pump"){{
             requirements(Category.liquid, with(Items.copper, 15, Items.metaglass, 10));
@@ -2188,8 +2220,9 @@ public class Blocks{
             health = 900;
         }};
 
-        //endregion
-        //region power
+    }
+
+    private static void loadPower(){
 
         powerNode = new PowerNode("power-node"){{
             requirements(Category.power, with(Items.copper, 2, Items.lead, 6));
@@ -2589,8 +2622,9 @@ public class Blocks{
             );
         }};
 
-        //endregion power
-        //region production
+    }
+
+    private static void loadProduction(){
 
         mechanicalDrill = new Drill("mechanical-drill"){{
             requirements(Category.production, with(Items.copper, 12));
@@ -2850,8 +2884,9 @@ public class Blocks{
             consumeLiquid(Liquids.cyanogen, 0.75f / 60f).boost();
         }};
 
-        //endregion
-        //region storage
+    }
+
+    private static void loadStorage(){
 
         coreShard = new CoreBlock("core-shard"){{
             requirements(Category.effect, BuildVisibility.coreZoneOnly, with(Items.copper, 1000, Items.lead, 800));
@@ -2981,8 +3016,9 @@ public class Blocks{
             coreMerge = false;
         }};
 
-        //endregion
-        //region turrets
+    }
+
+    private static void loadTurrets(){
 
         duo = new ItemTurret("duo"){{
             requirements(Category.turret, with(Items.copper, 35));
@@ -6012,8 +6048,9 @@ public class Blocks{
             shake = 3f;
         }};
 
-        //endregion
-        //region units
+    }
+
+    private static void loadUnits(){
 
         groundFactory = new UnitFactory("ground-factory"){{
             requirements(Category.units, with(Items.copper, 50, Items.lead, 120, Items.silicon, 80));
@@ -6179,8 +6216,9 @@ public class Blocks{
             ambientSoundVolume = 1.25f;
         }};
 
-        //endregion
-        //region units - erekir
+    }
+
+    private static void loadUnitsErekir(){
 
         tankFabricator = new UnitFactory("tank-fabricator"){{
             requirements(Category.units, with(Items.silicon, 200, Items.beryllium, 150));
@@ -6357,8 +6395,9 @@ public class Blocks{
             consumeLiquid(Liquids.ozone, 3f / 60f);
         }};
 
-        //endregion
-        //region payloads
+    }
+
+    private static void loadPayloads(){
 
         payloadConveyor = new PayloadConveyor("payload-conveyor"){{
             requirements(Category.units, with(Items.graphite, 10, Items.copper, 10));
@@ -6478,8 +6517,9 @@ public class Blocks{
             fogRadius = 5;
         }};
 
-        //endregion
-        //region sandbox
+    }
+
+    private static void loadSandbox(){
 
         powerSource = new PowerSource("power-source"){{
             requirements(Category.power, BuildVisibility.sandboxOnly, with());
@@ -6554,8 +6594,9 @@ public class Blocks{
             consumePower(0.05f);
         }};
 
-        //endregion
-        //region legacy
+    }
+
+    private static void loadLegacy(){
 
         //looked up by name, no ref needed
         new LegacyMechPad("legacy-mech-pad");
@@ -6571,8 +6612,9 @@ public class Blocks{
             size = 2;
         }};
 
-        //endregion
-        //region campaign
+    }
+
+    private static void loadCampaign(){
 
         launchPad = new LaunchPad("launch-pad"){{
             //the expedition launcher: always available, no research needed
@@ -6621,8 +6663,9 @@ public class Blocks{
             consumePower(1.5f);
         }};
 
-        //endregion campaign
-        //region logic
+    }
+
+    private static void loadLogic(){
 
         message = new MessageBlock("message"){{
             requirements(Category.logic, with(Items.graphite, 5, Items.copper, 5));
@@ -6771,15 +6814,6 @@ public class Blocks{
             privileged = true;
         }};
 
-        //endregion
-
-        hideModuleOnlyTurrets();
-        hideWallModules();
-        hideModuleOnlyDrills();
-        hideSupportModules();
-        setupFactoryEvolution();
-        hideNonAirUnitBlocks();
-        hideDistributionBlocks();
     }
 
     /**
@@ -6801,17 +6835,13 @@ public class Blocks{
     }
 
     /**
-     * Every distribution building (belts, ducts, pipes, routers, unloaders, mass drivers, ...)
-     * leaves the player build menu. Their definitions, recipes and sprites stay intact so old maps
-     * and saves keep working and the automatic factory planner can still route items.
+     * Distribution buildings (belts, ducts, pipes, routers, unloaders, mass drivers, ...) are
+     * player-buildable again. The ones that are also dorsal support modules keep the
+     * moduleOnly flag for the module catalogues - it no longer hides them from construction.
      */
-    private static void hideDistributionBlocks(){
+    private static void markDistributionModuleOnly(){
         for(Block block : content.blocks()){
-            //ore floors use the default distribution category too - never hide terrain
             if(block == null || block.category != Category.distribution || block instanceof Floor) continue;
-            block.buildVisibility = BuildVisibility.hidden;
-            block.inEditor = false;
-            //mass-driver is also a dorsal support module: keep it in that catalogue
             if(SupportModuleCategory.isSupport(block)) block.moduleOnly = true;
         }
     }

@@ -415,7 +415,7 @@ public class HintsFragment{
         }
 
         private static boolean active(){ return TestNewFeaturesMode.active(); }
-        private static boolean wavesStarted(){ return TestNewFeaturesMode.wavesStarted; }
+        private static boolean wavesStarted(){ return WaveSetup.wavesStarted; }
         private static boolean dialogOpen(){ return Core.scene != null && Core.scene.hasDialog(); }
         private static int mountedCount(){ return TestNewFeaturesMode.mountedCount(); }
         private static int wave(){ return state == null ? 0 : state.wave; }

@@ -126,7 +126,25 @@ public class UnitTypes{
     //endregion
 
     public static void load(){
-        //region ground attack
+        loadGroundAttack();
+        loadGroundSupport();
+        loadGroundLegs();
+        loadAirAttack();
+        loadAirSupport();
+        loadNavalAttack();
+        loadNavalSupport();
+        loadCore();
+        loadErekirTank();
+        loadErekirMech();
+        loadErekirFlying();
+        loadErekirNeoplasm();
+        loadErekirCore();
+        loadInternalSpecial();
+        loadStellarBrood();
+        loadEclipseHeralds();
+    }
+
+    private static void loadGroundAttack(){
 
         dagger = new UnitType("dagger"){{
             researchCostMultiplier = 0.5f;
@@ -382,8 +400,9 @@ public class UnitTypes{
             );
         }};
 
-        //endregion
-        //region ground support
+    }
+
+    private static void loadGroundSupport(){
 
         nova = new UnitType("nova"){{
             canBoost = true;
@@ -686,8 +705,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region ground legs
+    }
+
+    private static void loadGroundLegs(){
 
         crawler = new UnitType("crawler"){{
             researchCostMultiplier = 0.5f;
@@ -1072,8 +1092,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region air attack
+    }
+
+    private static void loadAirAttack(){
 
         orbitalFragment = new UnitType("orbital-fragment"){{
             speed = 0f;
@@ -1366,8 +1387,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region air support
+    }
+
+    private static void loadAirSupport(){
 
         mono = new UnitType("mono"){{
             defaultCommand = UnitCommand.mineCommand;
@@ -1598,8 +1620,9 @@ public class UnitTypes{
             }}, new RepairFieldAbility(130f, 60f * 2, 140f));
         }};
 
-        //endregion
-        //region naval attack
+    }
+
+    private static void loadNavalAttack(){
 
         risso = new UnitType("risso"){{
             speed = 1.1f;
@@ -1965,8 +1988,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region naval support
+    }
+
+    private static void loadNavalSupport(){
         retusa = new UnitType("retusa"){{
             speed = 0.9f;
             drag = 0.14f;
@@ -2515,8 +2539,9 @@ public class UnitTypes{
 
         }};
 
-        //endregion
-        //region core
+    }
+
+    private static void loadCore(){
 
         alpha = new UnitType("alpha"){{
             controller = u -> u.team.isAI() ? new BuilderAI(true, 400f) : new CommandAI();
@@ -2675,8 +2700,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region erekir - tank
+    }
+
+    private static void loadErekirTank(){
 
         stell = new TankUnitType("stell"){{
             hitSize = 12f;
@@ -3174,8 +3200,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region erekir - mech
+    }
+
+    private static void loadErekirMech(){
 
         merui = new ErekirUnitType("merui"){{
             speed = 0.72f;
@@ -3810,8 +3837,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region erekir - flying
+    }
+
+    private static void loadErekirFlying(){
 
         elude = new ErekirUnitType("elude"){{
             hovering = true;
@@ -4330,8 +4358,9 @@ public class UnitTypes{
             );
         }};
 
-        //endregion
-        //region erekir - neoplasm
+    }
+
+    private static void loadErekirNeoplasm(){
 
         renale = new NeoplasmUnitType("renale"){{
             health = 500;
@@ -4373,8 +4402,9 @@ public class UnitTypes{
             abilities.add(new SpawnDeathAbility(renale, 5, 11f));
         }};
 
-        //endregion
-        //region erekir - core
+    }
+
+    private static void loadErekirCore(){
 
         float coreFleeRange = 500f;
 
@@ -4593,8 +4623,9 @@ public class UnitTypes{
             }});
         }};
 
-        //endregion
-        //region internal + special
+    }
+
+    private static void loadInternalSpecial(){
 
         block = new UnitType("block"){{
             speed = 0f;
@@ -4695,8 +4726,9 @@ public class UnitTypes{
             Draw.reset();
         }};
 
-        //endregion
-        //region stellar brood: red variants of every aerial unit (own sprites: <name>-stellar-brood*)
+    }
+
+    private static void loadStellarBrood(){
 
         flareStellarBrood = cloneAerialVariant(flare, "flare-stellar-brood");
         eclipseStellarBrood = cloneAerialVariant(eclipse, "eclipse-stellar-brood");
@@ -4719,7 +4751,9 @@ public class UnitTypes{
         betaStellarBrood = cloneAerialVariant(beta, "beta-stellar-brood");
         gammaStellarBrood = cloneAerialVariant(gamma, "gamma-stellar-brood");
 
-        //region eclipse heralds: dark, slower, smoke-trailing ghost-fleet variants
+    }
+
+    private static void loadEclipseHeralds(){
 
         flareEclipseHerald = eclipseHeraldVariant(flare, "flare-eclipse-herald");
         eclipseEclipseHerald = eclipseHeraldVariant(eclipse, "eclipse-eclipse-herald");
@@ -4742,7 +4776,6 @@ public class UnitTypes{
         betaEclipseHerald = eclipseHeraldVariant(beta, "beta-eclipse-herald");
         gammaEclipseHerald = eclipseHeraldVariant(gamma, "gamma-eclipse-herald");
 
-        //endregion
     }
 
     /**

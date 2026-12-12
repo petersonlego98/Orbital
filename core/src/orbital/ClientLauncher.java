@@ -42,8 +42,8 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     private long beginTime;
     private long lastTargetFps = -1;
     private boolean finished = false;
-    /** Tracks 8x8 entry/exit so the Android activity can follow the mode's orientation. */
-    private boolean lastBattleRoyale;
+    /** Tracks the last orientation sent to the platform, so layout/BR changes rotate the screen once. */
+    private Boolean lastLandscape;
     /** True for Intel iGPUs and software renderers (Mesa llvmpipe, SwiftShader). */
     private boolean weakGPU = false;
     private LoadRenderer loader;
@@ -274,10 +274,11 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void update(){
         PerfCounter.update.begin();
 
-        boolean battleRoyale = BattleRoyaleMode.active();
-        if(battleRoyale != lastBattleRoyale){
-            lastBattleRoyale = battleRoyale;
-            platform.setGameOrientation(battleRoyale);
+        //the layout decides the orientation (ARM portrait, x86 landscape, auto by ABI); 8x8 overrides it
+        boolean landscape = BattleRoyaleMode.active() || UiLayoutPreference.isLandscape();
+        if(lastLandscape == null || landscape != lastLandscape){
+            lastLandscape = landscape;
+            platform.setGameOrientation(landscape);
         }
 
         //Never throttle the loading loop: assets.update() drains queued work in time slices, so a

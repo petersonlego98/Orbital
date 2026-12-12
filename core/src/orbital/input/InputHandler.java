@@ -39,6 +39,8 @@ import orbital.world.blocks.ConstructBlock.*;
 import orbital.world.blocks.*;
 import orbital.world.blocks.distribution.*;
 import orbital.world.blocks.payloads.*;
+import orbital.world.blocks.liquid.Conduit;
+import orbital.world.blocks.production.PlanetDrill;
 import orbital.world.blocks.storage.*;
 import orbital.world.meta.*;
 
@@ -343,7 +345,26 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             Unit unit = Groups.unit.getByID(id);
             if(unit != null && unit.team == player.team()){
 
-                if(unit.controller() instanceof CommandAI ai){
+                if(commandOneUnit(unit, player, teamTarget, posTarget, queueCommand, toAdd)) anyCommandedTarget = true;
+            }
+        }
+
+        //in the "final batch" of commands, assign formations based on EVERYTHING that was commanded.
+        if(finalBatch) assignFormations(targetAsVec, unitIds.length);
+
+        if(unitIds.length > 0 && player == Vars.player && !state.isPaused()){
+            if(anyCommandedTarget){
+                Fx.attackCommand.at(teamTarget);
+            }else{
+                Fx.moveCommand.at(posTarget);
+            }
+        }
+    }
+
+    /** Commands one unit (move fallback, target/position queue or direct command); @return whether an enemy target was commanded. */
+    private static boolean commandOneUnit(Unit unit, Player player, Teamc teamTarget, @Nullable Vec2 posTarget, boolean queueCommand, Seq<Unit> toAdd){
+        if(!(unit.controller() instanceof CommandAI ai)) return false;
+        boolean anyCommandedTarget = false;
                     //implicitly order it to move
                     if(ai.command == null || ai.command.switchToMove){
                         ai.command(UnitCommand.moveCommand);
@@ -374,12 +395,11 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                     }
 
                     toAdd.add(unit);
-                }
-            }
-        }
+        return anyCommandedTarget;
+    }
 
-        //in the "final batch" of commands, assign formations based on EVERYTHING that was commanded.
-        if(finalBatch){
+    /** Final-batch formation assignment: groups queued units by physics layer and calculates each formation around the target. */
+    private static void assignFormations(Vec2 targetAsVec, int unitCount){
             //each physics layer has its own group
             UnitGroup[] groups = new UnitGroup[PhysicsProcess.layers];
             var units = queuedCommands.remove(targetAsVec);
@@ -387,7 +407,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             for(Unit unit : units){
                 if(unit.controller() instanceof CommandAI ai){
                     //only assign a group when this is not a queued command
-                    if(ai.commandQueue.size == 0 && unitIds.length > 1){
+                    if(ai.commandQueue.size == 0 && unitCount > 1){
                         int layer = unit.collisionLayer();
 
                         if(layer == -1) layer = 0;
@@ -408,15 +428,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                     group.calculateFormation(targetAsVec, i);
                 }
             }
-        }
-
-        if(unitIds.length > 0 && player == Vars.player && !state.isPaused()){
-            if(anyCommandedTarget){
-                Fx.attackCommand.at(teamTarget);
-            }else{
-                Fx.moveCommand.at(posTarget);
-            }
-        }
     }
 
     @Remote(called = Loc.server, targets = Loc.both, forward = true)
@@ -476,6 +487,29 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     public static @Nullable Tile commandLocalMine(Unit unit, @Nullable Item item){
         if(unit == null || !unit.isValid() || !unit.canMine()) return null;
 
+        Tile ore = findLocalOre(unit, item);
+
+        if(ore == null || !unit.validMine(ore, false)) return null;
+
+        //an allied hull's MinerAI clears an out-of-range mineTile on its next tick (and picks its
+        //own ore near the core), so parking the tile here loses the order at any distance the
+        //player can tap from. Order it like the command tablet does instead and let MinerAI walk
+        //to the deposit; the piloted hull above keeps the direct mineTile + steerToMine route.
+        if(unit.controller() instanceof CommandAI && unit.type.allowCommand(unit, UnitCommand.mineCommand)){
+            IntSeq ids = new IntSeq();
+            ids.add(unit.id);
+            setUnitCommandChunked(ids, UnitCommand.mineCommand);
+            setUnitStanceChunked(ids, item == null ? UnitStance.mineAuto : ItemUnitStance.getByItem(item), true);
+            return ore;
+        }
+
+        unit.mineTile = ore;
+        orbital.input.TestFeaturesMoveControl.cancelMove();
+        return ore;
+    }
+
+    /** Closest reachable ore for a hull: the requested item, or the nearest mineable present ore. */
+    private static @Nullable Tile findLocalOre(Unit unit, @Nullable Item item){
         Tile ore = null;
         Item chosen = item;
 
@@ -497,11 +531,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 }
             }
         }
-
-        if(ore == null || !unit.validMine(ore, false)) return null;
-
-        unit.mineTile = ore;
-        orbital.input.TestFeaturesMoveControl.cancelMove();
         return ore;
     }
 
@@ -862,18 +891,10 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
             player.unit(unit);
 
-            if(before != null){
-                if(before.spawnedByCore){
-                    unit.dockedType = before.type;
-                }else if(before.dockedType != null && before.dockedType.coreUnitDock){
-                    //direct dock transfer???
-                    unit.dockedType = before.dockedType;
-                }
+            //taking control manually resumes the Novidades setup flow that waited for a hull
+            if(player.isLocal() && TestNewFeaturesMode.active()) TestNewFeaturesMode.openSetup();
 
-                if(before.spawnedByCore && !before.isPlayer()){
-                    Call.unitDespawn(before);
-                }
-            }
+            transferDockedType(unit, before);
 
             Time.run(Fx.unitSpirit.lifetime, () -> Fx.unitControl.at(unit.x, unit.y, 0f, unit));
             if(!player.dead()){
@@ -887,6 +908,22 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         Events.fire(new UnitControlEvent(player, unit));
     }
 
+    /** Transfers dock state from the previously controlled unit to the newly possessed one, despawning a core-spawned predecessor. */
+    private static void transferDockedType(Unit unit, @Nullable Unit before){
+            if(before != null){
+                if(before.spawnedByCore){
+                    unit.dockedType = before.type;
+                }else if(before.dockedType != null && before.dockedType.coreUnitDock){
+                    //direct dock transfer???
+                    unit.dockedType = before.dockedType;
+                }
+
+                if(before.spawnedByCore && !before.isPlayer()){
+                    Call.unitDespawn(before);
+                }
+            }
+    }
+
     @Remote(targets = Loc.both, called = Loc.server, forward = true)
     public static void unitClear(Player player){
         if(player == null) return;
@@ -897,15 +934,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         }
 
         if(!player.dead() && !player.unit().spawnedByCore){
-            var docked = player.unit().dockedType;
-
-            //get best core unit type as approximation
-            if(docked == null){
-                var closest = player.bestCore();
-                if(closest != null){
-                    docked = ((CoreBlock)closest.block).unitType;
-                }
-            }
+            var docked = resolveDockedType(player);
 
             //respawn if necessary
             if(docked != null && docked.coreUnitDock){
@@ -941,6 +970,20 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         player.clearUnit();
         player.checkSpawn();
         player.deathTimer = Player.deathDelay + 1f; //for instant respawn
+    }
+
+    /** Docked unit type to respawn as: the current unit's docked type, approximated by the best core's unit type. */
+    private static @Nullable UnitType resolveDockedType(Player player){
+        var docked = player.unit().dockedType;
+
+            //get best core unit type as approximation
+            if(docked == null){
+                var closest = player.bestCore();
+                if(closest != null){
+                    docked = ((CoreBlock)closest.block).unitType;
+                }
+            }
+        return docked;
     }
 
     protected void createPlanLists(){
@@ -1014,24 +1057,42 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     }
 
     public void update(){
-        if(spectating != null && (!spectating.isValid() || spectating.team != player.team())){
-            spectating = null;
+        updateCameraAndCooldowns();
+
+        syncPlayerPlans();
+
+        updateModuleHotkeys();
+
+        syncSelectionState();
+
+        updateAutoControl();
+    }
+
+    /** Dorsal module number-key hotkeys: pick a bottom-bar module to fire alone, when nothing else owns the number keys. */
+    private void updateModuleHotkeys(){
+        //dorsal module hotkeys: the number keys pick the module of the bottom bar that fires
+        //alone, in the order they are drawn there. They only act when nothing else owns the
+        //number keys - the build grid takes them while a block menu is up (see below), which
+        //leaves the module test mode and every non-builder with the keys free - and when the
+        //hotkeys themselves are left on in the controls menu.
+        if(state.isGame() && !player.dead() && !commandMode && !Core.scene.hasKeyboard()
+        && !Core.scene.hasField() && !Core.scene.hasDialog() && !locked()
+        && !(player.isBuilder() && !TestNewFeaturesMode.active() && ui.hudfrag.shown())
+        && Core.settings.getBool("module-hotkeys", true)){
+            Unit unit = player.unit();
+            if(unit != null && unit.moduleCount() > 0){
+                for(int i = 0; i < moduleToggleBindings.length && i < unit.moduleCount(); i++){
+                    if(Core.input.keyTap(moduleToggleBindings[i])){
+                        selectModule(unit, i);
+                        break;
+                    }
+                }
+            }
         }
+    }
 
-        if(logicCutscene && !renderer.isCutscene()){
-            Core.camera.position.lerpDelta(logicCamPan, logicCamSpeed);
-        }else{
-            logicCutsceneZoom = -1f;
-        }
-
-        itemDepositCooldown -= Time.delta / 60f;
-
-        commandBuildings.removeAll(b -> !b.isValid() || !b.isCommandable() || b.team != player.team());
-
-        if(!commandMode){
-            commandRect = false;
-        }
-
+    /** Syncs the builder's build-plan queue with lastPlans (across unit swaps) and rebuilds the plan quad-tree. */
+    private void syncPlayerPlans(){
         if(player.isBuilder()){
             var playerPlans = player.unit().plans;
             if(player.unit() != lastUnit && playerPlans.size <= 1){
@@ -1056,45 +1117,10 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         }
 
         player.typing = ui.chatfrag.shown();
+    }
 
-        //dorsal module hotkeys: the number keys pick the module of the bottom bar that fires
-        //alone, in the order they are drawn there. They only act when nothing else owns the
-        //number keys - the build grid takes them while a block menu is up (see below), which
-        //leaves the module test mode and every non-builder with the keys free - and when the
-        //hotkeys themselves are left on in the controls menu.
-        if(state.isGame() && !player.dead() && !commandMode && !Core.scene.hasKeyboard()
-        && !Core.scene.hasField() && !Core.scene.hasDialog() && !locked()
-        && !(player.isBuilder() && !TestNewFeaturesMode.active() && ui.hudfrag.shown())
-        && Core.settings.getBool("module-hotkeys", true)){
-            Unit unit = player.unit();
-            if(unit != null && unit.moduleCount() > 0){
-                for(int i = 0; i < moduleToggleBindings.length && i < unit.moduleCount(); i++){
-                    if(Core.input.keyTap(moduleToggleBindings[i])){
-                        selectModule(unit, i);
-                        break;
-                    }
-                }
-            }
-        }
-
-        if(player.dead()){
-            droppingItem = false;
-        }
-
-        if(player.isBuilder()){
-            player.unit().updateBuilding(isBuilding);
-        }
-
-        //you don't want selected blocks while locked, looks weird
-        if(locked()){
-            block = null;
-        }
-
-        player.selectedBlock = block;
-        player.selectedRotation = rotation;
-
-        wasShooting = player.shooting;
-
+    /** After respawning, waits for the switch timer then auto-controls a unit of the previously controlled type (throttled to once a second). */
+    private void updateAutoControl(){
         //only reset the controlled type and control a unit after the timer runs out
         //essentially, this means the client waits for ~1 second after controlling something before trying to control something else automatically
         if(!player.dead() && (recentRespawnTimer -= Time.delta / 70f) <= 0f && player.justSwitchFrom != player.unit()){
@@ -1112,6 +1138,44 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 }
             }
         }
+    }
+
+    /** Spectate validity, logic-cutscene camera, deposit cooldown and stale commanded-buildings pruning. */
+    private void updateCameraAndCooldowns(){
+        if(spectating != null && (!spectating.isValid() || spectating.team != player.team())){
+            spectating = null;
+        }
+
+        if(logicCutscene && !renderer.isCutscene()){
+            Core.camera.position.lerpDelta(logicCamPan, logicCamSpeed);
+        }else{
+            logicCutsceneZoom = -1f;
+        }
+
+        itemDepositCooldown -= Time.delta / 60f;
+
+        commandBuildings.removeAll(b -> !b.isValid() || !b.isCommandable() || b.team != player.team());
+    }
+
+    /** Per-frame selection state: drop item on death, building update, locked-block clear and mirroring selection/shooting to the player. */
+    private void syncSelectionState(){
+        if(player.dead()){
+            droppingItem = false;
+        }
+
+        if(player.isBuilder()){
+            player.unit().updateBuilding(isBuilding);
+        }
+
+        //you don't want selected blocks while locked, looks weird
+        if(locked()){
+            block = null;
+        }
+
+        player.selectedBlock = block;
+        player.selectedRotation = rotation;
+
+        wasShooting = player.shooting;
     }
 
     /**
@@ -1246,7 +1310,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     }
 
     public void selectUnitsRect(){
-        if(commandMode && commandRect){
+        if(commandRect){
             if(!tappedOne){
                 var units = selectedCommandUnits(commandRectX, commandRectY, input.mouseWorldX() - commandRectX, input.mouseWorldY() - commandRectY);
                 if(multiUnitSelect()){
@@ -1268,46 +1332,38 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         }
     }
 
-    public void selectTypedUnits(){
-        if(commandMode){
-            Unit unit = selectedCommandUnit(input.mouseWorldX(), input.mouseWorldY());
-            if(unit != null){
-                selectedUnits.clear();
-                camera.bounds(Tmp.r1);
-                selectedUnits.addAll(selectedCommandUnits(Tmp.r1.x, Tmp.r1.y, Tmp.r1.width, Tmp.r1.height, u -> u.type == unit.type));
-                Events.fire(Trigger.unitCommandChange);
+    public void tapCommandUnit(){
+        Unit unit = selectedCommandUnit(input.mouseWorldX(), input.mouseWorldY());
+        Building build = world.buildWorld(input.mouseWorldX(), input.mouseWorldY());
+        if(unit != null){
+            if(!selectedUnits.contains(unit)){
+                selectedUnits.add(unit);
+            }else{
+                selectedUnits.remove(unit);
+            }
+            commandBuildings.clear();
+        }else{
+            //deselect
+            selectedUnits.clear();
+
+            if(build != null && build.team == player.team() && build.isCommandable()){
+                if(commandBuildings.contains(build)){
+                    commandBuildings.remove(build);
+                }else{
+                    commandBuildings.add(build);
+                }
+
+            }else{
+                commandBuildings.clear();
             }
         }
-    }
+        Events.fire(Trigger.unitCommandChange);
 
-    public void tapCommandUnit(){
-        if(commandMode){
-
-            Unit unit = selectedCommandUnit(input.mouseWorldX(), input.mouseWorldY());
-            Building build = world.buildWorld(input.mouseWorldX(), input.mouseWorldY());
-            if(unit != null){
-                if(!selectedUnits.contains(unit)){
-                    selectedUnits.add(unit);
-                }else{
-                    selectedUnits.remove(unit);
-                }
-                commandBuildings.clear();
-            }else{
-                //deselect
-                selectedUnits.clear();
-
-                if(build != null && build.team == player.team() && build.isCommandable()){
-                    if(commandBuildings.contains(build)){
-                        commandBuildings.remove(build);
-                    }else{
-                        commandBuildings.add(build);
-                    }
-
-                }else{
-                    commandBuildings.clear();
-                }
-            }
-            Events.fire(Trigger.unitCommandChange);
+        //selecting a unit also opens its HUD module bar; deselecting the last one closes it
+        if(unit != null && selectedUnits.contains(unit)){
+            TestFeaturesMoveControl.openModuleBarFor(unit);
+        }else if(selectedUnits.isEmpty()){
+            TestFeaturesMoveControl.closeModuleBar();
         }
     }
 
@@ -1316,7 +1372,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     }
 
     public void commandTap(float screenX, float screenY, boolean queue){
-        if(commandMode){
+        {
             //right click: move to position
 
             //move to location - TODO right click instead?
@@ -1376,7 +1432,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     }
 
     public void drawCommandedTargets(){
-        if(commandMode){
+        if(!selectedUnits.isEmpty()){
             for(Unit unit : selectedUnits){
                 if(unit.controller() instanceof CommandAI ai){
                     var cmd =  ai.currentCommand();
@@ -1394,7 +1450,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         int sides = 6;
         float alpha = 0.5f;
 
-        if(commandMode){
+        if(!selectedUnits.isEmpty() || !commandBuildings.isEmpty()){
             //happens sometimes
             selectedUnits.removeAll(u -> !u.allowCommand());
 
@@ -1410,6 +1466,68 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
                     if((unit.isFlying() || unit.type.allowLegStep) != flying) continue;
 
+                    drawCommandTarget(unit, ai, cmd, color, lineLimit, alpha);
+                }
+
+                drawUnitHexagon(unit, color, sides);
+
+                if(lastPos == null){
+                    lastPos = unit;
+                }
+
+                if(unit.controller() instanceof CommandAI ai){
+                    lastPos = drawCommandQueue(unit, ai, lastPos, color, lineLimit, alpha);
+                }
+            }
+
+            drawCommandedBuildings(flying, lineLimit, alpha);
+        }
+
+        Draw.reset();
+
+    }
+
+    /** Command squares/lines for buildings commanded by flying units. */
+    private void drawCommandedBuildings(boolean flying, float lineLimit, float alpha){
+            if(flying){
+                Color color = Pal.accent;
+                for(var commandBuild : commandBuildings){
+                    if(commandBuild != null){
+                        Drawf.square(commandBuild.x, commandBuild.y, commandBuild.hitSize() / 1.4f + 1f);
+                        var cpos = commandBuild.getCommandPosition();
+
+                        if(cpos != null){
+                            Drawf.limitLine(commandBuild, cpos, commandBuild.hitSize() / 2f, lineLimit, color.write(Tmp.c1).a(alpha));
+                            Drawf.square(cpos.x, cpos.y, 3.5f, color.write(Tmp.c1).a(alpha));
+                        }
+                    }
+                }
+            }
+    }
+
+    /** Selection hexagon (light fill + outline) drawn around a commanded unit. */
+    private void drawUnitHexagon(Unit unit, Color color, int sides){
+                float rad = unit.hitSize / unitSelectRadScl + 1f;
+
+                Fill.lightInner(unit.x, unit.y, sides,
+                Math.max(0f, rad * 0.8f),
+                rad,
+                0f,
+                Tmp.c3.set(color).a(0f),
+                Tmp.c2.set(color).a(0.7f)
+                );
+
+                Lines.stroke(1f);
+                Draw.color(color);
+                Lines.poly(unit.x, unit.y, sides, rad + 0.5f);
+                //uncomment for a dark border
+                //Draw.color(Pal.gray);
+                //Lines.poly(unit.x, unit.y, sides, rad + 1.5f);
+                Draw.reset();
+    }
+
+    /** Target line (and payload-entry marker) of a commanded unit's current order. */
+    private void drawCommandTarget(Unit unit, CommandAI ai, UnitCommand cmd, Color color, float lineLimit, float alpha){
                     //draw target line
                     if(ai.targetPos != null && cmd.drawTarget){
                         Position lineDest = ai.attackTarget != null ? ai.attackTarget : ai.targetPos;
@@ -1428,31 +1546,10 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                             }
                         }
                     }
-                }
+    }
 
-                float rad = unit.hitSize / unitSelectRadScl + 1f;
-
-                Fill.lightInner(unit.x, unit.y, sides,
-                Math.max(0f, rad * 0.8f),
-                rad,
-                0f,
-                Tmp.c3.set(color).a(0f),
-                Tmp.c2.set(color).a(0.7f)
-                );
-
-                Lines.stroke(1f);
-                Draw.color(color);
-                Lines.poly(unit.x, unit.y, sides, rad + 0.5f);
-                //uncomment for a dark border
-                //Draw.color(Pal.gray);
-                //Lines.poly(unit.x, unit.y, sides, rad + 1.5f);
-                Draw.reset();
-
-                if(lastPos == null){
-                    lastPos = unit;
-                }
-
-                if(unit.controller() instanceof CommandAI ai){
+    /** Command-queue lines and loop-payload icons for a commanded unit; returns the last queue position reached. */
+    private Position drawCommandQueue(Unit unit, CommandAI ai, Position lastPos, Color color, float lineLimit, float alpha){
                     //draw command queue
                     if(ai.currentCommand().drawTarget && ai.commandQueue.size > 0){
                         for(var next : ai.commandQueue){
@@ -1480,31 +1577,11 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                         }
                         Draw.color();
                     }
-                }
-            }
-
-            if(flying){
-                Color color = Pal.accent;
-                for(var commandBuild : commandBuildings){
-                    if(commandBuild != null){
-                        Drawf.square(commandBuild.x, commandBuild.y, commandBuild.hitSize() / 1.4f + 1f);
-                        var cpos = commandBuild.getCommandPosition();
-
-                        if(cpos != null){
-                            Drawf.limitLine(commandBuild, cpos, commandBuild.hitSize() / 2f, lineLimit, color.write(Tmp.c1).a(alpha));
-                            Drawf.square(cpos.x, cpos.y, 3.5f, color.write(Tmp.c1).a(alpha));
-                        }
-                    }
-                }
-            }
-        }
-
-        Draw.reset();
-
+        return lastPos;
     }
 
     public void drawUnitSelection(){
-        if(commandRect && commandMode){
+        if(commandRect){
             float x2 = input.mouseWorldX(), y2 = input.mouseWorldY();
             var units = selectedCommandUnits(commandRectX, commandRectY, x2 - commandRectX, y2 - commandRectY);
             for(var unit : units){
@@ -1521,7 +1598,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             Fill.crect(commandRectX, commandRectY, x2 - commandRectX, y2 - commandRectY);
         }
 
-        if(commandMode && !commandRect){
+        if(!commandRect){
             Unit sel = selectedCommandUnit(input.mouseWorldX(), input.mouseWorldY());
 
             if(sel != null && !(!multiUnitSelect() && selectedUnits.size == 1 && selectedUnits.contains(sel))){
@@ -1552,6 +1629,23 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 player.planEachable = new QueryEachable(player.previewPlanTree);
             }
 
+            refreshPreviewPlanTree(player, plans);
+
+            BuildPlan current = player.isBuilder() ? player.unit().buildPlan() : null;
+            camera.bounds(Tmp.r1);
+
+            player.previewPlanTree.intersect(Tmp.r1.grow(tilesize * 2f), plan -> drawPreviewPlan(player, plan, current));
+        });
+
+        if(overlappingPlan != null){
+            Drawf.arrow(overlappingPlan.drawx(), overlappingPlan.drawy(), overlappingPlayer.x, overlappingPlayer.y, overlappingPlan.block.size * tilesize * 0.6f + tilesize/2f, 2f, overlappingPlayer.color);
+            Drawf.selected(overlappingPlan.x, overlappingPlan.y, overlappingPlan.block, overlappingPlayer.color);
+            overlappingPlan.block.drawPlaceText(overlappingPlayer.name, overlappingPlan.x, overlappingPlan.y, overlappingPlayer.color, false);
+        }
+    }
+
+    /** Rebuilds a player's preview plan tree when dirty, retaining each plan's animation scale. */
+    private void refreshPreviewPlanTree(Player player, Seq<BuildPlan> plans){
             if(player.previewPlansDirty){
                 player.previewPlansDirty = false;
                 //retain animation state
@@ -1564,11 +1658,10 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 }
                 player.previewPlanTree.fill(plans);
             }
+    }
 
-            BuildPlan current = player.isBuilder() ? player.unit().buildPlan() : null;
-            camera.bounds(Tmp.r1);
-
-            player.previewPlanTree.intersect(Tmp.r1.grow(tilesize * 2f), plan -> {
+    /** Draws one preview plan of another player if visible/not done, tracking the plan under the mouse. */
+    private void drawPreviewPlan(Player player, BuildPlan plan, BuildPlan current){
                 if(plan.block == null || plan.isDone() || (current != null && player.x == current.x && player.y == current.y && player.unit().activelyBuilding())) return;
 
                 if(Tmp.r2.setCentered(plan.drawx(), plan.drawy(), plan.block.size * tilesize).contains(Tmp.v3)){
@@ -1578,14 +1671,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
                 plan.animScale = Mathf.lerpDelta(plan.animScale, 1f, 0.2f);
                 plan.block.drawOtherPlayerPlan(plan, player.planEachable, overlappingPlan == plan ? 0.7f : 0.25f);
-            });
-        });
-
-        if(overlappingPlan != null){
-            Drawf.arrow(overlappingPlan.drawx(), overlappingPlan.drawy(), overlappingPlayer.x, overlappingPlayer.y, overlappingPlan.block.size * tilesize * 0.6f + tilesize/2f, 2f, overlappingPlayer.color);
-            Drawf.selected(overlappingPlan.x, overlappingPlan.y, overlappingPlan.block, overlappingPlayer.color);
-            overlappingPlan.block.drawPlaceText(overlappingPlayer.name, overlappingPlan.x, overlappingPlan.y, overlappingPlayer.color, false);
-        }
     }
 
     public void drawBuildPlans(){
@@ -1813,6 +1898,25 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         Draw.color(Pal.remove);
         Lines.stroke(1f);
 
+        drawQueuedBreaking(useSelectPlans);
+
+        for(BlockPlan plan : player.team().data().plans){
+            Block block = plan.block;
+            if(block.bounds(plan.x, plan.y, Tmp.r2).overlaps(Tmp.r1)){
+                drawSelected(plan.x, plan.y, plan.block, Pal.remove);
+            }
+        }
+
+        Lines.stroke(2f);
+
+        Draw.color(Pal.removeBack);
+        Lines.rect(result.x, result.y - 1, result.x2 - result.x, result.y2 - result.y);
+        Draw.color(Pal.remove);
+        Lines.rect(result.x, result.y, result.x2 - result.x, result.y2 - result.y);
+    }
+
+    /** Queued breaking plans (player unit plans and, optionally, selection plans) inside the current Tmp.r1 break area. */
+    private void drawQueuedBreaking(boolean useSelectPlans){
         if(!player.dead()){
             for(var plan : player.unit().plans()){
                 if(!plan.breaking && plan.bounds(Tmp.r2).overlaps(Tmp.r1)){
@@ -1828,20 +1932,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 }
             }
         }
-
-        for(BlockPlan plan : player.team().data().plans){
-            Block block = plan.block;
-            if(block.bounds(plan.x, plan.y, Tmp.r2).overlaps(Tmp.r1)){
-                drawSelected(plan.x, plan.y, plan.block, Pal.remove);
-            }
-        }
-
-        Lines.stroke(2f);
-
-        Draw.color(Pal.removeBack);
-        Lines.rect(result.x, result.y - 1, result.x2 - result.x, result.y2 - result.y);
-        Draw.color(Pal.remove);
-        Lines.rect(result.x, result.y, result.x2 - result.x, result.y2 - result.y);
     }
 
     protected void drawRebuildSelection(int x1, int y1, int x2, int y2){
@@ -1892,6 +1982,12 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         Lines.rect(result.x, result.y, result.x2 - result.x, result.y2 - result.y);
 
         if(withText){
+            drawSelectionText(result, col2, x1, y1);
+        }
+    }
+
+    /** Selection size label ("WxH (area)") drawn at the mouse position in the outline font. */
+    private void drawSelectionText(NormalizeDrawResult result, Color col2, int x1, int y1){
             Font font = Fonts.outline;
             font.setColor(col2);
             boolean ints = font.usesIntegerPositions();
@@ -1913,7 +2009,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             font.getData().setScale(1);
             font.setUseIntegerPositions(ints);
             Draw.z(z);
-        }
     }
 
     protected void flushSelectPlans(Seq<BuildPlan> plans){
@@ -2023,6 +2118,30 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         //remove build plans
         Tmp.r1.set(result.x * tilesize, result.y * tilesize, (result.x2 - result.x) * tilesize, (result.y2 - result.y) * tilesize);
 
+        removeQueuedPlans(flush);
+
+        removed.clear();
+
+        //remove blocks to rebuild
+        Iterator<BlockPlan> broken = player.team().data().plans.iterator();
+        while(broken.hasNext()){
+            BlockPlan plan = broken.next();
+            Block block = plan.block;
+            if(block.bounds(plan.x, plan.y, Tmp.r2).overlaps(Tmp.r1)){
+                removed.add(Point2.pack(plan.x, plan.y));
+                plan.removed = true;
+                broken.remove();
+            }
+        }
+
+        //TODO array may be too large?
+        if(removed.size > 0 && net.active()){
+            Call.deletePlans(player, removed.toArray());
+        }
+    }
+
+    /** Removes queued non-breaking plans overlapping the current Tmp.r1 remove area (unit plans, plus selection plans when flushing). */
+    private void removeQueuedPlans(boolean flush){
         if(!player.dead()){
             Iterator<BuildPlan> it = player.unit().plans().iterator();
             while(it.hasNext()){
@@ -2043,25 +2162,54 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 }
             }
         }
+    }
 
-        removed.clear();
+    /** @return whether this block is a straight item/liquid transport line (bridges and nodes excluded). */
+    public static boolean isTransportLineBlock(@Nullable Block block){
+        return block instanceof Conveyor || block instanceof Conduit || block instanceof Duct;
+    }
 
-        //remove blocks to rebuild
-        Iterator<BlockPlan> broken = player.team().data().plans.iterator();
-        while(broken.hasNext()){
-            BlockPlan plan = broken.next();
-            Block block = plan.block;
-            if(block.bounds(plan.x, plan.y, Tmp.r2).overlaps(Tmp.r1)){
-                removed.add(Point2.pack(plan.x, plan.y));
-                plan.removed = true;
-                broken.remove();
+    /** @return the nearest tile on {@code dest}'s footprint ring to (sx,sy), or null when the ring is entirely off-map. */
+    public static @Nullable Point2 transportEntryTile(Building dest, int sx, int sy){
+        int tx = dest.tileX(), ty = dest.tileY(), size = dest.block.size;
+        Point2 best = null;
+        float bestDst = Float.MAX_VALUE;
+        for(int x = tx - 1; x <= tx + size; x++){
+            for(int y = ty - 1; y <= ty + size; y++){
+                if(x >= tx && x < tx + size && y >= ty && y < ty + size) continue;
+                if(!world.tiles.in(x, y)) continue;
+                float dst = Mathf.dst2(sx, sy, x, y);
+                if(dst < bestDst){
+                    bestDst = dst;
+                    if(best == null) best = new Point2();
+                    best.set(x, y);
+                }
             }
         }
+        return best;
+    }
 
-        //TODO array may be too large?
-        if(removed.size > 0 && net.active()){
-            Call.deletePlans(player, removed.toArray());
+    /** @return the auto transport line plans from (sx,sy) to (ex,ey) — start tile included, each rotated along the path. */
+    public Seq<BuildPlan> transportLinePlans(Block block, int sx, int sy, int ex, int ey, int aimX, int aimY){
+        //pathfindLine returns a shared pooled sequence: copy the points before consuming them
+        Seq<Point2> points = new Seq<>();
+        for(Point2 p : Placement.pathfindLine(true, sx, sy, ex, ey)) points.add(new Point2(p.x, p.y));
+
+        Seq<BuildPlan> out = new Seq<>();
+        for(int i = 0; i < points.size; i++){
+            Point2 p = points.get(i);
+            int rot;
+            if(points.size == 1){
+                rot = Tile.relativeTo(p.x, p.y, aimX, aimY);
+            }else if(i + 1 < points.size){
+                rot = Tile.relativeTo(p.x, p.y, points.get(i + 1).x, points.get(i + 1).y);
+            }else{
+                rot = Tile.relativeTo(points.get(i - 1).x, points.get(i - 1).y, p.x, p.y);
+            }
+            if(rot == -1) rot = rotation;
+            out.add(new BuildPlan(p.x, p.y, rot, block, block.nextConfig()));
         }
+        return out;
     }
 
     protected void updateLine(int x1, int y1, int x2, int y2){
@@ -2093,9 +2241,62 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         return config.isShown() && config.getSelected().onConfigureTapped(input.mouseWorldX(), input.mouseWorldY());
     }
 
+    /** @return the nearest configurable building within 4 tiles of the cursor, for taps that land on a big sprite's overflow (arrows/glow drawn past the footprint). */
+    @Nullable Building nearbyConfigurable(){
+        int tx = tileX(input.mouseWorldX()), ty = tileY(input.mouseWorldY());
+        Building best = null;
+        float bestDist = Float.MAX_VALUE;
+        for(int x = tx - 4; x <= tx + 4; x++){
+            for(int y = ty - 4; y <= ty + 4; y++){
+                if(!world.tiles.in(x, y)) continue;
+                Tile tile = world.tile(x, y);
+                if(tile.build == null) continue;
+                Building candidate = tile.build;
+                if(!(candidate.block.configurable || candidate.level < BuildingLevels.maxLevel) || !candidate.interactable(player.team())) continue;
+                float dist = Mathf.dst2(candidate.x, candidate.y, input.mouseWorldX(), input.mouseWorldY());
+                if(dist < bestDist){
+                    bestDist = dist;
+                    best = candidate;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** @return the nearest configurable building whose drawn sprite (footprint plus overflow margin) contains the point. */
+    @Nullable Building buildingAtVisual(float wx, float wy){
+        Building best = null;
+        float bestDist = Float.MAX_VALUE;
+        for(Building build : Groups.build){
+            if(!(build.block.configurable || build.level < BuildingLevels.maxLevel) || !build.interactable(player.team())) continue;
+            //the planetary drill's sprite is drawn far past its footprint: include its whole visual,
+            //while other blocks only get a small tolerance so distant taps stay "outside"
+            float margin = build.block instanceof PlanetDrill ? tilesize * 7f : tilesize * 1f;
+            float half = build.block.size * tilesize / 2f + margin;
+            if(Math.abs(wx - build.x) <= half && Math.abs(wy - build.y) <= half){
+                float dist = Mathf.dst2(build.x, build.y, wx, wy);
+                if(dist < bestDist){
+                    bestDist = dist;
+                    best = build;
+                }
+            }
+        }
+        return best;
+    }
+
     /** Handles tile tap events that are not platform specific. */
     boolean tileTapped(@Nullable Building build){
         planConfig.hide();
+        //sprite-overflow fallback, unless the tap is meant to mine the tile under the cursor
+        if(build == null){
+            Tile at = tileAt(input.mouseX(), input.mouseY());
+            if(at == null || !canMine(at)) build = nearbyConfigurable();
+        }
+        //tapping the block whose popup is already open closes it again
+        if(build != null && config.isShown() && config.getSelected() == build){
+            config.hideConfig();
+            return true;
+        }
         if(build == null){
             inv.hide();
             config.hideConfig();
@@ -2165,6 +2366,16 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         return player.within(x, y, playerSelectRange) && !player.dead() && player.unit().stack.amount > 0 && block == null;
     }
 
+    /**
+     * Steering toward the armed mine target while the player gives no move input, so choosing
+     * an ore (at any distance) walks the unit to it and mining starts on arrival.
+     */
+    protected void steerToMine(Unit unit, Vec2 movement){
+        if(movement.isZero() && unit.mineTile != null && !unit.validMine(unit.mineTile)){
+            movement.set(unit.mineTile.worldx() - unit.x, unit.mineTile.worldy() - unit.y).setLength(unit.speed());
+        }
+    }
+
     /** Tries to begin mining a tile, returns true if successful. */
     boolean tryBeginMine(Tile tile){
         if(!player.dead() && canMine(tile)){
@@ -2207,7 +2418,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     boolean canMine(Tile tile){
         return !Core.scene.hasMouse()
         && !player.dead()
-        && player.unit().validMine(tile)
+        && player.unit().validMine(tile, false)
         && player.unit().acceptsItem(player.unit().getMineResult(tile))
         && !((!Core.settings.getBool("doubletapmine") && tile.floor().playerUnmineable) && tile.overlay().itemDrop == null)
         && !((!Core.settings.getBool("doubletapmine") && tile.overlay().playerUnmineable) && tile.overlay().itemDrop != null);

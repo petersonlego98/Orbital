@@ -39,6 +39,40 @@ public class CoreBlock extends StorageBlock{
     public static final float cloudScaling = 1700f, cfinScl = -2f, cfinOffset = 0.3f, calphaFinOffset = 0.25f, cloudAlpha = 0.81f;
     public static final float[] cloudAlphas = {0, 0.5f, 1f, 0.1f, 0, 0f};
 
+    /** Players whose first core-spawned unit of this sector is still waiting to be taken over manually. */
+    private static final ObjectSet<Player> awaitingFirstControl = new ObjectSet<>();
+    /** Players who have controlled a unit at least once since the sector loaded. */
+    private static final ObjectSet<Player> controlledOnce = new ObjectSet<>();
+
+    static{
+        Events.on(WorldLoadEvent.class, e -> {
+            awaitingFirstControl.clear();
+            controlledOnce.clear();
+        });
+    }
+
+    /** @return whether the next spawn for this player should stay AI-controlled (first unit of the sector). */
+    public static boolean shouldSpawnUncontrolled(Player player){
+        return player != null && player.unit() == null && !controlledOnce.contains(player);
+    }
+
+    /** Marks the player's fresh spawn as waiting for a manual takeover. */
+    public static void noteUncontrolledSpawn(Player player){
+        if(player != null) awaitingFirstControl.add(player);
+    }
+
+    /** @return true while the player's first unit waits to be taken over manually. */
+    public static boolean awaitingFirstControl(Player player){
+        return player != null && awaitingFirstControl.contains(player);
+    }
+
+    /** Records that the player has taken control of a unit (possession or controlled spawn). */
+    public static void firstControlTaken(Player player){
+        if(player == null) return;
+        awaitingFirstControl.remove(player);
+        controlledOnce.add(player);
+    }
+
     //hacky way to pass item modules between methods
     private static ItemModule nextItems;
     public static final float[] thrusterSizes = {0f, 0f, 0f, 0f, 0.3f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0f};
@@ -112,7 +146,12 @@ public class CoreBlock extends StorageBlock{
             unit.rotation(90f);
             unit.impulse(0f, 3f);
             unit.spawnedByCore(true);
-            unit.controller(player);
+            if(shouldSpawnUncontrolled(player)){
+                //first unit of the sector: spawned AI-guarded at the core, taken over manually via the HUD
+                noteUncontrolledSpawn(player);
+            }else{
+                unit.controller(player);
+            }
             unit.add();
         }
 

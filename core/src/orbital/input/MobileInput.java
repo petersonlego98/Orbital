@@ -22,6 +22,7 @@ import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.ui.dialogs.TransportDestinationDialog;
 import orbital.ui.fragments.HudFragment;
 import orbital.world.*;
 import orbital.world.blocks.*;
@@ -63,6 +64,8 @@ public class MobileInput extends InputHandler implements GestureListener{
     public @Nullable Block lastBlock;
     /** Last placed plan. Used for drawing block overlay. */
     public @Nullable BuildPlan lastPlaced;
+    /** First tile of a transport line whose free destination the next map tap will pick. */
+    private @Nullable BuildPlan pendingTransportStart;
     /** Down tracking for panning. */
     public boolean down = false;
     /** Whether manual shooting (point with finger) is enabled. */
@@ -347,6 +350,25 @@ public class MobileInput extends InputHandler implements GestureListener{
         removals.addAll(selectPlans.select(r -> !r.breaking));
         selectPlans.clear();
         selecting = false;
+        pendingTransportStart = null;
+    }
+
+    /** Queues the transport line from the first placed plan to the nearest edge tile of {@code dest}. */
+    private void autoTransportLine(BuildPlan start, Building dest){
+        Point2 entry = transportEntryTile(dest, start.x, start.y);
+        if(entry == null) return;
+        addTransportPlans(start, transportLinePlans(start.block, start.x, start.y, entry.x, entry.y, dest.tile.x, dest.tile.y));
+    }
+
+    /** Adds generated line plans to the selection queue, retargeting the already-placed start tile. */
+    private void addTransportPlans(BuildPlan start, Seq<BuildPlan> plans){
+        for(BuildPlan plan : plans){
+            if(plan.x == start.x && plan.y == start.y){
+                start.rotation = plan.rotation;
+            }else if(getPlan(plan.x, plan.y, start.block.size, null) == null){
+                selectPlans.add(plan);
+            }
+        }
     }
 
     /** Confirms any selected plans, then sends the player's unit to build its nearest queued construction. */
@@ -365,6 +387,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             player.unit().clearBuilding();
         }
         selectPlans.clear();
+        pendingTransportStart = null;
         mode = none;
         block = null;
     }
@@ -624,8 +647,7 @@ public class MobileInput extends InputHandler implements GestureListener{
                 //8x8: a tap never makes the unit shoot. Only the analog stick moves it
                 //and the modules pick their own targets.
                 && !BattleRoyaleMode.active()){
-                //shoot on touch down when in keyboard mode
-                player.shooting = !state.isEditor();
+                //touch down no longer shoots in keyboard mode either (autotarget still fires)
             }
         }
 
@@ -715,12 +737,12 @@ public class MobileInput extends InputHandler implements GestureListener{
                             //drop off at position
                             payloadTarget = new Vec2(pos);
                         }else{
-                            manualShooting = true;
+                            //touch-and-hold no longer manual-shoots: autotarget/modules still fire
                             this.target = null;
                         }
                     }
                 }else{
-                    manualShooting = true;
+                    //touch-and-hold no longer manual-shoots (see above)
                     this.target = null;
                 }
             }
@@ -755,6 +777,21 @@ public class MobileInput extends InputHandler implements GestureListener{
         if(state.isMenu() || lineMode || locked()) return false;
 
         float worldx = Core.input.mouseWorld(x, y).x, worldy = Core.input.mouseWorld(x, y).y;
+
+        //a tap anywhere on a big block's drawn sprite (arrows/glow overflow the footprint) opens
+        //its config, before unit/build-plan handling can swallow the tap (Novidades move taps included);
+        //taps on the player unit itself still select the unit first, and taps on mineable ore still mine.
+        //While a popup is open, a tap outside every visual area just closes it.
+        if(count == 1 && !isPlacing() && mode != breaking && !Core.scene.hasMouse(x, y) && !TestFeaturesMoveControl.awaitingCommandDestination()){
+            Tile tapTile = tileAt(x, y);
+            boolean mineable = tapTile != null && canMine(tapTile);
+            Building visual = buildingAtVisual(worldx, worldy);
+            if(visual != null && !mineable && !canTapPlayer(worldx, worldy) && tileTapped(visual)) return true;
+            if(config.isShown()){
+                config.hideConfig();
+                return true;
+            }
+        }
 
         //Novidades: tapping the unit selects it and toggles the bottom module bar on Android;
         //tapping a destination afterwards sends it there. Dragging never moves the unit in that
@@ -793,6 +830,16 @@ public class MobileInput extends InputHandler implements GestureListener{
         //ignore off-screen taps
         if(cursor == null || Core.scene.hasMouse(x, y)) return false;
 
+        //free transport destination armed from the menu: this tap ends the line there,
+        //connected to nothing - the line builds ready for a future connection
+        if(pendingTransportStart != null && mode == placing && isPlacing()
+            && block == pendingTransportStart.block && selectPlans.contains(pendingTransportStart)){
+            addTransportPlans(pendingTransportStart, transportLinePlans(pendingTransportStart.block,
+                pendingTransportStart.x, pendingTransportStart.y, cursor.x, cursor.y, cursor.x, cursor.y));
+            pendingTransportStart = null;
+            return true;
+        }
+
         Call.tileTap(player, cursor);
 
         Tile linked = cursor.build == null ? cursor : cursor.build.tile;
@@ -808,47 +855,49 @@ public class MobileInput extends InputHandler implements GestureListener{
             removePlan(getPlan(cursor));
         }else if(mode == placing && isPlacing() && validPlace(cursor.x, cursor.y, block, rotation) && !checkOverlapPlacement(cursor.x, cursor.y, block)){
             //add to selection queue if it's a valid place position
+            boolean firstPlan = true;
+            for(BuildPlan plan : selectPlans){
+                if(isTransportLineBlock(plan.block)){
+                    firstPlan = false;
+                    break;
+                }
+            }
             selectPlans.add(lastPlaced = new BuildPlan(cursor.x, cursor.y, rotation, block, block.nextConfig()));
+            //first tile of an item/liquid transport line: offer the player's finished
+            //constructions as destinations; choosing one queues the whole line at once
+            if(firstPlan && isTransportLineBlock(block)){
+                BuildPlan start = lastPlaced;
+                new TransportDestinationDialog(cursor.x, cursor.y, block, dest -> {
+                    if(dest == null) pendingTransportStart = start;
+                    else autoTransportLine(start, dest);
+                }).show();
+            }
         }else if(mode == breaking && validBreak(linked.x,linked.y) && !hasPlan(linked)){
             //add to selection queue if it's a valid BREAK position
             selectPlans.add(new BuildPlan(linked.x, linked.y));
-        }else if((commandMode && selectedUnits.size > 0) || commandBuildings.size > 0){
+        }else if(selectedUnits.size > 0 || commandBuildings.size > 0){
             //handle selecting units with command mode
             commandTap(x, y, queueCommandMode);
-        }else if(commandMode){
+        }else if(selectedCommandUnit(worldx, worldy) != null){
+            //single tap on a commandable unit selects it, no command mode needed
             tapCommandUnit();
         }else if(count == 3 && net.active()){
             Call.pingLocation(Vars.player, worldx, worldy, null);
         }else{
-            //control units
-            if(count == 2){
-                //reset payload target
-                payloadTarget = null;
-
-                //control a unit/block detected on first tap of double-tap
-                if(!BattleRoyaleMode.active() && state.rules.sector == null && unitTapped != null && state.rules.possessionAllowed && unitTapped.isAI() && unitTapped.team == player.team() && !unitTapped.dead && unitTapped.playerControllable()){
-                    Call.unitControl(player, unitTapped);
-                    recentRespawnTimer = 1f;
-                }else if(!BattleRoyaleMode.active() && state.rules.sector == null && buildingTapped != null && state.rules.possessionAllowed){
-                    Call.buildingControlSelect(player, buildingTapped);
-                    recentRespawnTimer = 1f;
-                }else if(!checkConfigTap() && !tryBeginMine(cursor)){
-                    tileTapped(linked.build);
-                }
-                return false;
-            }
-
+            //control units (double-tap possession is disabled: a second tap is just another single tap)
             unitTapped = selectedUnit();
             buildingTapped = selectedControlBuild();
 
             //tap on another area: confirm the placed plans and send the unit to build the nearest one
-            if(!isPlacing() && mode != breaking && linked.build == null && !player.dead() && !canTapPlayer(worldx, worldy) && !checkConfigTap()
+            //(but not when the tap lands on a big sprite's overflow: that tap is meant for its popup)
+            if(!isPlacing() && mode != breaking && linked.build == null && !player.dead() && !canTapPlayer(worldx, worldy) && !checkConfigTap() && nearbyConfigurable() == null
                 && buildNearestPlan()){
                 return false;
             }
 
-            //prevent mining if placing/breaking blocks
-            if(!tryRepairDerelict(cursor) && !tryStopMine() && !canTapPlayer(worldx, worldy) && !checkConfigTap() && !tileTapped(linked.build) && mode == none && !Core.settings.getBool("doubletapmine")){
+            //mining only stops for another command (a route, an attack target, a new ore):
+            //a plain tap - on the hull (HUD toggle) or on empty ground - never cancels it
+            if(!tryRepairDerelict(cursor) && !canTapPlayer(worldx, worldy) && !checkConfigTap() && !tileTapped(linked.build) && mode == none && !Core.settings.getBool("doubletapmine")){
                 tryBeginMine(cursor);
             }
         }
@@ -1285,6 +1334,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             player.boosting = collisions.overlapsTile(rect, EntityCollisions::solid) || !unit.within(targetPos, 85f);
         }
 
+        steerToMine(unit, movement);
         unit.movePref(movement);
 
         //update shooting if not building + not mining

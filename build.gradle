@@ -45,6 +45,9 @@ allprojects{
         appName = 'Orbital'
         steamworksVersion = '185e76cfe630a6f0e1dd7b9bf57be41f6064a1f2'
         rhinoVersion = '32395f942976a6d1d21ec9877664554cd5762306'
+        lwjglVersion = '3.4.3'
+        lz4Version = '1.12.0'
+        junitVersion = '5.7.1'
 
         loadVersionProps = {
             return new Properties().with{p -> p.load(file('../core/assets/version.properties').newReader()); return p }
@@ -275,13 +278,13 @@ project(":desktop"){
 
         // Win32 DPI awareness on Windows. The native classifier is kept as a runtime dependency
         // below; the core artifact provides the Java bindings used by WindowsDpiSupport.
-        implementation "org.lwjgl:lwjgl:3.4.3"
+        implementation "org.lwjgl:lwjgl:$lwjglVersion"
 
         // GLSL 450 -> SPIR-V for the desktop Vulkan backend. Native binaries are loaded lazily,
         // so this dependency is only exercised when shader compilation is requested.
-        implementation "org.lwjgl:lwjgl-shaderc:3.4.3"
-        runtimeOnly "org.lwjgl:lwjgl:3.4.3:natives-windows"
-        runtimeOnly "org.lwjgl:lwjgl-shaderc:3.4.3:natives-windows"
+        implementation "org.lwjgl:lwjgl-shaderc:$lwjglVersion"
+        runtimeOnly "org.lwjgl:lwjgl:$lwjglVersion:natives-windows"
+        runtimeOnly "org.lwjgl:lwjgl-shaderc:$lwjglVersion:natives-windows"
     }
 }
 
@@ -517,7 +520,7 @@ project(":core"){
     dependencies{
         compileJava.dependsOn(preGen)
 
-        api "at.yawk.lz4:lz4-java:1.12.0"
+        api "at.yawk.lz4:lz4-java:$lz4Version"
         api arcModule("arc-core")
         api arcModule("extensions:flabel")
         api arcModule("extensions:freetype")
@@ -581,7 +584,7 @@ project(":android"){
 
     configurations.all{
         // Force a consistent lz4 version across all transitive deps
-        resolutionStrategy.force "at.yawk.lz4:lz4-java:1.12.0"
+        resolutionStrategy.force "at.yawk.lz4:lz4-java:$lz4Version"
     }
 }
 
@@ -594,13 +597,13 @@ project(":tests"){
         // SDL backs the windowed Vulkan path, so the suite that renders into a swapchain has to
         // open a real window the same way the game does.
         testImplementation arcModule("backends:backend-sdl")
-        testImplementation "org.junit.jupiter:junit-jupiter-params:5.7.1"
-        testImplementation "org.junit.jupiter:junit-jupiter-api:5.7.1"
+        testImplementation "org.junit.jupiter:junit-jupiter-params:$junitVersion"
+        testImplementation "org.junit.jupiter:junit-jupiter-api:$junitVersion"
         testImplementation arcModule("backends:backend-headless")
         testImplementation "org.json:json:20230618"
-        testRuntimeOnly "org.lwjgl:lwjgl:3.4.3:natives-windows"
-        testRuntimeOnly "org.lwjgl:lwjgl-shaderc:3.4.3:natives-windows"
-        testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.7.1"
+        testRuntimeOnly "org.lwjgl:lwjgl:$lwjglVersion:natives-windows"
+        testRuntimeOnly "org.lwjgl:lwjgl-shaderc:$lwjglVersion:natives-windows"
+        testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:$junitVersion"
         testRuntimeOnly "org.junit.platform:junit-platform-launcher"
     }
 

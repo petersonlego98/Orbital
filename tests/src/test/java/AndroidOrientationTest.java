@@ -5,21 +5,22 @@ import java.io.File;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Verifies that Android orientation follows the game mode, never the device layout. */
+/** Verifies that Android orientation follows the interface layout (and 8x8), resolved in core. */
 class AndroidOrientationTest{
 
     @Test
-    void orientationIgnoresDesktopUiDetection() throws Exception{
+    void orientationFollowsTheLayoutPreference() throws Exception{
         File source = source("android/src/orbital/android/AndroidLauncher.java");
         assumeTrue(source != null, "Android launcher source not reachable from this working directory");
         String text = java.nio.file.Files.readString(source.toPath());
 
-        assertTrue(text.contains("return orientation(false)"), "normal play starts in portrait");
-        assertTrue(text.contains("setRequestedOrientation(orientation(landscape))"), "the game mode decides directly");
-        assertTrue(text.contains("setRequestedOrientation(orientation(BattleRoyaleMode.active()))"),
-            "leaving a forced orientation restores the game-mode one");
-        assertFalse(text.contains("orientation(Vars.desktopUI)"), "device layout must not choose the orientation");
-        assertFalse(text.contains("|| Vars.desktopUI"), "no device-type fallback may leak into orientation");
+        assertTrue(text.contains("return orientation(UiLayoutPreference.isLandscape())"),
+            "startup orientation comes from the layout (auto follows the ABI detected above)");
+        assertTrue(text.contains("setRequestedOrientation(orientation(landscape))"),
+            "the effective orientation computed in core is applied directly");
+        assertTrue(text.contains("orientation(BattleRoyaleMode.active() || UiLayoutPreference.isLandscape())"),
+            "leaving a forced orientation restores the layout one, with 8x8 still landscape");
+        assertFalse(text.contains("return orientation(false)"), "orientation is no longer portrait by fiat");
     }
 
     private static File source(String relative){

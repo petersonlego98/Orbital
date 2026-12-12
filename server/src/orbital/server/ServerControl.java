@@ -55,6 +55,8 @@ public class ServerControl implements ApplicationListener{
     public static ServerControl instance;
 
     public final CommandHandler handler = new CommandHandler("");
+    public final ServerConsole console = new ServerConsole(handler);
+    public final ServerLifecycle lifecycle = new ServerLifecycle();
     public final Fi logFolder = Core.settings.getDataDirectory().child("logs/");
 
     private final Interval autosaveCount = new Interval();
@@ -62,115 +64,33 @@ public class ServerControl implements ApplicationListener{
     /** The file to which the logs are currently being written. */
     public Fi currentLogFile;
 
-    /** Whether the server is currently waiting for the next map to be loaded. */
-    public boolean inGameOverWait;
-
-    /** The last gamemode loaded on this server. */
-    public Gamemode lastMode;
-
-    private Task lastTask;
     private Thread socketThread;
     private ServerSocket serverSocket;
     private PrintWriter socketOutput;
-    private String suggested;
     private boolean autoPaused = false;
     private Fi dataAssetDirectory, rulesFile;
     private Seq<DataAsset> dataAssets = new Seq<>();
-
-    private boolean hasTerminal = false;
-    private LineReader lineReader;
-
-    public Runnable serverInput = () -> {
-        if(!hasTerminal){
-            Scanner scan = new Scanner(System.in);
-            while(scan.hasNext()){
-                String line = scan.nextLine();
-                Core.app.post(() -> handleCommandString(line));
-            }
-        }else{
-            while(true){
-                try{
-                    String line = lineReader.readLine("> ");
-                    if(!line.isEmpty()){
-                        Core.app.post(() -> handleCommandString(line));
-                    }
-                }catch(EndOfFileException | UserInterruptException e){
-                    Core.app.exit();
-                }catch(Exception e){
-                    Core.app.post(() -> { throw new ArcRuntimeException(e); });
-                }
-            }
-        }
-    };
-
-    public Cons<GameOverEvent> gameOverListener = event -> {
-        if(state.rules.waves){
-            info("Game over! Reached wave @ with @ players online on map @.", state.wave, Groups.player.size(), Strings.capitalize(state.map.plainName()));
-        }else{
-            info("Game over! Team @ is victorious with @ players online on map @.", event.winner.name, Groups.player.size(), Strings.capitalize(state.map.plainName()));
-        }
-
-        //set the next map to be played
-        Map map = maps.getNextMap(lastMode, state.map);
-        if(map != null){
-            Call.infoMessage((state.rules.pvp
-                    ? "[accent]The " + event.winner.coloredName() + " team is victorious![]\n" : "[scarlet]Game over![]\n")
-                    + "\nNext selected map: [accent]" + map.name() + "[white]"
-                    + (map.hasTag("author") ? " by[accent] " + map.author() + "[white]" : "") + "." +
-                    "\nNew game begins in " + Config.roundExtraTime.num() + " seconds.");
-
-            state.gameOver = true;
-            Call.updateGameOver(event.winner);
-
-            info("Selected next map to be @.", map.plainName());
-
-            play(() -> world.loadMap(map, map.applyRules(lastMode)));
-        }else{
-            netServer.kickAll(KickReason.gameover);
-            state.set(State.menu);
-            net.closeServer();
-        }
-    };
 
     public ServerControl(String[] args){
         setup(args);
         instance = this;
     }
 
-    protected void setup(String[] args){
-        registerCommands();
-
-        lineReader = LineReaderBuilder.builder().completer(new StringsCompleter(handler.getCommandList().map(c -> c.text))).build();
-        hasTerminal = !(Terminal.TYPE_DUMB.equals(lineReader.getTerminal().getType()) || Terminal.TYPE_DUMB_COLOR.equals(lineReader.getTerminal().getType()));
-
-        Core.settings.defaults(
-            "bans", "",
-            "admins", "",
-            "shufflemode", "custom"
-        );
-
-        //update log level
-        Config.debug.set(Config.debug.bool());
-
-        try{
-            lastMode = Gamemode.valueOf(Core.settings.getString("lastServerMode", "survival"));
-        }catch(Exception e){ //handle enum parse exception
-            lastMode = Gamemode.survival;
-        }
-
+    /** Installs the server log handler (terminal-aware console output, file/socket sinks) and the log formatter. */
+    private void installLogger(){
         logger = (level1, text) -> {
             //err has red text instead of reset.
             if(level1 == LogLevel.err) text = text.replace(reset, lightRed + bold);
 
             String result = bold + lightBlack + "[" + dateTime.format(LocalDateTime.now()) + "] " + reset + format(tags[level1.ordinal()] + " " + text + "&fr");
-            if(hasTerminal){
-                if(lineReader.isReading()){
-                    lineReader.callWidget(LineReader.CLEAR);
-                    lineReader.getTerminal().writer().println(result);
-                    lineReader.callWidget(LineReader.REDRAW_LINE);
-                    lineReader.callWidget(LineReader.REDISPLAY);
+            if(console.hasTerminal){
+                if(console.lineReader.isReading()){
+                    console.lineReader.callWidget(LineReader.CLEAR);
+                    console.lineReader.getTerminal().writer().println(result);
+                    console.lineReader.callWidget(LineReader.REDRAW_LINE);
+                    console.lineReader.callWidget(LineReader.REDISPLAY);
                 }else{
-                    lineReader.getTerminal().writer().println(result);
+                    console.lineReader.getTerminal().writer().println(result);
                 }
             }else{
                 System.out.println(result);
@@ -193,92 +113,11 @@ public class ServerControl implements ApplicationListener{
             text = Strings.format(text.replace("@", "&fb&lb@&fr"), arg);
             return useColors ? addColors(text) : removeColors(text);
         };
+    }
 
-        Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, maxDeltaServer));
-
-        Core.app.post(() -> {
-            //try to load auto-update save if possible
-            if(Config.autoUpdate.bool()){
-                Fi fi = saveDirectory.child("autosavebe." + saveExtension);
-                if(fi.exists()){
-                    try{
-                        SaveIO.load(fi);
-                        info("Auto-save loaded.");
-                        state.set(State.playing);
-                        netServer.openServer();
-                    }catch(Throwable e){
-                        err(e);
-                    }
-                }
-            }
-
-            Seq<String> commands = new Seq<>();
-
-            if(args.length > 0){
-                commands.addAll(Strings.join(" ", args).split(","));
-                info("Found @ command-line arguments to parse.", commands.size);
-            }
-
-            if(!Config.startCommands.string().isEmpty()){
-                String[] startup = Strings.join(" ", Config.startCommands.string()).split(",");
-                info("Found @ startup commands.", startup.length);
-                commands.addAll(startup);
-            }
-
-            for(String s : commands){
-                CommandResponse response = handler.handleMessage(s);
-                if(response.type != ResponseType.valid){
-                    err("Invalid command argument sent: '@': @", s, response.type.name());
-                    err("Argument usage: &lb<command-1> <command1-args...>,<command-2> <command-2-args2...>");
-                }
-            }
-        });
-
-        if(Version.build == -1){
-            warn("&lyYour server is running a custom build, which means that client checking is disabled.");
-            warn("&lyIt is highly advised to specify which version you're using by building with gradle args &lb&fb-Pbuildversion=&lr<build>");
-        }
-
-        customMapDirectory.mkdirs();
-
-        rulesFile = dataDirectory.child("rules.hjson");
-
-        if(!rulesFile.exists() && !Core.settings.has("globalrules")){
-            rulesFile.writeString(defaultRuleString);
-        }
-
-        //load the old 'globalrules' value
-        if(Core.settings.has("globalrules")){
-            try{
-                Jval base = Jval.newObject();
-                if(rulesFile.exists()){
-                    base.asObject().putAll(Jval.read(rulesFile.readString()).asObject());
-                }
-                base.asObject().putAll(Jval.read(Core.settings.getString("globalrules")).asObject());
-                rulesFile.writeString(base.toString(Jformat.hjson));
-
-                Core.settings.remove("globalrules");
-            }catch(Exception e){
-                Log.err("Failed to load previous global rules: ", e);
-            }
-        }
-
-        dataAssetDirectory = dataDirectory.child("assets");
-        dataAssetDirectory.mkdirs();
-        loadDataAssets();
-
-        //set up default shuffle mode
-        try{
-            maps.setShuffleMode(ShuffleMode.valueOf(Core.settings.getString("shufflemode")));
-        }catch(Exception e){
-            maps.setShuffleMode(ShuffleMode.all);
-        }
-
-        Events.on(GameOverEvent.class, event -> {
-            if(!inGameOverWait && gameOverListener != null){
-                gameOverListener.get(event);
-            }
-        });
+    /** Game/autoplay event wiring: game over, autosave, auto-pause, socket config and custom rules on play. */
+    private void registerGameEvents(){
+        Events.on(GameOverEvent.class, event -> lifecycle.onGameOver(event));
 
         //reset autosave on world load
         Events.on(WorldLoadEvent.class, e -> {
@@ -350,6 +189,53 @@ public class ServerControl implements ApplicationListener{
                 err("Error applying custom rules, proceeding without them.", t);
             }
         });
+    }
+
+    protected void setup(String[] args){
+        registerCommands();
+
+        console.init();
+
+        Core.settings.defaults(
+            "bans", "",
+            "admins", "",
+            "shufflemode", "custom"
+        );
+
+        //update log level
+        Config.debug.set(Config.debug.bool());
+
+        try{
+            lifecycle.lastMode = Gamemode.valueOf(Core.settings.getString("lastServerMode", "survival"));
+        }catch(Exception e){ //handle enum parse exception
+            lifecycle.lastMode = Gamemode.survival;
+        }
+
+        installLogger();
+
+        Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, maxDeltaServer));
+
+        runStartupCommands(args);
+
+        if(Version.build == -1){
+            warn("&lyYour server is running a custom build, which means that client checking is disabled.");
+            warn("&lyIt is highly advised to specify which version you're using by building with gradle args &lb&fb-Pbuildversion=&lr<build>");
+        }
+
+        initRulesFile();
+
+        dataAssetDirectory = dataDirectory.child("assets");
+        dataAssetDirectory.mkdirs();
+        loadDataAssets();
+
+        //set up default shuffle mode
+        try{
+            maps.setShuffleMode(ShuffleMode.valueOf(Core.settings.getString("shufflemode")));
+        }catch(Exception e){
+            maps.setShuffleMode(ShuffleMode.all);
+        }
+
+        registerGameEvents();
 
         //autosave settings once a minute
         float saveInterval = 60;
@@ -373,12 +259,15 @@ public class ServerControl implements ApplicationListener{
 
         toggleSocket(Config.socketInput.bool());
 
+        registerLoadEvents();
+    }
+
+    /** Server-load and data-patch event wiring: starts the console thread and merges server data assets on patch load. */
+    private void registerLoadEvents(){
         Events.on(ServerLoadEvent.class, e -> {
-            if(serverInput != null){
-                Thread thread = new Thread(serverInput, "Server Controls");
-                thread.setDaemon(true);
-                thread.start();
-            }
+            Thread thread = new Thread(console.inputLoop(), "Server Controls");
+            thread.setDaemon(true);
+            thread.start();
 
             info("Server loaded. Type @ for help.", "'help'");
         });
@@ -391,6 +280,74 @@ public class ServerControl implements ApplicationListener{
                     event.assets.add(asset);
                 }else{
                     event.assets.set(index, asset);
+                }
+            }
+        });
+    }
+
+    /** Creates the custom-maps directory and initializes/migrates the global rules file. */
+    private void initRulesFile(){
+        customMapDirectory.mkdirs();
+
+        rulesFile = dataDirectory.child("rules.hjson");
+
+        if(!rulesFile.exists() && !Core.settings.has("globalrules")){
+            rulesFile.writeString(defaultRuleString);
+        }
+
+        //load the old 'globalrules' value
+        if(Core.settings.has("globalrules")){
+            try{
+                Jval base = Jval.newObject();
+                if(rulesFile.exists()){
+                    base.asObject().putAll(Jval.read(rulesFile.readString()).asObject());
+                }
+                base.asObject().putAll(Jval.read(Core.settings.getString("globalrules")).asObject());
+                rulesFile.writeString(base.toString(Jformat.hjson));
+
+                Core.settings.remove("globalrules");
+            }catch(Exception e){
+                Log.err("Failed to load previous global rules: ", e);
+            }
+        }
+    }
+
+    /** Auto-update save load and startup/command-line command execution, deferred to the app thread. */
+    private void runStartupCommands(String[] args){
+        Core.app.post(() -> {
+            //try to load auto-update save if possible
+            if(Config.autoUpdate.bool()){
+                Fi fi = saveDirectory.child("autosavebe." + saveExtension);
+                if(fi.exists()){
+                    try{
+                        SaveIO.load(fi);
+                        info("Auto-save loaded.");
+                        state.set(State.playing);
+                        netServer.openServer();
+                    }catch(Throwable e){
+                        err(e);
+                    }
+                }
+            }
+
+            Seq<String> commands = new Seq<>();
+
+            if(args.length > 0){
+                commands.addAll(Strings.join(" ", args).split(","));
+                info("Found @ command-line arguments to parse.", commands.size);
+            }
+
+            if(!Config.startCommands.string().isEmpty()){
+                String[] startup = Strings.join(" ", Config.startCommands.string()).split(",");
+                info("Found @ startup commands.", startup.length);
+                commands.addAll(startup);
+            }
+
+            for(String s : commands){
+                CommandResponse response = handler.handleMessage(s);
+                if(response.type != ResponseType.valid){
+                    err("Invalid command argument sent: '@': @", s, response.type.name());
+                    err("Argument usage: &lb<command-1> <command1-args...>,<command-2> <command-2-args2...>");
                 }
             }
         });
@@ -474,6 +431,17 @@ public class ServerControl implements ApplicationListener{
     }
 
     protected void registerCommands(){
+        registerLifecycleCommands();
+        registerHostCommands();
+        registerAssetCommands();
+        registerGameCommands();
+        registerModerationCommands();
+        registerPlayerCommands();
+
+        mods.eachClass(p -> p.registerServerCommands(handler));
+    }
+
+    private void registerLifecycleCommands(){
         handler.register("help", "[command]", "Display the command list, or get help for a specific command.", arg -> {
             if(arg.length > 0){
                 Command command = handler.getCommandList().find(c -> c.text.equalsIgnoreCase(arg[0]));
@@ -504,17 +472,19 @@ public class ServerControl implements ApplicationListener{
 
         handler.register("stop", "Stop hosting the server.", arg -> {
             net.closeServer();
-            cancelPlayTask();
+            lifecycle.cancelPlayTask();
             state.set(State.menu);
             info("Stopped server.");
         });
+    }
 
+    private void registerHostCommands(){
         handler.register("host-br", "Host an 8-player Battle Royale match (waits for all 8 players).", arg -> {
             if(state.isGame()){
                 err("Already hosting. Type 'stop' to stop hosting first.");
                 return;
             }
-            cancelPlayTask();
+            lifecycle.cancelPlayTask();
             orbital.net.online.BattleRoyaleTeamAssigner.reset();
 
             Map map = BattleRoyaleMode.map();
@@ -566,7 +536,7 @@ public class ServerControl implements ApplicationListener{
                 return;
             }
 
-            cancelPlayTask();
+            lifecycle.cancelPlayTask();
 
             Gamemode preset = Gamemode.survival;
 
@@ -598,10 +568,10 @@ public class ServerControl implements ApplicationListener{
 
             logic.reset();
             if(result != null){
-                lastMode = preset;
-                Core.settings.put("lastServerMode", lastMode.name());
+                lifecycle.lastMode = preset;
+                Core.settings.put("lastServerMode", lifecycle.lastMode.name());
                 try{
-                    world.loadMap(result, result.applyRules(lastMode));
+                    world.loadMap(result, result.applyRules(lifecycle.lastMode));
                     state.rules = result.applyRules(preset);
                     Events.fire(new RulesLoadEvent(state.rules));
                     logic.play();
@@ -644,7 +614,9 @@ public class ServerControl implements ApplicationListener{
             }
             info("Map directory: &fi@", customMapDirectory.file().getAbsoluteFile().toString());
         });
+    }
 
+    private void registerAssetCommands(){
         handler.register("reloadassets", "Reload all content/patch asset files from disk.", arg -> {
             loadDataAssets();
             if(dataAssets.isEmpty()){
@@ -729,7 +701,9 @@ public class ServerControl implements ApplicationListener{
 
             info("&fi&lcServer: &fr@", "&lw" + arg[0]);
         });
+    }
 
+    private void registerGameCommands(){
         handler.register("pause", "<on/off>", "Pause or unpause the game.", arg -> {
             if(state.isMenu()){
                 err("Cannot pause without a game running.");
@@ -904,7 +878,9 @@ public class ServerControl implements ApplicationListener{
                 err("Unknown config: '@'. Run the command with no arguments to get a list of valid configs.", arg[0]);
             }
         });
+    }
 
+    private void registerModerationCommands(){
         handler.register("subnet-ban", "[add/remove] [address]", "Ban a subnet. This simply rejects all connections with IPs starting with some string.", arg -> {
             if(arg.length == 0){
                 info("Subnets banned: @", netServer.admins.getSubnetBans().isEmpty() ? "<none>" : "");
@@ -1179,7 +1155,9 @@ public class ServerControl implements ApplicationListener{
                 }
             }
         });
+    }
 
+    private void registerPlayerCommands(){
         handler.register("players", "List all players currently in game.", arg -> {
             if(Groups.player.size() == 0){
                 info("No players are currently in the server.");
@@ -1289,7 +1267,7 @@ public class ServerControl implements ApplicationListener{
             }
 
             info("Core destroyed.");
-            inGameOverWait = false;
+            lifecycle.inGameOverWait = false;
             Events.fire(new GameOverEvent(state.rules.waveTeam));
         });
 
@@ -1336,10 +1314,10 @@ public class ServerControl implements ApplicationListener{
         });
 
         handler.register("yes", "Run the last suggested incorrect command.", arg -> {
-            if(suggested == null){
+            if(console.suggested == null){
                 err("There is nothing to say yes to.");
             }else{
-                handleCommandString(suggested);
+                console.handleCommandString(console.suggested);
             }
         });
 
@@ -1371,90 +1349,8 @@ public class ServerControl implements ApplicationListener{
 
             err("Unrecognized action: @", action);
         });
-
-        mods.eachClass(p -> p.registerServerCommands(handler));
     }
 
-    public void handleCommandString(String line){
-        CommandResponse response = handler.handleMessage(line);
-
-        if(response.type == ResponseType.unknownCommand){
-
-            int minDst = 0;
-            Command closest = null;
-
-            for(Command command : handler.getCommandList()){
-                int dst = Strings.levenshtein(command.text, response.runCommand);
-                if(dst < 3 && (closest == null || dst < minDst)){
-                    minDst = dst;
-                    closest = command;
-                }
-            }
-
-            if(closest != null && !closest.text.equals("yes")){
-                err("Command not found. Did you mean \"" + closest.text + "\"?");
-                suggested = line.replace(response.runCommand, closest.text);
-            }else{
-                err("Invalid command. Type 'help' for help.");
-            }
-        }else if(response.type == ResponseType.fewArguments){
-            err("Too few command arguments. Usage: " + response.command.text + " " + response.command.paramText);
-        }else if(response.type == ResponseType.manyArguments){
-            err("Too many command arguments. Usage: " + response.command.text + " " + response.command.paramText);
-        }else if(response.type == ResponseType.valid){
-            suggested = null;
-        }
-    }
-
-    /**
-     * Cancels the world load timer task, if it is scheduled. Can be useful for stopping a server or hosting a new game.
-     */
-    public void cancelPlayTask(){
-        if(lastTask != null) lastTask.cancel();
-    }
-
-    /**
-     * Resets the world state, starts a new game.
-     * @param run What task to run to load a new world.
-     */
-    public void play(Runnable run){
-        play(true, run);
-    }
-
-    /**
-     * Resets the world state, starts a new game.
-     * @param wait Whether to wait for {@link Config#roundExtraTime} seconds before starting a new game.
-     * @param run What task to run to load a new world.
-     */
-    public void play(boolean wait, Runnable run){
-        inGameOverWait = true;
-        cancelPlayTask();
-
-        Runnable reload = () -> {
-            try{
-                WorldReloader reloader = new WorldReloader();
-                reloader.begin();
-
-                run.run();
-
-                state.rules = state.map.applyRules(lastMode);
-                Events.fire(new RulesLoadEvent(state.rules));
-                logic.play();
-
-                reloader.end();
-                inGameOverWait = false;
-            }catch(MapException e){
-                err("@: @", e.map.plainName(), e.getMessage());
-                net.closeServer();
-            }
-        };
-
-        if(wait){
-            lastTask = Timer.schedule(reload, Config.roundExtraTime.num());
-        }else{
-            reload.run();
-        }
-    }
 
     public void logToFile(String text){
         if(currentLogFile != null && currentLogFile.length() > Config.maxLogLength.num()){
@@ -1494,7 +1390,7 @@ public class ServerControl implements ApplicationListener{
                         String line;
                         while(client.isConnected() && (line = in.readLine()) != null){
                             String result = line;
-                            Core.app.post(() -> handleCommandString(result));
+                            Core.app.post(() -> console.handleCommandString(result));
                         }
                         info("&lkLost command socket connection: &fi@", serverSocket.getLocalSocketAddress());
                         socketOutput = null;

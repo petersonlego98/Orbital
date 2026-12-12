@@ -58,7 +58,7 @@ public class TestModeBuildTest{
 
     @AfterEach
     void cleanup(){
-        TestNewFeaturesMode.disarmStructureTools();
+        EnemyBuildTool.disarmStructureTools();
         state.rules.modeName = previousMode;
         state.rules.infiniteResources = false;
         Vars.player = previousPlayer;
@@ -101,28 +101,28 @@ public class TestModeBuildTest{
         Unit mono = pilotMono();
         Block block = Blocks.vault;
 
-        assertTrue(TestNewFeaturesMode.enemyBlocks().contains(block), "only visible, buildable blocks are offered");
-        TestNewFeaturesMode.armPlayerBuildBlock(block);
-        assertTrue(TestNewFeaturesMode.playerBuildToolArmed());
+        assertTrue(EnemyBuildTool.enemyBlocks().contains(block), "only visible, buildable blocks are offered");
+        EnemyBuildTool.armPlayerBuildBlock(block);
+        assertTrue(EnemyBuildTool.playerBuildToolArmed());
 
-        assertTrue(TestNewFeaturesMode.queuePlayerBuild(block, 12, 12, 0, null));
+        assertTrue(EnemyBuildTool.queuePlayerBuild(block, 12, 12, 0, null));
         assertEquals(1, mono.plans.size, "the player places the plan on his own unit");
         assertEquals(0, Team.sharded.data().plans.size, "no automatic builder queue is filled");
-        assertFalse(TestNewFeaturesMode.playerBuildToolArmed(), "placing once clears the selection");
+        assertFalse(EnemyBuildTool.playerBuildToolArmed(), "placing once clears the selection");
 
-        TestNewFeaturesMode.disarmStructureTools();
-        assertFalse(TestNewFeaturesMode.playerBuildToolArmed());
+        EnemyBuildTool.disarmStructureTools();
+        assertFalse(EnemyBuildTool.playerBuildToolArmed());
     }
 
     @Test
     void clickingTheSameCatalogBlockTwiceClearsIt(){
-        TestNewFeaturesMode.togglePlayerBuildBlock(Blocks.vault);
-        assertTrue(TestNewFeaturesMode.playerBuildToolArmed());
-        assertEquals(Blocks.vault, TestNewFeaturesMode.playerBuildBlock);
+        EnemyBuildTool.togglePlayerBuildBlock(Blocks.vault);
+        assertTrue(EnemyBuildTool.playerBuildToolArmed());
+        assertEquals(Blocks.vault, EnemyBuildTool.playerBuildBlock);
 
-        TestNewFeaturesMode.togglePlayerBuildBlock(Blocks.vault);
-        assertFalse(TestNewFeaturesMode.playerBuildToolArmed(), "second click deselects");
-        assertNull(TestNewFeaturesMode.playerBuildBlock);
+        EnemyBuildTool.togglePlayerBuildBlock(Blocks.vault);
+        assertFalse(EnemyBuildTool.playerBuildToolArmed(), "second click deselects");
+        assertNull(EnemyBuildTool.playerBuildBlock);
     }
 
     @Test
@@ -134,7 +134,7 @@ public class TestModeBuildTest{
         assertFalse(orbital.world.Build.validPlaceIgnoreUnits(Blocks.vault, Team.sharded, 18, 14, 0, true, true));
 
         //the showcase ignores that rule, while still checking floor and overlap
-        assertTrue(TestNewFeaturesMode.queuePlayerBuild(Blocks.vault, 18, 14, 0, null));
+        assertTrue(EnemyBuildTool.queuePlayerBuild(Blocks.vault, 18, 14, 0, null));
         assertEquals(1, mono.plans.size);
     }
 

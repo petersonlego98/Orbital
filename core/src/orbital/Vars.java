@@ -487,15 +487,19 @@ public class Vars implements Loadable{
         try{
             Writer writer = file.writer(false);
             LogHandler log = Log.logger;
+            boolean[] failed = {false};
             Log.logger = (level, text) -> {
                 log.log(level, text);
+                if(failed[0]) return;
 
                 try{
                     writer.write("[" + Character.toUpperCase(level.name().charAt(0)) + "] " + Log.removeColors(text) + "\n");
                     writer.flush();
                 }catch(IOException e){
-                    e.printStackTrace();
-                    //ignore it
+                    //a broken log file (full/read-only disk) must not spam a stack trace per line: disable once and restore the previous logger
+                    failed[0] = true;
+                    Log.logger = log;
+                    log.log(Log.LogLevel.err, "Failed to write log file, disabling file logger: " + e);
                 }
             };
         }catch(Exception e){
@@ -536,6 +540,16 @@ public class Vars implements Loadable{
         //https://github.com/Anuken/Orbital/issues/8483
         if(settings.getInt("uiscale") == 5){
             settings.put("uiscale", 100);
+        }
+
+        //bloom, atmosphere and weather ship on, but a past bloom failure persisted bloom=false
+        //(and older saves may carry the other two off): re-enable them once, then the
+        //Graphics toggles own them again
+        if(!settings.getBool("orbital.effects.on.v1", false)){
+            settings.put("bloom", true);
+            settings.put("atmosphere", true);
+            settings.put("showweather", true);
+            settings.put("orbital.effects.on.v1", true);
         }
 
         //A phone screen is held close and driven by touch, so the default UI scale is

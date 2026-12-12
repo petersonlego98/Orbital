@@ -1443,7 +1443,10 @@ public class ContentParser{
                 //try to use mod class loader
                 try{
                     return (Class<T>)Class.forName(base, true, mods.mainLoader());
-                }catch(Exception ignore){}
+                }catch(Exception e){
+                    //both classloaders failed; surface the cause instead of silently falling through to the default below
+                    if(warn) warn("[@] Failed to load class '" + base + "': " + e, currentFile != null ? currentFile : currentMod != null ? currentMod.name : "");
+                }
             }
         }
 

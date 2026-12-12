@@ -31,7 +31,8 @@ public class BeControl{
 
     /** @return whether this is a bleeding edge build. */
     public boolean active(){
-        return Version.type.equals("bleeding-edge") && !steam;
+        //Orbital nao publica builds bleeding-edge; sem isto o updater baixaria/executaria o jar do upstream (Anuken/OrbitalBuilds).
+        return false;
     }
 
     public BeControl(){

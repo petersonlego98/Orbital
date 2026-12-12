@@ -718,10 +718,12 @@ valores: `auto` (detecção do launcher por ABI), `arm` (interface de toque/retr
 e `x86` (interface desktop). `apply()` roda em `Vars.loadSettings()` antes de
 `Vars.mobile` ser resolvido; os modos explícitos forçam `Vars.desktopUI` e
 `Vars.testMobile` correspondentes. A troca **exige reinício**, pois HUD e menu são
-construídos uma vez. A orientação do Android **não** segue esse valor: ela é
-retrato no jogo normal e paisagem apenas na Batalha Real, mesmo ao trocar entre
-aparelho mobile e PC (ou entre ABIs no Android). A opção fica em
-Configurações → Gráficos (`setting.uilayout.*` nos bundles).
+construídos uma vez. A orientação do Android **segue** esse valor
+(`UiLayoutPreference.isLandscape`): `arm` é retrato e `x86` é paisagem,
+ignorando a ABI do aparelho; `auto` segue a detecção por ABI (ARM retrato,
+x86 paisagem). A Batalha Real 8x8 é a exceção e força paisagem. A opção fica
+em Configurações → Gráficos Avançados (`setting.uilayout.*` nos bundles); a
+antiga opção "Travar panorama" foi removida.
 
 **[FATO]** A escala de DPI passou a ser automática mandatória (`Vars.java`): o
 valor manual antigo não prevalece, e o fallback fixo só aparece quando não há

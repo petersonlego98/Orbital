@@ -183,7 +183,7 @@ public class ModuleTestSetupDialog extends BaseDialog{
             rebuild();
         });
         buttons.button("@mode.testfeatures.setup.start", Icon.play, () -> {
-            if(TestNewFeaturesMode.beginWaves()){
+            if(WaveSetup.beginWaves()){
                 hide();
                 ui.showInfoToast(Core.bundle.get("mode.testfeatures.setup.waves.started"), 4f);
             }else{

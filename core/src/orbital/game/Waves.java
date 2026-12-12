@@ -14,6 +14,31 @@ public class Waves{
 
     private Seq<SpawnGroup> spawns;
 
+    /** Stellar Brood counterpart of a base aerial unit; any other type spawns as itself. */
+    public static UnitType stellarVariant(UnitType type){
+        if(type == flare) return flareStellarBrood;
+        if(type == eclipse) return eclipseStellarBrood;
+        if(type == horizon) return horizonStellarBrood;
+        if(type == zenith) return zenithStellarBrood;
+        if(type == antumbra) return antumbraStellarBrood;
+        if(type == avert) return avertStellarBrood;
+        if(type == obviate) return obviateStellarBrood;
+        if(type == mono) return monoStellarBrood;
+        if(type == poly) return polyStellarBrood;
+        if(type == mega) return megaStellarBrood;
+        if(type == evoke) return evokeStellarBrood;
+        if(type == incite) return inciteStellarBrood;
+        if(type == emanate) return emanateStellarBrood;
+        if(type == quell) return quellStellarBrood;
+        if(type == disrupt) return disruptStellarBrood;
+        if(type == quad) return quadStellarBrood;
+        if(type == oct) return octStellarBrood;
+        if(type == alpha) return alphaStellarBrood;
+        if(type == beta) return betaStellarBrood;
+        if(type == gamma) return gammaStellarBrood;
+        return type;
+    }
+
     public Seq<SpawnGroup> get(){
         if(spawns == null && dagger != null){
             spawns = Seq.with(

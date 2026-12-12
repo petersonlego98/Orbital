@@ -339,8 +339,8 @@ public class HudFragment{
         }
     }
 
-    public void build(Group parent){
-        loadFavorites();
+    /** Event wiring of the HUD: wave/sector toasts and per-reset state cleanup. */
+    private void registerEvents(){
         //warn about guardian/boss waves
         Events.on(WaveEvent.class, e -> {
             int max = 10;
@@ -396,26 +396,10 @@ public class HudFragment{
             compactEditorOpen = false;
             orbital.input.TestFeaturesMoveControl.clear();
         });
+    }
 
-        //shared destination prompt: stays visible while the player zooms/pans to pick a target
-        buildMoveHint(parent);
-        //top-center notice of what the core's items can pay for right now
-        buildUpgradeNotice(parent);
-
-        //The HUD is built once while still in the menu, before a match activates its mode.
-        //Both layouts must exist: Android outside Battle Royale uses the compact widgets, while
-        //desktop and 8x8 use the classic ones. They switch at runtime through their own layers.
-        if(compactHudActive()){
-            buildCompactHud(parent);
-        }
-
-        Group classicLayer = new WidgetGroup();
-        classicLayer.setFillParent(true);
-        classicLayer.name = "classic-hud";
-        classicLayer.touchable = Touchable.childrenOnly;
-        classicLayer.visible(() -> classicHudActive() && shown());
-        parent.addChild(classicLayer);
-
+    /** Paused / pause-disabled / waiting overlays and the left/right gutter panes of the classic HUD layer. */
+    private void buildClassicOverlays(Group classicLayer){
         //paused table
         classicLayer.fill(t -> {
             float sidePad = dsize * 5 + 4f;
@@ -464,7 +448,10 @@ public class HudFragment{
             t.visible(() -> netServer.isWaitingForPlayers() && state.isPaused() && shown()).touchable = Touchable.disabled;
             t.table(Styles.black6, top -> top.add("@waiting.players").style(Styles.outlineLabel).pad(18f));
         });
+    }
 
+    /** Minimap, coordinates and the research/fixed-camera tools beside it, in the classic HUD layer. */
+    private void buildMinimapSection(Group classicLayer){
         //minimap + position
         classicLayer.fill(t -> {
             t.name = "minimap/position";
@@ -522,9 +509,10 @@ public class HudFragment{
 
             t.top().right();
         });
+    }
 
-        ui.hints.build(parent);
-
+    /** Top-left menu of the classic HUD layer: mobile button strip, keyboard shortcuts, waves/editor stack and test-features panel. */
+    private void buildTopLeftMenu(Group classicLayer){
         //menu at top left
         classicLayer.fill(cont -> {
             cont.name = "overlaymarker";
@@ -743,7 +731,10 @@ public class HudFragment{
 
             }).top().left();
         });
+    }
 
+    /** Core info of the classic HUD layer: stored items, core-attack warning, boss bar and the center HUD text. */
+    private void buildCoreInfoSection(Group classicLayer){
         //core info
         classicLayer.fill(t -> {
             t.top();
@@ -823,7 +814,10 @@ public class HudFragment{
             t.table(Styles.black3, p -> p.margin(4).label(() -> hudText).style(Styles.outlineLabel)).touchable(Touchable.disabled).with(p -> hudLabel = p)
                 .with(p -> p.visible(() -> (p.color.a = Mathf.lerpDelta(p.color.a, Mathf.num(showHudText), 0.2f)) >= 0.001f));
         });
+    }
 
+    /** Remaining classic-layer indicators: spawner warning, saving, the (disabled) debug rate table, dorsal loadout bar and the touch sticks. */
+    private void buildClassicIndicators(Group classicLayer){
         //spawner warning
         classicLayer.fill(t -> {
             t.name = "nearpoint";
@@ -945,6 +939,42 @@ public class HudFragment{
             t.touchable = Touchable.childrenOnly;
             t.add(buildAimStick()).size(120f).pad(18f);
         });
+    }
+
+    public void build(Group parent){
+        loadFavorites();
+        registerEvents();
+
+        //shared destination prompt: stays visible while the player zooms/pans to pick a target
+        buildMoveHint(parent);
+        //top-center notice of what the core's items can pay for right now
+        buildUpgradeNotice(parent);
+
+        //The HUD is built once while still in the menu, before a match activates its mode.
+        //Both layouts must exist: Android outside Battle Royale uses the compact widgets, while
+        //desktop and 8x8 use the classic ones. They switch at runtime through their own layers.
+        if(compactHudActive()){
+            buildCompactHud(parent);
+        }
+
+        Group classicLayer = new WidgetGroup();
+        classicLayer.setFillParent(true);
+        classicLayer.name = "classic-hud";
+        classicLayer.touchable = Touchable.childrenOnly;
+        classicLayer.visible(() -> classicHudActive() && shown());
+        parent.addChild(classicLayer);
+
+        buildClassicOverlays(classicLayer);
+
+        buildMinimapSection(classicLayer);
+
+        ui.hints.build(parent);
+
+        buildTopLeftMenu(classicLayer);
+
+        buildCoreInfoSection(classicLayer);
+
+        buildClassicIndicators(classicLayer);
 
         buildTestFeaturesPanel(parent);
         blockfrag.build(parent);
@@ -1209,11 +1239,11 @@ public class HudFragment{
                 //no title here: the strip stays compact and the module cells own the space
                 //same order as the classic panel: select the unit, press Move, tap a destination
                 Table moveBox = new Table();
-                moveBox.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMove)
+                moveBox.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMoveOrCommand)
                     .name("testfeatures-move-compact")
                     .tooltip("@testfeatures.move.tooltip")
                     .update(b -> {
-                        boolean awaiting = orbital.input.TestFeaturesMoveControl.awaitingDestination();
+                        boolean awaiting = orbital.input.TestFeaturesMoveControl.awaitingDestination() || orbital.input.TestFeaturesMoveControl.awaitingCommandDestination();
                         b.setChecked(awaiting);
                         b.setColor(awaiting ? Pal.accent : Color.white);
                     })
@@ -1222,12 +1252,13 @@ public class HudFragment{
                 Label moveLabel = new Label("MOVER", Styles.outlineLabel);
                 moveLabel.setFontScale(0.65f);
                 moveBox.add(moveLabel).center();
-                header.add(moveBox).visible(() -> orbital.input.TestFeaturesMoveControl.selected()).padLeft(8f);
+                //always shown while the bar is open: the strip's own visibility already gates this
+                header.add(moveBox).padLeft(8f);
 
                 //ARM has no command tablet: the ore chooser lives here next to Move
                 Table mineBox = new Table();
-                mineBox.button(Icon.icons.get("production", Icon.cancel), Styles.clearTogglei, () -> {
-                    Unit unit = TestNewFeaturesMode.playerUnit();
+                mineBox.button(Icon.icons.get("production", Icon.cancel), Styles.clearNonei, () -> {
+                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
                     if(unit != null) new MiningOrderDialog(unit, item -> mineCompact(unit, item)).show();
                 }).name("testfeatures-mine-compact")
                     .tooltip("@tablet.order.mine")
@@ -1236,14 +1267,31 @@ public class HudFragment{
                 Label mineLabel = new Label("MINA", Styles.outlineLabel);
                 mineLabel.setFontScale(0.65f);
                 mineBox.add(mineLabel).center();
-                header.add(mineBox).visible(() -> orbital.input.TestFeaturesMoveControl.selected()).padLeft(8f);
+                header.add(mineBox).padLeft(8f);
+
+                //take over the bar's unit (it spawns uncontrolled at the core; see CoreBlock)
+                Table controlBox = new Table();
+                controlBox.button(Icon.play, Styles.clearNonei, () -> {
+                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
+                    if(unit != null && unit.isAI() && unit.team == player.team()) orbital.gen.Call.unitControl(player, unit);
+                }).name("unit-control-compact")
+                    .tooltip("@unit.control")
+                    .size(48f);
+                controlBox.row();
+                Label controlLabel = new Label("CONTROLAR", Styles.outlineLabel);
+                controlLabel.setFontScale(0.55f);
+                controlBox.add(controlLabel).center();
+                header.add(controlBox).visible(() -> {
+                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
+                    return unit != null && unit.isAI() && unit.team == player.team() && unit != player.unit();
+                }).padLeft(8f);
                 panel.add(header).left().row();
 
                 Table bar = new Table();
                 bar.left();
                 panel.add(bar).left();
                 bar.update(() -> {
-                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarOpen() ? TestNewFeaturesMode.playerUnit() : null;
+                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarOpen() ? orbital.input.TestFeaturesMoveControl.moduleBarUnit() : null;
                     long signature = unit == null ? Long.MIN_VALUE : turretSignature(unit);
                     if(unit != compactBarUnit || signature != compactBarSignature){
                         compactBarUnit = unit;
@@ -1449,10 +1497,10 @@ public class HudFragment{
                 //drives the optional profiling battle; a no-op unless one was started by a flag
                 TestEnginePhase.update();
                 long signature = (testFeaturesPanelExpanded ? 1L : 0L)
-                    | (TestNewFeaturesMode.enemyBuildMenuEnabled() ? 2L : 0L)
-                    | (TestNewFeaturesMode.alwaysActiveEnabled() ? 4L : 0L)
-                    | (TestNewFeaturesMode.perfOverlayEnabled() ? 8L : 0L)
-                    | (long)TestNewFeaturesMode.buildMultiplier() * 16L;
+                    | (EnemyBuildTool.enemyBuildMenuEnabled() ? 2L : 0L)
+                    | (TestFeaturePrefs.alwaysActiveEnabled() ? 4L : 0L)
+                    | (TestFeaturePrefs.perfOverlayEnabled() ? 8L : 0L)
+                    | (long)TestFeaturePrefs.buildMultiplier() * 16L;
                 if(testFeaturesContentSignature != signature){
                     testFeaturesContentSignature = signature;
                     rebuildTestFeaturesContent(content, width);
@@ -1486,19 +1534,19 @@ public class HudFragment{
         //manual player construction: pick a visible structure, then place it by hand
         content.button("@mode.testfeatures.catalog.player", Icon.hammer, () -> openCatalog(false, true))
             .width(width).height(40f).left()
-            .update(b -> b.setChecked(TestNewFeaturesMode.playerBuildToolArmed())).row();
+            .update(b -> b.setChecked(EnemyBuildTool.playerBuildToolArmed())).row();
 
         //performance overlay: same readouts as the debug profiler, scoped to this session and
         //disabled from here without touching the global "show performance" setting
         content.button("@mode.testfeatures.overlay", Icon.chartBar, Styles.cleart,
-            () -> TestNewFeaturesMode.setPerfOverlay(!TestNewFeaturesMode.perfOverlayEnabled()))
-            .checked(b -> TestNewFeaturesMode.perfOverlayEnabled())
+            () -> TestFeaturePrefs.setPerfOverlay(!TestFeaturePrefs.perfOverlayEnabled()))
+            .checked(b -> TestFeaturePrefs.perfOverlayEnabled())
             .width(width).height(32f).left().padTop(4f).row();
         //keep every player building running: power, production and turrets stay active even
         //when the local supply chain would otherwise idle them
         content.button("@mode.testfeatures.alwaysactive", Icon.power, Styles.cleart,
-            () -> TestNewFeaturesMode.setAlwaysActive(!TestNewFeaturesMode.alwaysActiveEnabled()))
-            .checked(b -> TestNewFeaturesMode.alwaysActiveEnabled())
+            () -> TestFeaturePrefs.setAlwaysActive(!TestFeaturePrefs.alwaysActiveEnabled()))
+            .checked(b -> TestFeaturePrefs.alwaysActiveEnabled())
             .width(width).height(32f).left().row();
 
         //build multiplier: one click queues this many structures in the facing direction
@@ -1508,8 +1556,8 @@ public class HudFragment{
         mult.add("@mode.testfeatures.buildmult").padRight(6f).left().color(Color.lightGray);
         for(int n = 1; n <= 9; n++){
             final int value = n;
-            mult.button(String.valueOf(n), Styles.flatToggleMenut, () -> TestNewFeaturesMode.setBuildMultiplier(value))
-                .checked(b -> TestNewFeaturesMode.buildMultiplier() == value)
+            mult.button(String.valueOf(n), Styles.flatToggleMenut, () -> TestFeaturePrefs.setBuildMultiplier(value))
+                .checked(b -> TestFeaturePrefs.buildMultiplier() == value)
                 .size(mobile ? 34f : 30f).pad(1f);
             if(n == 5) mult.row();
         }
@@ -1519,7 +1567,7 @@ public class HudFragment{
         content.add(modules).width(width).left().row();
         modules.button("@mode.testfeatures.setup.button", Icon.settings, TestNewFeaturesMode::openSetup)
             .width(width).height(34f).padTop(4f).left()
-            .visible(() -> !TestNewFeaturesMode.wavesStarted).row();
+            .visible(() -> !WaveSetup.wavesStarted).row();
         modules.add("@mode.testfeatures.modules").color(Pal.accent).left().padTop(6f).row();
         modules.label(() -> {
             Unit unit = selectedUnit();
@@ -1534,7 +1582,7 @@ public class HudFragment{
             });
 
         //enemy-building tools are opt-in in settings; the test panel stays clean by default
-        if(TestNewFeaturesMode.enemyBuildMenuEnabled()) buildEnemyBuildings(content);
+        if(EnemyBuildTool.enemyBuildMenuEnabled()) buildEnemyBuildings(content);
     }
 
     /**
@@ -1570,8 +1618,8 @@ public class HudFragment{
 
     private long enemyToolSignature(){
         //block ids, team ids, the remove flag and the rotation are the only things that change the section
-        long block = TestNewFeaturesMode.enemyBlock == null ? -1 : TestNewFeaturesMode.enemyBlock.id;
-        return block * 31L + (TestNewFeaturesMode.enemyRemoving ? 7 : 0) + (TestNewFeaturesMode.enemyTeam == null ? 0 : TestNewFeaturesMode.enemyTeam.id) + control.input.rotation * 3L;
+        long block = EnemyBuildTool.enemyBlock == null ? -1 : EnemyBuildTool.enemyBlock.id;
+        return block * 31L + (EnemyBuildTool.enemyRemoving ? 7 : 0) + (EnemyBuildTool.enemyTeam == null ? 0 : EnemyBuildTool.enemyTeam.id) + control.input.rotation * 3L;
     }
 
     private void rebuildEnemyBuildings(Table section, float width){
@@ -1588,19 +1636,19 @@ public class HudFragment{
         section.table(teams -> {
             teams.left();
             teams.defaults().growX().padRight(2f).padBottom(2f).height(24f);
-            Seq<Team> teamsList = TestNewFeaturesMode.enemyTeams();
+            Seq<Team> teamsList = EnemyBuildTool.enemyTeams();
             for(int i = 0; i < teamsList.size; i++){
                 Team team = teamsList.get(i);
-                teams.button(team.localized(), Styles.flatToggleMenut, () -> TestNewFeaturesMode.enemyTeam = team)
-                    .update(b -> b.setChecked(TestNewFeaturesMode.enemyTeam == team)).get();
+                teams.button(team.localized(), Styles.flatToggleMenut, () -> EnemyBuildTool.enemyTeam = team)
+                    .update(b -> b.setChecked(EnemyBuildTool.enemyTeam == team)).get();
                 if(mobile && i % 2 == 1) teams.row();
             }
         }).width(inner).left().row();
 
         section.label(() -> {
-            Block block = TestNewFeaturesMode.enemyBlock;
-            StringBuilder text = new StringBuilder(Core.bundle.format("mode.testfeatures.buildings.team", TestNewFeaturesMode.enemyTeam.localized()));
-            text.append('\n').append(TestNewFeaturesMode.enemyRemoving
+            Block block = EnemyBuildTool.enemyBlock;
+            StringBuilder text = new StringBuilder(Core.bundle.format("mode.testfeatures.buildings.team", EnemyBuildTool.enemyTeam.localized()));
+            text.append('\n').append(EnemyBuildTool.enemyRemoving
                 ? Core.bundle.get("mode.testfeatures.buildings.removing")
                 : block == null
                 ? Core.bundle.get("mode.testfeatures.buildings.hint")
@@ -1615,7 +1663,7 @@ public class HudFragment{
             row.button(b -> {
                 b.left();
                 b.image().size(mobile ? 24f : 28f).padRight(6f).update(i -> {
-                    Block block = TestNewFeaturesMode.enemyBlock;
+                    Block block = EnemyBuildTool.enemyBlock;
                     if(block == null){
                         i.setDrawable(Icon.add);
                     }else if(block.uiIcon != null && block.uiIcon.found()){
@@ -1625,21 +1673,21 @@ public class HudFragment{
                     }
                     i.setScaling(Scaling.fit);
                 });
-                b.label(() -> TestNewFeaturesMode.enemyBlock == null
+                b.label(() -> EnemyBuildTool.enemyBlock == null
                     ? Core.bundle.get("mode.testfeatures.buildings.select")
-                    : TestNewFeaturesMode.enemyBlock.localizedName).growX().wrap();
+                    : EnemyBuildTool.enemyBlock.localizedName).growX().wrap();
             }, Styles.defaultt, () -> openCatalog(false)).growX().height(mobile ? 36f : 40f).left();
-            row.button(Icon.cancel, Styles.cleari, TestNewFeaturesMode::disarmStructureTools)
+            row.button(Icon.cancel, Styles.cleari, EnemyBuildTool::disarmStructureTools)
                 .size(mobile ? 36f : 40f).height(mobile ? 36f : 40f).left().padLeft(2f);
         }).width(inner).left().padBottom(2f).row();
 
         section.button("@mode.testfeatures.buildings.remove", Icon.cancel, Styles.cleart, () -> {
-            TestNewFeaturesMode.enemyRemoving = !TestNewFeaturesMode.enemyRemoving;
+            EnemyBuildTool.enemyRemoving = !EnemyBuildTool.enemyRemoving;
             //the remove mode is its own tool: it cannot share the cursor with a block
-            TestNewFeaturesMode.enemyBlock = null;
-        }).checked(b -> TestNewFeaturesMode.enemyRemoving).growX().left().padBottom(2f).row();
+            EnemyBuildTool.enemyBlock = null;
+        }).checked(b -> EnemyBuildTool.enemyRemoving).growX().left().padBottom(2f).row();
 
-        section.button(b -> b.add(Core.bundle.format("mode.testfeatures.buildings.clear", TestNewFeaturesMode.enemyTeam.localized())).left(),
+        section.button(b -> b.add(Core.bundle.format("mode.testfeatures.buildings.clear", EnemyBuildTool.enemyTeam.localized())).left(),
             Styles.cleart, this::clearEnemyStructures).growX().left();
     }
 
@@ -1655,7 +1703,7 @@ public class HudFragment{
         placer.name = "enemybuildplacer";
         placer.touchable = Touchable.disabled;
         placer.update(() -> placer.touchable =
-            TestNewFeaturesMode.playerBuildToolArmed() || TestNewFeaturesMode.enemyToolArmed()
+            EnemyBuildTool.playerBuildToolArmed() || EnemyBuildTool.enemyToolArmed()
             ? Touchable.enabled : Touchable.disabled);
         placer.clicked(this::placeToolAtCursor);
         //right click disarms the active tool: it also blocks aiming, which is how the normal
@@ -1665,7 +1713,7 @@ public class HudFragment{
             public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
                 if(button != KeyCode.mouseRight) return false;
 
-                TestNewFeaturesMode.disarmStructureTools();
+                EnemyBuildTool.disarmStructureTools();
                 event.stop();
                 return true;
             }
@@ -1697,37 +1745,37 @@ public class HudFragment{
 
         int x = World.toTile(Core.input.mouseWorldX()), y = World.toTile(Core.input.mouseWorldY());
 
-        if(TestNewFeaturesMode.playerBuildToolArmed()){
-            Block block = TestNewFeaturesMode.playerBuildBlock;
-            if(block != null && TestNewFeaturesMode.queuePlayerBuild(block, x, y, control.input.rotation, block.nextConfig())){
+        if(EnemyBuildTool.playerBuildToolArmed()){
+            Block block = EnemyBuildTool.playerBuildBlock;
+            if(block != null && EnemyBuildTool.queuePlayerBuild(block, x, y, control.input.rotation, block.nextConfig())){
                 block.placeSound.at(Core.input.mouseWorldX(), Core.input.mouseWorldY());
             }
             return;
         }
 
-        if(!TestNewFeaturesMode.enemyBuildMenuEnabled()) return;
+        if(!EnemyBuildTool.enemyBuildMenuEnabled()) return;
 
-        if(TestNewFeaturesMode.enemyRemoving){
+        if(EnemyBuildTool.enemyRemoving){
             Block previous = world.tile(x, y) == null ? null : world.tile(x, y).block();
-            if(TestNewFeaturesMode.removeEnemyBuilding(x, y) && previous != null){
+            if(EnemyBuildTool.removeEnemyBuilding(x, y) && previous != null){
                 previous.breakSound.at(x * tilesize, y * tilesize);
             }
             return;
         }
 
-        Block block = TestNewFeaturesMode.enemyBlock;
+        Block block = EnemyBuildTool.enemyBlock;
         if(block == null) return;
 
-        if(TestNewFeaturesMode.placeEnemyBuilding(block, TestNewFeaturesMode.enemyTeam, x, y, control.input.rotation, block.nextConfig())){
+        if(EnemyBuildTool.placeEnemyBuilding(block, EnemyBuildTool.enemyTeam, x, y, control.input.rotation, block.nextConfig())){
             block.placeSound.at(Core.input.mouseWorldX(), Core.input.mouseWorldY());
         }
     }
 
     /** Removes every structure of the armed team from the test map. */
     private void clearEnemyStructures(){
-        int removed = TestNewFeaturesMode.clearEnemyBuildings(TestNewFeaturesMode.enemyTeam);
+        int removed = EnemyBuildTool.clearEnemyBuildings(EnemyBuildTool.enemyTeam);
         ui.showInfoToast(Core.bundle.format(removed > 0 ? "mode.testfeatures.buildings.cleared" : "mode.testfeatures.buildings.none",
-            TestNewFeaturesMode.enemyTeam.localized(), removed), 3f);
+            EnemyBuildTool.enemyTeam.localized(), removed), 3f);
     }
 
     /** Opens the shared units/structures catalogue on the requested tab. */
@@ -1754,11 +1802,11 @@ public class HudFragment{
     private void drawEnemyPlan(){
         if(!state.isGame()) return;
 
-        boolean forPlayer = TestNewFeaturesMode.playerBuildToolArmed();
-        if(!forPlayer && !TestNewFeaturesMode.enemyToolArmed()) return;
+        boolean forPlayer = EnemyBuildTool.playerBuildToolArmed();
+        if(!forPlayer && !EnemyBuildTool.enemyToolArmed()) return;
 
-        Team team = forPlayer ? player.team() : TestNewFeaturesMode.enemyTeam;
-        Block block = forPlayer ? TestNewFeaturesMode.playerBuildBlock : TestNewFeaturesMode.enemyBlock;
+        Team team = forPlayer ? player.team() : EnemyBuildTool.enemyTeam;
+        Block block = forPlayer ? EnemyBuildTool.playerBuildBlock : EnemyBuildTool.enemyBlock;
 
         Tile tile = world.tileWorld(Core.input.mouseWorldX(), Core.input.mouseWorldY());
         if(tile == null) return;
