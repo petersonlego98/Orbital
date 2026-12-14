@@ -5,13 +5,19 @@ compatibility_date = "2026-11-21"
 # 100% free tier: no Durable Objects (paid), no D1 (100k writes/day cap).
 # One SSE request per client; room state lives in Worker memory.
 #
-# Optional KV namespace for durable player state used by /api/bootstrap and /api/sync.
+# Optional KV namespace for player state (fallback when Supabase is not configured) used by /api/bootstrap and /api/sync.
 # Create with `wrangler kv namespace create PLAYER_STATE`, then uncomment and fill the id:
 # [[kv_namespaces]]
 # binding = "PLAYER_STATE"
 # id = "<namespace-id>"
 #
+# Player state goes to the Supabase table public.player_states (shared with the fallback Edge
+# Functions) once SUPABASE_URL and SUPABASE_SERVICE_KEY are set; the KV namespace above is only
+# used when they are missing.
+#
 # Secrets (set with `wrangler secret put`, never commit values):
+#   SUPABASE_URL         - https://<project-ref>.supabase.co
+#   SUPABASE_SERVICE_KEY - service_role key; bypasses RLS, so it must never ship in the APK
 #   GOOGLE_CLIENT_ID     - Web OAuth client: audience for /token and for CloudSync JWT verification
 #   GOOGLE_CLIENT_SECRET - secret of that same web client (only /token needs it)
 #
@@ -20,19 +26,21 @@ compatibility_date = "2026-11-21"
 # these ids if you deploy a second Worker with the same keys.
 
 # /api/bootstrap and /api/sync, keyed by the verified Google `sub`.
+# Normal use is ~1 call per 5 min; 10/min caps one account at ~14% of the 100k/day quota.
 [[ratelimits]]
 name = "CLOUD_API_LIMITER"
 namespace_id = "1001"
   [ratelimits.simple]
-  limit = 60
+  limit = 10
   period = 60
 
 # /token, keyed by edge IP: every call triggers a Google token exchange.
+# Mobile CGNAT puts many players behind one IP, so keep some headroom for honest logins.
 [[ratelimits]]
 name = "TOKEN_LIMITER"
 namespace_id = "1002"
   [ratelimits.simple]
-  limit = 10
+  limit = 20
   period = 60
 
 # /events (long-lived SSE, weighted 10) and /event (commands, weighted 1).
@@ -44,9 +52,10 @@ namespace_id = "1003"
   period = 60
 
 # /health, root and unknown paths, keyed by edge IP.
+# Only /health and unknown paths: no legitimate client needs more.
 [[ratelimits]]
 name = "PUBLIC_LIMITER"
 namespace_id = "1004"
   [ratelimits.simple]
-  limit = 60
+  limit = 20
   period = 60

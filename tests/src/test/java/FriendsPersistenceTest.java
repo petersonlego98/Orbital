@@ -273,8 +273,9 @@ public class FriendsPersistenceTest{
     }
 
     @Test
-    void cloudSyncIsOffAndOnlyAcceptsAnExplicitOk(){
-        assertFalse(CloudSyncService.enabled, "Cloudflare/Supabase profile sync must stay off until it is switched on in code");
+    void cloudSyncIsOnAndOnlyAcceptsAnExplicitOk(){
+        //On by default; requests still need a backend URL from the opt-in service build flags.
+        assertTrue(CloudSyncService.enabled, "Cloudflare/Supabase profile sync is switched on by default");
 
         assertTrue(CloudSyncService.syncAccepted("{\"ok\":true}"));
         assertFalse(CloudSyncService.syncAccepted("{\"ok\":false}"));

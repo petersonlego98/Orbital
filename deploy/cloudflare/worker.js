@@ -6,7 +6,7 @@
  * open one long-lived SSE stream (GET /events) and post commands (POST /event).
  * One SSE connection is one Worker request, so daily request usage stays tiny.
  *
- * Also hosts POST /token: exchanges a Play Games server auth code for a Google
+ * Also hosts GET /api/bootstrap and POST /api/sync (player state in Supabase), and POST /token: exchanges a Play Games server auth code for a Google
  * ID token using the GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET Worker secrets.
  * That token is what EosIdentityBridge passes to EOS_Connect_Login.
  *
@@ -114,20 +114,66 @@ async function overLimit(env, binding, key, delta = 1){
 }
 
 /**
- * Player profile state for GET /api/bootstrap and POST /api/sync. A KV binding named
- * PLAYER_STATE makes it durable; without one the map is volatile (Worker memory only).
- * The same endpoints are implemented by the Supabase Edge Functions used as fallback.
+ * Player profile state for GET /api/bootstrap and POST /api/sync.
+ *
+ * Storage, first one configured wins:
+ *   1. Supabase table public.player_states (secrets SUPABASE_URL + SUPABASE_SERVICE_KEY): the same
+ *      rows the Supabase Edge Functions read and write, so a failover never sees another profile.
+ *   2. KV binding PLAYER_STATE (free tier: only 1,000 writes/day).
+ *   3. Worker memory: volatile, for `wrangler dev` only.
+ * Upstream failures throw, so the route answers 502 and the client fails over to the Edge Functions.
  */
 const PLAYER_STATES = new Map();
 
+function supabaseConfigured(env){
+  return Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY);
+}
+
+function supabaseFetch(env, path, init = {}){
+  const base = String(env.SUPABASE_URL).replace(/\/+$/, '');
+  return fetch(base + '/rest/v1/' + path, {
+    ...init,
+    headers: {
+      apikey: env.SUPABASE_SERVICE_KEY,
+      Authorization: 'Bearer ' + env.SUPABASE_SERVICE_KEY,
+      'Content-Type': 'application/json',
+      ...(init.headers || {})
+    }
+  });
+}
+
 async function readPlayerState(env, id){
+  if(supabaseConfigured(env)){
+    const res = await supabaseFetch(env,
+      'player_states?select=state&limit=1&player_id=eq.' + encodeURIComponent(id));
+    if(!res.ok) throw new Error('supabase_read_' + res.status);
+    const rows = await res.json();
+    return rows.length > 0 ? rows[0].state : null;
+  }
   if(env.PLAYER_STATE) return await env.PLAYER_STATE.get('player:' + id, 'json');
   return PLAYER_STATES.get(id) ?? null;
 }
 
 async function writePlayerState(env, id, state){
+  if(supabaseConfigured(env)){
+    const res = await supabaseFetch(env, 'player_states?on_conflict=player_id', {
+      method: 'POST',
+      headers: {Prefer: 'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify({player_id: id, state, updated_at: new Date().toISOString()})
+    });
+    if(!res.ok) throw new Error('supabase_write_' + res.status);
+    return;
+  }
   if(env.PLAYER_STATE) await env.PLAYER_STATE.put('player:' + id, JSON.stringify(state));
   else PLAYER_STATES.set(id, state);
+}
+
+/** Kind of Supabase key configured, read from its prefix or JWT role claim; never the key itself. */
+function supabaseKeyKind(key){
+  if(key.startsWith('sb_secret_')) return 'secret';
+  if(key.startsWith('sb_publishable_')) return 'publishable';
+  const role = jwtClaims(key)?.role;
+  return role === 'service_role' || role === 'anon' ? role : 'unknown';
 }
 
 /** @return decoded JWT claims, or null when the id token is malformed. */
@@ -271,8 +317,13 @@ export default{
       if(await overLimit(env, 'CLOUD_API_LIMITER', 'bootstrap:' + claims.sub)){
         return tooManyRequests();
       }
-      const state = await readPlayerState(env, claims.sub);
-      return jsonResponse(state ?? {});
+      try{
+        const state = await readPlayerState(env, claims.sub);
+        return jsonResponse(state ?? {});
+      }catch(e){
+        console.error('[bootstrap]', e.message);
+        return jsonResponse({error: 'storage_unavailable'}, 502);
+      }
     }
 
     if(url.pathname === '/api/sync' && request.method === 'POST'){
@@ -290,7 +341,12 @@ export default{
       const state = body && body.state;
       if(state == null) return jsonResponse({error: 'invalid_payload'}, 400);
       //The id comes from the token, never from the request body.
-      await writePlayerState(env, claims.sub, state);
+      try{
+        await writePlayerState(env, claims.sub, state);
+      }catch(e){
+        console.error('[sync]', e.message);
+        return jsonResponse({error: 'storage_unavailable'}, 502);
+      }
       return jsonResponse({ok: true});
     }
 
@@ -309,6 +365,26 @@ export default{
         return tooManyRequests();
       }
       return new Response('ok');
+    }
+
+    //Diagnostic: says which player-state store is active and whether Supabase accepts the
+    //configured URL + key. Reads zero rows, so it never exposes player data.
+    if(url.pathname === '/health/storage'){
+      if(await overLimit(env, 'PUBLIC_LIMITER', 'health:' + clientIp(request))){
+        return tooManyRequests();
+      }
+      if(!supabaseConfigured(env)){
+        return jsonResponse({storage: env.PLAYER_STATE ? 'kv' : 'memory', ok: true});
+      }
+      try{
+        const res = await supabaseFetch(env, 'player_states?select=player_id&limit=0');
+        const keyKind = supabaseKeyKind(String(env.SUPABASE_SERVICE_KEY));
+        //Only a service_role / secret key can write: RLS has no policies for anon or publishable.
+        const ok = res.ok && (keyKind === 'service_role' || keyKind === 'secret');
+        return jsonResponse({storage: 'supabase', ok, status: res.status, keyKind}, ok ? 200 : 502);
+      }catch(e){
+        return jsonResponse({storage: 'supabase', ok: false, error: 'unreachable'}, 502);
+      }
     }
 
     if(url.pathname === '/events'){

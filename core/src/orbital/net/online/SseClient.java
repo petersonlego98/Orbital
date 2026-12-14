@@ -15,8 +15,9 @@ import java.util.concurrent.BlockingQueue;
  *
  * <p>Drop-in replacement for {@link WsClient} with the same connect/send/receive/close API. A
  * long-lived GET receives newline-delimited base64 frames; commands are posted as binary bodies.
- * One SSE connection is one Cloudflare Worker request, so the free 100k requests/day cap is never
- * approached by normal play. No third-party dependency.</p>
+ * One SSE connection is one Cloudflare Worker request, but every posted command and ack is another
+ * one: commands must be batched before this is wired into gameplay, or the free 100k requests/day
+ * cap runs out within a few player-hours. No third-party dependency.</p>
  */
 public final class SseClient implements AutoCloseable{
     private final String scheme, host, eventPath, postPath;

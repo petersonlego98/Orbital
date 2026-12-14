@@ -31,8 +31,19 @@ against Google's JWKS and uses the `sub` claim as the player id, so a caller can
 overwrite another player's state. `GOOGLE_CLIENT_ID` is the expected audience. A 401 tells the
 client to request a fresh auth code via Play Games.
 
-State lives in Worker memory unless a KV namespace named `PLAYER_STATE` is bound (see
-`wrangler.toml`). The base URL used in `deploy/cloud-sync/cloud-sync.json` is
+State is stored in the Supabase table `public.player_states`, the same rows the fallback Edge
+Functions use, once both secrets below are set (the service role key comes from the Supabase
+dashboard, Project Settings → API; never put it in the APK):
+
+```
+npx wrangler secret put SUPABASE_URL          # https://<project-ref>.supabase.co
+npx wrangler secret put SUPABASE_SERVICE_KEY  # service_role key
+```
+
+Without them the Worker falls back to a KV namespace named `PLAYER_STATE` (free tier: 1,000
+writes/day), and without that to Worker memory, which is volatile and only meant for
+`wrangler dev`. A Supabase error answers 502, which makes the client fail over to the Edge
+Functions. The base URL used in `deploy/cloud-sync/cloud-sync.json` is
 `https://orbital-online.<your-subdomain>.workers.dev/api`. A Supabase Edge Function pair
 exposes the same endpoints as fallback — see `deploy/cloud-sync/README.md` and
 `supabase/README.md`.
@@ -44,10 +55,10 @@ per Cloudflare location; requires Wrangler >= 4.36.0):
 
 | Binding | Routes | Key | Budget |
 |---|---|---|---|
-| `CLOUD_API_LIMITER` | `/api/bootstrap`, `/api/sync` | verified Google `sub` | 60 / 60 s |
-| `TOKEN_LIMITER` | `/token` | edge IP | 10 / 60 s |
+| `CLOUD_API_LIMITER` | `/api/bootstrap`, `/api/sync` | verified Google `sub` | 10 / 60 s |
+| `TOKEN_LIMITER` | `/token` | edge IP | 20 / 60 s |
 | `RELAY_LIMITER` | `/events` (weight 10), `/event` (weight 1) | room + edge IP | 600 / 60 s |
-| `PUBLIC_LIMITER` | `/health`, root, unknown paths | edge IP | 60 / 60 s |
+| `PUBLIC_LIMITER` | `/health`, root, unknown paths | edge IP | 20 / 60 s |
 
 Exceeding a limit returns `429 {"error":"rate_limited"}` with `Retry-After: 60`. The
 client already treats 429 as a failover signal for CloudSync. Unauthenticated routes use

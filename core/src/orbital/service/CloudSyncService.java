@@ -30,19 +30,20 @@ public class CloudSyncService{
 
     /**
      * Master switch of the profile sync on Cloudflare Workers / Supabase ({@code /bootstrap} and
-     * {@code /sync}). OFF for now by decision of the project owner: the friend list is kept in the
-     * app's own file and in Play Games Saved Games instead (see docs/AMIGOS_HUD.md). While it is
-     * off this class sends no request at all, whatever the {@code orbital.service.cloudflare} and
-     * {@code orbital.service.supabase} build flags say.
+     * {@code /sync}). ON by default since the Worker and the Edge Functions share the Supabase table
+     * {@code player_states}. Requests still only go out when a backend URL is configured, i.e. when
+     * the {@code orbital.service.cloudflare} / {@code orbital.service.supabase} build flags are on;
+     * a fresh clone stays offline. The friend list is also kept in the app's own file and in Play
+     * Games Saved Games (see docs/AMIGOS_HUD.md); the remote copy is merged as a union.
      *
-     * <p>To turn it back on, change the default below to {@code true} (or start a desktop build
-     * with {@code -Dorbital.cloudsync.enabled=true}); nothing else was removed.</p>
+     * <p>To turn it off, start the game with {@code -Dorbital.cloudsync.enabled=false} or change the
+     * default below to {@code false}.</p>
      *
      * <p>This switch does NOT touch the token exchange Worker used by the EOS login
      * ({@code EosIdentityBridge.tokenExchangeUrl}, build key {@code orbital.eos.tokenExchangeUrl},
      * gated by {@code ServiceFlags.eos()}): online play and the online Battle Royale depend on it.</p>
      */
-    public static boolean enabled = Boolean.parseBoolean(System.getProperty("orbital.cloudsync.enabled", "false"));
+    public static boolean enabled = Boolean.parseBoolean(System.getProperty("orbital.cloudsync.enabled", "true"));
     private static final String KEY_LAST_BOOTSTRAP = "cloud-last-bootstrap";
     private static final String KEY_CACHED_STATE = "cloud-cached-state";
     /** Token subject the cached state belongs to: another account never inherits it. */
