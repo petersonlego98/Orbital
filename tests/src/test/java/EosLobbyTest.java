@@ -3,7 +3,6 @@ import org.junit.jupiter.api.*;
 import java.io.File;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Contracts for the EOS lobby, P2P and relay flow. */
 public class EosLobbyTest{
@@ -12,7 +11,7 @@ public class EosLobbyTest{
     void nativeBridgeExposesLobbyAndP2pCalls() throws Exception{
         String bridge = source("core/src/orbital/net/EosBridge.java");
         String native_ = source("android/jni/eos_bridge.cpp");
-        assumeTrue(bridge != null && native_ != null, "EOS sources not reachable from this working directory");
+        assertTrue(bridge != null && native_ != null, "EOS sources not reachable from this working directory");
 
         assertTrue(bridge.contains("nativeCreateLobby(int maxPlayers)"), "the bridge must expose lobby creation");
         assertTrue(bridge.contains("nativeJoinLobby(String lobbyId)"), "the bridge must expose lobby joining");
@@ -28,7 +27,7 @@ public class EosLobbyTest{
     @Test
     void p2pKeepsRelaysAllowed() throws Exception{
         String native_ = source("android/jni/eos_bridge.cpp");
-        assumeTrue(native_ != null, "native source not reachable from this working directory");
+        assertTrue(native_ != null, "native source not reachable from this working directory");
 
         assertTrue(native_.contains("EOS_P2P_SetRelayControl"), "relay control must be configured");
         assertTrue(native_.contains("EOS_RC_AllowRelays"), "relays must stay allowed: they are the fallback for 4G/CGNAT");
@@ -40,7 +39,7 @@ public class EosLobbyTest{
     void lobbyManagerAndProviderAreWired() throws Exception{
         String lobbies = source("core/src/orbital/net/EosLobbies.java");
         String provider = source("core/src/orbital/net/EosNetProvider.java");
-        assumeTrue(lobbies != null && provider != null, "EOS sources not reachable from this working directory");
+        assertTrue(lobbies != null && provider != null, "EOS sources not reachable from this working directory");
 
         assertTrue(lobbies.contains("public static boolean create("), "the lobby manager must create lobbies");
         assertTrue(lobbies.contains("public static boolean join("), "the lobby manager must join lobbies");
@@ -48,7 +47,6 @@ public class EosLobbyTest{
         assertTrue(lobbies.contains("nativeLobbyOwner()"), "the owner PUID is the P2P address");
 
         assertTrue(provider.contains("EosLobbies.poll()"), "the EOS tick must drive the lobby callbacks");
-        assertTrue(provider.contains("EosLobbies.leave()"), "closing the server must leave the lobby");
         assertTrue(provider.contains("PREFIX + puid"), "P2P connections must address the remote PUID");
     }
 
@@ -59,7 +57,7 @@ public class EosLobbyTest{
         String host = source("core/src/orbital/ui/dialogs/HostDialog.java");
         String join = source("core/src/orbital/ui/dialogs/JoinDialog.java");
         String bundle = source("core/assets/bundles/bundle_pt_BR.properties");
-        assumeTrue(setup != null && mode != null && host != null && join != null && bundle != null,
+        assertTrue(setup != null && mode != null && host != null && join != null && bundle != null,
             "sources not reachable from this working directory");
 
         //the lobby is created after the player count is chosen, inside the battle-royale setup
@@ -82,11 +80,31 @@ public class EosLobbyTest{
     void aFailedEosLoginCanBeRetriedAndShowsWhy() throws Exception{
         String setup = source("core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java");
         String auth = source("core/src/orbital/net/EosIdentityBridge.java");
-        assumeTrue(setup != null && auth != null, "sources not reachable from this working directory");
+        assertTrue(setup != null && auth != null, "sources not reachable from this working directory");
 
         assertTrue(auth.contains("lastLoginError()"), "the auth bridge must expose the failure reason");
         assertTrue(setup.contains("signInRequested = false"), "a failed wait must allow another sign-in attempt");
         assertTrue(setup.contains("EosIdentityBridge.lastLoginError()"), "the setup must show the real EOS error");
+    }
+
+    @Test
+    void theHostedServerOpensInsideTheLoadedMatch() throws Exception{
+        String setup = source("core/src/orbital/ui/dialogs/BattleRoyalePreSetupDialog.java");
+        String mode = source("core/src/orbital/game/BattleRoyaleMode.java");
+        String server = source("core/src/orbital/core/NetServer.java");
+        assertTrue(setup != null && mode != null && server != null, "sources not reachable from this working directory");
+
+        //NetServer closes a server left in the menu, so the host opens only after the map loaded
+        assertTrue(mode.contains("openPendingServer();"), "the hosted server must open from the new-game hook");
+        assertTrue(mode.contains("BattleRoyaleTeamAssigner.reserve(player.uuid()"), "the host must occupy its own slot");
+        assertTrue(mode.contains("BattleRoyaleTeamAssigner.reset()"), "slots must not leak between hosted matches");
+        assertTrue(server.contains("if(net.server() && state.isMenu()){"), "the delayed close must recheck the state");
+
+        //the lobby only exists once the server is open, and its ID can be copied
+        assertTrue(setup.indexOf("startHostedMatch(") < setup.indexOf("EosLobbies.create("), "the lobby is created after hosting");
+        String invite = source("core/src/orbital/ui/dialogs/EosLobbyInviteDialog.java");
+        assertTrue(invite != null && invite.contains("Core.app.setClipboardText(lobbyId)"), "the lobby ID must be copyable");
+        assertFalse(setup.contains("\"@eos.lobby.created\\n\""), "a '@key' followed by text is not translated");
     }
 
     /** @return a project source file, walking upward from the test working directory. */

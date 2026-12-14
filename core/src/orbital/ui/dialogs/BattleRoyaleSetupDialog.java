@@ -8,6 +8,7 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.Seq;
 import arc.util.*;
+import orbital.content.UnitTypes;
 import orbital.entities.units.*;
 import orbital.game.*;
 import orbital.gen.*;
@@ -70,11 +71,13 @@ public class BattleRoyaleSetupDialog extends BaseDialog{
     private void buildUnitStep(){
         body.add("@mode.battleRoyale.setup.unit").style(Styles.outlineLabel).left().padBottom(4f).row();
         body.add("@mode.battleRoyale.setup.unit.hint").color(Color.lightGray).left().wrap()
+            .visible(() -> !tutorialSeen())
             .width(contentWidth() - 24f).padBottom(8f).row();
 
         //Fit every airframe on one screen. The old fixed 64px cells inside a ScrollPane needed a
         //scrollbar on smaller displays; cell size now adapts to both width and available height.
-        Seq<UnitType> types = TestNewFeaturesMode.aerialTypes();
+        //the hidden terminus boss is a Novidades-only pick; it cannot be a battle royale hull
+        Seq<UnitType> types = TestNewFeaturesMode.aerialTypes().select(type -> type != UnitTypes.terminusBroodmother);
         int count = types.size;
         float availableWidth = contentWidth() - 24f;
         float availableHeight = Math.max(150f, Core.graphics.getHeight() / Scl.scl(1f) - 220f);
@@ -106,7 +109,7 @@ public class BattleRoyaleSetupDialog extends BaseDialog{
                 grid.row();
             }
         }
-        body.add(grid).center().row();
+        body.add(grid).center().name(BattleRoyaleTutorial.hullsName).row();
 
         buttons.button("@mode.testfeatures.setup.next", Icon.right, () -> {
             if(picked == null || !BattleRoyaleMode.selectUnit(picked)){
@@ -115,7 +118,7 @@ public class BattleRoyaleSetupDialog extends BaseDialog{
             }
             step = 1;
             rebuild();
-        }).disabled(button -> picked == null);
+        }).disabled(button -> picked == null).name(BattleRoyaleTutorial.nextName);
     }
 
     /** Step 2: hand the hull to the match. Last team with living units wins. */
@@ -124,6 +127,7 @@ public class BattleRoyaleSetupDialog extends BaseDialog{
 
         body.add("@mode.battleRoyale.setup.battle").style(Styles.outlineLabel).left().padBottom(4f).row();
         body.add("@mode.battleRoyale.setup.battle.hint").color(Color.lightGray).left().wrap()
+            .visible(() -> !tutorialSeen())
             .width(contentWidth() - 24f).padBottom(12f).row();
 
         if(unit != null){
@@ -138,12 +142,19 @@ public class BattleRoyaleSetupDialog extends BaseDialog{
         });
         buttons.button("@mode.battleRoyale.setup.start", Icon.play, () -> {
             if(BattleRoyaleMode.beginBattle()){
+                //the wizard stays (a hull must be picked every match), its teaching hints do not
+                Core.settings.put("orbital.battleroyale-tutorial-done", true);
                 hide();
                 ui.showInfoToast(Core.bundle.get("mode.battleRoyale.setup.started"), 4f);
             }else{
                 ui.showInfoToast(Core.bundle.get("mode.battleRoyale.setup.invalid"), 3f);
             }
-        }).disabled(button -> unit == null);
+        }).disabled(button -> unit == null).name(BattleRoyaleTutorial.startName);
+    }
+
+    /** @return whether the player has already finished this setup once (hints shown only then) */
+    private static boolean tutorialSeen(){
+        return Core.settings.getBool("orbital.battleroyale-tutorial-done", false);
     }
 
     private static int supportCount(Unit unit){

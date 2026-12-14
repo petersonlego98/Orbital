@@ -5,6 +5,7 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.graphics.gl.*;
 import arc.math.*;
+import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
@@ -43,6 +44,24 @@ public class LogicDisplay extends Block{
     ;
 
     public static final Seq<LogicDisplayBuild> displays = new Seq<>(false);
+    /** Terminal green of the simplified space-scan overlay. */
+    public static final Color scanGreen = Color.valueOf("00ff41");
+    /** Blue of the offline status shown when no other player is connected. */
+    public static final Color scanOfflineBlue = Color.valueOf("35c4ff");
+
+    /** @return how many players besides the local one are currently connected. */
+    public static int onlinePlayerCount(){
+        int count = 0;
+        for(Player player : Groups.player){
+            if(!player.isLocal()) count++;
+        }
+        return count;
+    }
+
+    /** Border/text color of the monitor status: green while anyone else is online, blue when alone. */
+    public static Color onlineStatusColor(int otherPlayers){
+        return otherPlayers > 0 ? scanGreen : scanOfflineBlue;
+    }
     /** When the content type of a draw command is this number, it counts as a display. */
     public static final int displayDrawType = 30;
 
@@ -93,6 +112,10 @@ public class LogicDisplay extends Block{
         public long operations;
         public int index = -1;
         public boolean processing = false;
+        //simplified space-scan overlay cache (see docs/ESCANEAMENTO_ESPACIAL.md)
+        public @Nullable LogicBlock.LogicBuild cachedScanner;
+        public int scanCheck;
+        public int cachedOnline;
 
         @Override
         public void draw(){
@@ -111,6 +134,39 @@ public class LogicDisplay extends Block{
                 }
             });
             Draw.blend();
+
+            //monitor status on the screen itself: online count in green, plain offline in blue;
+            //the scan progress bar stays at the bottom while a scan runs on this team
+            if(buffer != null){
+                if((scanCheck++ % 30) == 0){
+                    cachedScanner = LogicBlock.findScanner(team);
+                    cachedOnline = onlinePlayerCount();
+                }
+                float w = buffer.getWidth() * scaleFactor * Draw.scl, h = buffer.getHeight() * scaleFactor * Draw.scl;
+                Color statusColor = onlineStatusColor(cachedOnline);
+                Draw.color(statusColor);
+                Lines.stroke(2f);
+                Lines.rect(x - w / 2f, y - h / 2f, w, h);
+
+                var scanner = cachedScanner;
+                if(scanner != null && scanner.isValid()){
+                    Fill.rect(x - w / 2f + 2f, y - h / 2f + 2f, (w - 4f) * scanner.scanProgress(), 5f);
+                }
+
+                //status text centered over the lower third of the screen
+                String status = cachedOnline > 0
+                    ? Core.bundle.format("scan.monitor.online", cachedOnline)
+                    : Core.bundle.get("scan.monitor.offline");
+                Font font = Fonts.outline;
+                boolean ints = font.usesIntegerPositions();
+                font.getData().setScale(0.3f);
+                font.setUseIntegerPositions(false);
+                font.setColor(statusColor);
+                font.draw(status, x - w / 2f, y - h / 2f + h * 0.3f, w, Align.center, false);
+                font.getData().setScale(1f);
+                font.setUseIntegerPositions(ints);
+                Draw.color();
+            }
         }
 
         @Override
@@ -126,6 +182,22 @@ public class LogicDisplay extends Block{
         @Override
         public boolean drawable(LExecutor exec){
             return isValid() && (exec.privileged || (team == exec.team && !privileged));
+        }
+
+        //simplified monitor menu: online status first, scan state as the second line
+        @Override
+        public void buildConfiguration(Table table){
+            table.label(() -> {
+                int online = onlinePlayerCount();
+                String status = online > 0
+                    ? Core.bundle.format("scan.monitor.online", online)
+                    : Core.bundle.get("scan.monitor.offline");
+                var scanner = LogicBlock.findScanner(team);
+                if(scanner == null) return status + "\n" + Core.bundle.get("scan.monitor.idle");
+                if(scanner.scanning()) return status + "\n" + Core.bundle.format("scan.monitor.scanning", (int)(scanner.scanProgress() * 100));
+                String player = scanner.scanTargetPlayer.isEmpty() ? Core.bundle.get("scan.none") : scanner.scanTargetPlayer;
+                return status + "\n" + Core.bundle.format("scan.monitor.done", scanner.scanTargetSectorId, player);
+            }).update(l -> l.setColor(onlineStatusColor(onlinePlayerCount())));
         }
 
         @Override

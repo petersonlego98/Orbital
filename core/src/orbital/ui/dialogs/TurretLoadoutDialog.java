@@ -65,6 +65,8 @@ public class TurretLoadoutDialog extends BaseDialog{
     private final Seq<Table> slotBoxes = new Seq<>();
     /** slots the catalogue can no longer fill, in slot order; kept so a repaint restores them */
     private boolean[] lockedSlots = {};
+    /** trailing spacer that pads a short rail to the viewport height (see the rail update) */
+    private @Nullable Cell<Element> railSpacer;
     /** slot highlighted by the drag in progress, -1 when none */
     private int hoverSlot = -1;
     /** colour selector group (swatch + button); visible only while a wall plate is installed */
@@ -164,6 +166,16 @@ public class TurretLoadoutDialog extends BaseDialog{
         //would otherwise be centred inside it and stick out of both sides.
         rail = columns.pane(t -> t.left().add(slots = new Table()).growX().top().left()).growY()
             .width(slotWidth() + railScrollWidth()).scrollX(false).get();
+        //a short loadout is shorter than the rail viewport, and the pane then leaves the
+        //content floating mid-pane; the spacer row added at the end of rebuildSlots pads the
+        //rail to exactly the viewport height (the rail itself is top-aligned), pinning the
+        //slots to the top on every screen size without making the pane scrollable
+        rail.update(() -> {
+            if(slots != null && railSpacer != null){
+                float base = slots.getPrefHeight() - railSpacer.prefHeight();
+                railSpacer.height(Math.max(0f, rail.getHeight() - base));
+            }
+        });
 
         //the bottom row is intentionally empty: close and back live in the header only
         addCloseListener();
@@ -681,6 +693,11 @@ public class TurretLoadoutDialog extends BaseDialog{
             : Core.bundle.get("weapon.module.slot.hint");
         slots.add(hint).width(slotWidth() - 12f).color(armedSlot >= 0 ? Pal.accent : Color.lightGray)
             .left().wrap().fontScale(0.9f).row();
+
+        //trailing spacer: the rail update grows it so a short loadout fills the viewport
+        //height exactly instead of floating mid-pane (see the constructor)
+        railSpacer = slots.add(new Element()).height(0f);
+        slots.row();
     }
 
     /**

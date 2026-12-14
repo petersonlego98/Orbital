@@ -1,6 +1,10 @@
 import arc.Core;
 import orbital.content.*;
 import orbital.game.*;
+import orbital.gen.Sounds;
+import orbital.ui.Friends;
+import orbital.world.blocks.logic.LogicBlock;
+import orbital.world.blocks.logic.LogicDisplay;
 import orbital.ui.dialogs.TestFeaturesCatalogDialog;
 import orbital.world.*;
 import org.junit.jupiter.api.*;
@@ -72,7 +76,8 @@ public class TestNewFeaturesModeTest{
         assertFalse(types.isEmpty());
         for(var type : types){
             assertTrue(type.flying);
-            assertFalse(type.isHidden());
+            //the only hidden exception is the terminus boss, listed for showcase testing
+            assertTrue(!type.isHidden() || type == UnitTypes.terminusBroodmother, type.name + " is hidden but listed");
         }
     }
 
@@ -131,6 +136,13 @@ public class TestNewFeaturesModeTest{
             assertTrue(hasCoal, "quadrant " + i + " must contain its own mineable coal");
         }
 
+        //the space-scan example sits by the player core, already receiving
+        var micro = world.tile(68, 66).build;
+        assertNotNull(micro, "scan example micro-processor is missing");
+        assertEquals(Blocks.microProcessor, micro.block);
+        assertTrue(((LogicBlock.LogicBuild)micro).scanStartMillis > 0, "scan example must start already scanning");
+        assertEquals(Blocks.logicDisplay, world.tile(71, 66).build.block, "scan example logic monitor is missing");
+
         //The terrain is natural, not a flat green plane: several distinct floors and liquids.
         Set<Block> floors = new HashSet<>();
         boolean hasLiquid = false;
@@ -164,6 +176,153 @@ public class TestNewFeaturesModeTest{
         assertFalse(UnitTypes.zenith.isHidden(), "Zenith must not be hidden");
         assertTrue(TestNewFeaturesMode.aerialTypes().contains(UnitTypes.zenith),
             "Zenith is missing from the tablet unit catalogue");
+        assertTrue(TestNewFeaturesMode.aerialTypes().contains(UnitTypes.terminusBroodmother),
+            "the terminus boss is missing from the tablet unit catalogue");
+        //3 copied eclipse weapons + 2 claw lances + 2 pod missile racks
+        assertTrue(UnitTypes.terminusBroodmother.weapons.size >= 7,
+            "the terminus boss must carry its custom donor weapons, got " + UnitTypes.terminusBroodmother.weapons.size);
+        assertTrue(UnitTypes.terminusBroodmother.weapons.contains(w -> w.bullet != null && w.bullet.lifetime == 160f && w.reload == 155f),
+            "the boss lances must keep the vela firing time (160-tick beam, 155 reload)");
+        assertTrue(UnitTypes.terminusBroodmother.weapons.contains(w -> w.bullet != null && w.bullet.splashDamage >= 100f),
+            "the boss flak shells must carry the exaggerated splash");
+        assertTrue(UnitTypes.terminusBroodmother.weapons.contains(w -> w.bullet != null && w.bullet.hitShake >= 10f && w.bullet.hitVibrate > 0f && w.bullet.hitSound == Sounds.bossBoom),
+            "the boss shells must kick the screen, buzz the phone and boom on impact");
+        assertFalse(TestNewFeaturesMode.takeControl(null), "taking control of nothing must fail");
+        TestNewFeaturesMode.testShoot = true;
+        assertTrue(TestNewFeaturesMode.testShoot, "the shoot toggle must latch on");
+        TestNewFeaturesMode.testShoot = false;
+
+        //space scan timing: 30 real minutes, signal boost caps the rest at 60s
+        long start = 1_000_000L, half = start + LogicBlock.scanDurationMillis / 2;
+        assertEquals(0f, LogicBlock.scanProgress(0, 0, half), 0.001f);
+        assertEquals(0f, LogicBlock.scanProgress(start, 0, start), 0.001f);
+        assertEquals(0.5f, LogicBlock.scanProgress(start, 0, half), 0.01f);
+        assertEquals(1f, LogicBlock.scanProgress(start, 0, start + LogicBlock.scanDurationMillis), 0.001f);
+        long boostAt = start + LogicBlock.scanDurationMillis - 120_000L;
+        assertEquals(1f, LogicBlock.scanProgress(start, boostAt, boostAt + LogicBlock.scanBoostMillis), 0.001f);
+        assertTrue(LogicBlock.scanProgress(start, boostAt, boostAt + 30_000L) < 1f, "boost must not finish instantly");
+
+        //target: first connected other player wins; alone means nobody
+        assertEquals("amigo", LogicBlock.pickScanTargetPlayer(java.util.List.of("eu", "amigo", "outro"), "eu"));
+        assertEquals("", LogicBlock.pickScanTargetPlayer(java.util.List.of("eu"), "eu"));
+        assertEquals("", LogicBlock.pickScanTargetPlayer(java.util.List.of(), "eu"));
+
+        //monitor status color: green with players online, blue when alone
+        assertSame(LogicDisplay.scanGreen, LogicDisplay.onlineStatusColor(2));
+        assertSame(LogicDisplay.scanOfflineBlue, LogicDisplay.onlineStatusColor(0));
+
+        //Two slots per level of the highest-level micro-processor.
+        assertEquals(2, Friends.slotsFor(0));
+        assertEquals(2, Friends.slotsFor(1));
+        assertEquals(6, Friends.slotsFor(3));
+        var friendList = new arc.struct.Seq<Friends.Friend>();
+        friendList.add(new Friends.Friend("Ana"));
+        friendList.add(new Friends.Friend("bruno"));
+        var connected = new arc.struct.Seq<String>();
+        connected.add("eu");
+        connected.add("BRUNO");
+        connected.add("carlos");
+        assertTrue(Friends.isOnline("bruno", connected));
+        assertFalse(Friends.isOnline("ana", connected));
+        assertEquals(1, Friends.onlineCount(friendList, connected, new String[0]));
+        assertTrue(Friends.canAdd(friendList, Friends.slotsFor(2)));
+        assertFalse(Friends.canAdd(friendList, Friends.slotsFor(1)));
+        //a captured PUID in the current lobby counts as online even without a name match here
+        var puidFriend = new Friends.Friend("puid-ana", "Ana");
+        assertTrue(Friends.isOnline(puidFriend, connected, new String[]{"puid-ana"}));
+        assertFalse(Friends.isOnline(puidFriend, connected, new String[]{"puid-outro"}));
+        //once a PUID is linked the name alone proves nothing: a namesake in the match does not count
+        var puidBruno = new Friends.Friend("puid-bruno", "bruno");
+        assertFalse(Friends.isOnline(puidBruno, connected, new String[0]));
+        assertTrue(Friends.isOnline(puidBruno, connected, new String[]{"puid-bruno"}));
+
+        //favorite survives a save/load round-trip
+        //the list now also lives in friends.txt, which outlives a test run: start from an empty one
+        Friends.clear();
+        var favFriend = new Friends.Friend("FavAmigo");
+        favFriend.favorite = true;
+        var favList = new arc.struct.Seq<Friends.Friend>();
+        favList.add(favFriend);
+        Friends.save(favList);
+        assertTrue(Friends.load().contains(f -> f.name.equals("FavAmigo") && f.favorite), "favorite flag must persist");
+
+        //cloud merge unions by name/PUID and keeps the freshest last-seen
+        var remote = new arc.struct.Seq<Friends.Friend>();
+        var remoteAna = new Friends.Friend("puid-ana", "ana");
+        remoteAna.lastSeenMillis = 123456L;
+        remote.add(remoteAna);
+        remote.add(new Friends.Friend("carlos"));
+        Friends.mergeRemote(remote);
+        var merged = Friends.load();
+        assertTrue(Friends.containsIgnoreCase(merged, "carlos"), "merge must add the remote-only friend");
+        assertTrue(merged.contains(f -> f.name.equalsIgnoreCase("ana") && f.puid.equals("puid-ana") && f.lastSeenMillis == 123456L),
+            "merge must fill PUID and last-seen on the matched friend");
+
+        //voice/chat packets are peeled off by magic; plain game bytes are left untouched
+        var chatPacket = java.nio.ByteBuffer.wrap(concatBytes(orbital.net.FriendsChat.magic, "oi".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertTrue(orbital.net.FriendsChat.tryReceive("puid-ana", chatPacket));
+        assertEquals(1, orbital.net.FriendsChat.history("puid-ana").size);
+        var voicePacket = java.nio.ByteBuffer.wrap(concatBytes(orbital.net.VoiceChat.magic, new byte[]{1, 2, 3}));
+        assertTrue(orbital.net.VoiceChat.tryReceive("puid-ana", voicePacket));
+        var gamePacket = java.nio.ByteBuffer.wrap(new byte[]{9, 9, 9, 9, 9, 9, 9, 9, 9});
+        assertFalse(orbital.net.FriendsChat.tryReceive("puid-ana", gamePacket));
+
+        //emoji display: known emoji become shortcodes, plain text is untouched
+        assertEquals("oi :fire:!", Friends.displayText("oi 🔥!"));
+        //the atlas segmenter splits emoji codepoints out for pictographic drawing
+        var segments = orbital.ui.EmojiAtlas.segment("oi 🔥!");
+        assertEquals(3, segments.size);
+        assertEquals("oi ", segments.get(0));
+        assertEquals(0x1F525, segments.get(1));
+        assertEquals("!", segments.get(2));
+        assertEquals(":heart:", Friends.displayText("❤️"));
+        assertEquals("sem emoji", Friends.displayText("sem emoji"));
+        assertEquals(0, gamePacket.position(), "non-chat packets must not be consumed");
+
+        //chat history persists locally only: reload from settings, export to a text file
+        orbital.net.FriendsChat.addHistory("puid-ana", "linha salva 🔥");
+        orbital.net.FriendsChat.flush();
+        orbital.net.FriendsChat.clearMemory();
+        assertTrue(orbital.net.FriendsChat.history("puid-ana").contains(m -> m.text.equals("linha salva 🔥")), "history must reload from local settings");
+        var exported = orbital.net.FriendsChat.export("puid-ana", "Ana");
+        assertNotNull(exported);
+        assertTrue(exported.file().isFile(), "export must create the text file");
+        orbital.net.FriendsChat.clear();
+
+        //v2 packets: text with reply link, reactions tally once per sender
+        var textPacket = orbital.net.FriendsChat.textPacket(77, 42, "oi react");
+        assertTrue(orbital.net.FriendsChat.tryReceive("puid-ana", java.nio.ByteBuffer.wrap(textPacket)));
+        var received = orbital.net.FriendsChat.history("puid-ana");
+        assertEquals(1, received.size);
+        assertEquals(77, received.get(0).id);
+        assertEquals(42, received.get(0).replyTo);
+        var reactPacket = orbital.net.FriendsChat.reactionPacket(77, 1, true);
+        assertTrue(orbital.net.FriendsChat.tryReceive("puid-ana", java.nio.ByteBuffer.wrap(reactPacket)));
+        assertTrue(orbital.net.FriendsChat.tryReceive("puid-ana", java.nio.ByteBuffer.wrap(reactPacket)));
+        assertEquals(1, received.get(0).reactionCounts[1]);
+        assertEquals(1, orbital.net.FriendsChat.totalUnread());
+        orbital.net.FriendsChat.clear();
+
+        //offline queue: message waits pending locally, survives a reload, flush cannot deliver without a route
+        var queuedFriend = new Friends.Friend("Fora");
+        var queued = orbital.net.FriendsChat.queueMessage(Friends.convKey(queuedFriend), "te mando depois", 0);
+        assertTrue(queued.pending);
+        assertEquals(1, orbital.net.FriendsChat.pendingCount());
+        orbital.net.FriendsChat.flush();
+        orbital.net.FriendsChat.saveNow();
+        orbital.net.FriendsChat.clearMemory();
+        var reloaded = orbital.net.FriendsChat.history(Friends.convKey(queuedFriend));
+        assertEquals(1, reloaded.size);
+        assertTrue(reloaded.get(0).pending, "queued message must stay pending while offline");
+        assertEquals("te mando depois", reloaded.get(0).text);
+        orbital.net.FriendsChat.clear();
+    }
+
+    private static byte[] concatBytes(byte[] a, byte[] b){
+        byte[] out = new byte[a.length + b.length];
+        System.arraycopy(a, 0, out, 0, a.length);
+        System.arraycopy(b, 0, out, a.length, b.length);
+        return out;
     }
 
     @Test

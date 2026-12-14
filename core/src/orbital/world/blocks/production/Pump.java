@@ -6,6 +6,7 @@ import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.util.*;
 import orbital.game.*;
+import orbital.gen.*;
 import orbital.logic.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -151,14 +152,24 @@ public class Pump extends LiquidBlock{
             }
         }
 
+        /** Whether a neighbouring pipe/tank accepts this liquid: pumps and extractors only run dry-proof with an outlet connected. */
+        public boolean hasLiquidOutlet(Liquid liquid){
+            if(liquid == null) return false;
+            for(Building other : proximity){
+                Building dest = other.getLiquidDestination(self(), liquid);
+                if(dest != null && dest.block.hasLiquids && dest.acceptLiquid(self(), liquid)) return true;
+            }
+            return false;
+        }
+
         @Override
         public boolean shouldConsume(){
-            return liquidDrop != null && liquids.get(liquidDrop) < liquidCapacity - 0.01f && enabled;
+            return liquidDrop != null && hasLiquidOutlet(liquidDrop) && liquids.get(liquidDrop) < liquidCapacity - 0.01f && enabled;
         }
 
         @Override
         public void updateTile(){
-            if(efficiency > 0 && liquidDrop != null){
+            if(efficiency > 0 && liquidDrop != null && hasLiquidOutlet(liquidDrop)){
                 float maxPump = Math.min(liquidCapacity - liquids.get(liquidDrop), amount * pumpAmount * edelta());
                 liquids.add(liquidDrop, maxPump);
 

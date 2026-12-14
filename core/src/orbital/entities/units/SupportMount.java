@@ -232,7 +232,7 @@ public class SupportMount{
 
         //unit.shield is shared state: never clear a pool owned by a native ability or by
         //another active installed force module.
-        if(unit.type != null && unit.type.hasNativeSupport(SupportModuleCategory.force)) return;
+        if(orbital.game.BattleRoyaleMode.nativeSupport(unit.type, SupportModuleCategory.force)) return;
         if(unit.supportMounts != null){
             for(SupportMount other : unit.supportMounts){
                 if(other != null && other != this && other.active && other.ability instanceof ForceFieldAbility) return;

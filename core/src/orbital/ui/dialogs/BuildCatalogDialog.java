@@ -12,8 +12,8 @@ import arc.struct.*;
 import arc.util.*;
 import orbital.content.Blocks;
 import orbital.game.ExpeditionClock;
+import orbital.game.CampaignConstruction;
 import orbital.game.GlobalInventory;
-import orbital.game.TestNewFeaturesMode;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -32,6 +32,7 @@ import static orbital.Vars.*;
  * as the player's build tool and closes the menu so the map stays clear.</p>
  */
 public class BuildCatalogDialog extends BaseDialog{
+    private final Table preview = new Table(), cats = new Table();
     private final Table list = new Table();
     private final ScrollPane pane;
     private final Table[] categoryCards = new Table[Category.all.length];
@@ -55,36 +56,7 @@ public class BuildCatalogDialog extends BaseDialog{
             header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
         }).growX().row();
 
-        //one aligned row of filters, each with its icon and name; no per-frame updates, which
-        //otherwise rechecked every icon and made the catalogue jitter while scrolling
-        cont.table(cats -> {
-            cats.top().left();
-            int shown = 0;
-            for(Category cat : Category.all){
-                //turret and defense are module-only in this fork
-                if(cat == Category.turret || cat == Category.defense) continue;
-                final Category picked = cat;
-                Table filter = new Table(border(picked == category ? Pal.accent : Pal.gray));
-                filter.touchable = Touchable.enabled;
-                filter.addListener(new ClickListener(){
-                    @Override
-                    public void clicked(InputEvent event, float x, float y){
-                        selectCategory(picked);
-                    }
-                });
-                Image icon = new Image(ui.getIcon(cat.name()));
-                icon.touchable = Touchable.disabled;
-                filter.add(icon).size(40f).row();
-                filter.label(() -> Core.bundle.get("category." + picked.name(), picked.name())
-                        .replace("/", "\n"))
-                    .style(Styles.outlineLabel).fontScale(0.6f).center()
-                    .width(122f).height(38f);
-                cats.add(filter).width(130f).pad(2f);
-                categoryCards[picked.ordinal()] = filter;
-                //three per row gives each full name room without splitting words
-                if(++shown % 3 == 0) cats.row();
-            }
-        }).growX().row();
+        cont.add(cats).growX().row();
 
         cont.table(t -> {
             t.image(Icon.zoom).padRight(8f);
@@ -93,6 +65,8 @@ public class BuildCatalogDialog extends BaseDialog{
                 rebuild();
             }).growX().maxTextLength(maxNameLength).get().setMessageText("@players.search");
         }).growX().pad(4f).padBottom(10f).row();
+
+        cont.add(preview).growX().row();
 
         //the catalogue scrolls by touch, but the visible scrollbar strip is removed
         ScrollPane.ScrollPaneStyle paneStyle = new ScrollPane.ScrollPaneStyle(Styles.smallPane);
@@ -106,9 +80,43 @@ public class BuildCatalogDialog extends BaseDialog{
         onResize(this::rebuild);
     }
 
+    private void refreshFilters(){
+        cats.clearChildren();
+        java.util.Arrays.fill(categoryCards, null);
+        cats.top().left();
+        int shown = 0;
+        for(Category cat : Category.all){
+            //Only show module categories if this sector has a placeable block in them.
+            if((cat == Category.turret || cat == Category.defense) && !content.blocks().contains(b -> b.category == cat && CampaignConstruction.listed(b))) continue;
+            final Category picked = cat;
+            Table filter = new Table(border(picked == category ? Pal.accent : Pal.gray));
+            filter.touchable = Touchable.enabled;
+            filter.addListener(new ClickListener(){
+                @Override
+                public void clicked(InputEvent event, float x, float y){
+                    selectCategory(picked);
+                }
+            });
+            Image icon = new Image(ui.getIcon(cat.name()));
+            icon.touchable = Touchable.disabled;
+            filter.add(icon).size(40f).row();
+            filter.label(() -> Core.bundle.get("category." + picked.name(), picked.name())
+                    .replace("/", "\n"))
+                .style(Styles.outlineLabel).fontScale(0.6f).center()
+                .width(122f).height(38f);
+            cats.add(filter).width(130f).pad(2f);
+            categoryCards[picked.ordinal()] = filter;
+            //three per row gives each full name room without splitting words
+            if(++shown % 3 == 0) cats.row();
+        }
+        if(categoryCards[category.ordinal()] == null) selectCategory(Category.power);
+    }
+
     /** Opens the catalogue with the player's current build category. */
     @Override
     public Dialog show(){
+        CampaignConstruction.refresh();
+        refreshFilters();
         rebuild();
         Dialog result = super.show();
         //the pane width is only known after layout; rebuild only when it actually changed
@@ -119,6 +127,7 @@ public class BuildCatalogDialog extends BaseDialog{
     }
 
     private void rebuild(){
+        preview.clearChildren();
         list.clear();
         list.top().left().margin(10f);
 
@@ -127,10 +136,15 @@ public class BuildCatalogDialog extends BaseDialog{
         float width = pane.getWidth();
         if(width <= 1f) width = list.getWidth();
         if(width <= 1f) width = Core.graphics.getWidth() - Scl.scl(80f);
-        float[] layout = TestFeaturesCatalogDialog.catalogGridLayout(width / scale,
-            mobile ? 132f : 124f, 0f);
+        //Both list margins and the two pads around each card occupy pane width.
+        float available = Math.max(1f, width / scale - 20f);
+        float preferred = mobile ? 132f : 124f;
+        float[] layout = TestFeaturesCatalogDialog.catalogGridLayout(available, preferred + 4f, 0f);
         int columns = (int)layout[0];
-        float cell = layout[1];
+        //at most four columns on mobile: five squeezed the card names under the info button
+        //and broke long block names mid-word at phone widths
+        if(mobile) columns = Math.min(columns, 4);
+        float cell = Math.max(1f, Math.min((float)Math.floor(available / columns) - 4f, TestFeaturesCatalogDialog.maxCell));
 
         //the category icons are a real filter: only the chosen category is listed
         Seq<Block> blocks = new Seq<>();
@@ -160,29 +174,42 @@ public class BuildCatalogDialog extends BaseDialog{
         entry.addListener(new ClickListener(){
             @Override
             public void clicked(InputEvent event, float x, float y){
+                if(!CampaignConstruction.selectable(block)){
+                    preview.clearChildren();
+                    Table details = new Table();
+                    preview.add(details).growX();
+                    details.image(Icon.lock).size(22f).color(Pal.accent).padRight(6f);
+                    details.label(() -> ConstructionCost.summary(block)).wrap().growX().left();
+                    details.button(Icon.info, Styles.cleari, () -> openConstructionInfo(block)).size(42f);
+                    details.update(() -> {
+                        if(!CampaignConstruction.locked(block)) preview.clearChildren();
+                    });
+                    return;
+                }
                 control.input.block = control.input.block == block ? null : block;
                 hide();
             }
         });
         Image icon = new Image(blockIcon(block));
         icon.touchable = Touchable.disabled;
-        boolean affordable = canAfford(block);
-        if(!affordable) icon.setColor(Color.gray);
+        icon.update(() -> {
+            if(CampaignConstruction.locked(block) || !canAfford(block)) icon.setColor(Color.gray);
+            else icon.setColor(Color.white);
+        });
         entry.add(icon).size(Math.max(1f, cell - 6f) * 0.72f).row();
         entry.label(() -> block.localizedName == null ? block.name : block.localizedName)
-            .style(Styles.outlineLabel).fontScale(0.6f).center().wrap()
-            .width(cell - 6f).height(30f);
+            .style(Styles.outlineLabel).fontScale(0.55f).center().wrap()
+            .width(cell - 52f).height(34f);
 
         boolean freePad = block == Blocks.launchPad && !ExpeditionClock.padFreeUsed();
         Stack stack = new Stack();
         stack.add(entry);
-        if(freePad || (affordable && state.stats.placedBlockCount.get(block, 0) == 0)){
-            //first construction the player can pay for: flag it NEW until built once;
-            //the very first expedition pad is free instead, flagged GRÁTIS in green
-            Label badge = freePad ? Styles.newBadge("GRÁTIS", Color.valueOf("52ff52")) : Styles.newBadge();
-            badge.setAlignment(Align.topRight);
-            stack.add(badge);
-        }
+        Label badge = freePad ? Styles.newBadge("GRÁTIS", Color.valueOf("52ff52")) : Styles.newBadge();
+        badge.visible(() -> !CampaignConstruction.locked(block) && (freePad ||
+            (state.stats.placedBlockCount.get(block, 0) == 0 && canAfford(block))));
+        badge.setAlignment(Align.topRight);
+        stack.add(badge);
+        stack.add(ConstructionLock.overlay(block, 19f));
         //info button on the card corner: opens this construction's detail instead of arming it
         ImageButton info = new ImageButton(Icon.info, Styles.cleari);
         info.clicked(() -> openConstructionInfo(block));
@@ -246,10 +273,7 @@ public class BuildCatalogDialog extends BaseDialog{
 
     /** @return whether this block may be shown in the player's construction menu. */
     public static boolean isBuildable(Block block){
-        if(block == null || !block.isVisible()) return false;
-        if(TestNewFeaturesMode.active()) return TestNewFeaturesMode.blockAvailable(block);
-        return block.unlockedNowHost() && block.placeablePlayer
-            && block.environmentBuildable() && block.supportsEnv(state.rules.env);
+        return CampaignConstruction.listed(block);
     }
 
     private boolean matches(Block block){

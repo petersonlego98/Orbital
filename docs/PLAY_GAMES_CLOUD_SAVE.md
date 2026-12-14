@@ -12,19 +12,47 @@ registra o erro no log — o jogo continua funcionando com saves locais.
 
 ## O que é sincronizado
 
-- **Somente o modo Novidades.** O snapshot se chama `orbital-novidades` e carrega um único
+- **Novidades.** O snapshot se chama `orbital-novidades` e carrega um único
   arquivo JSON: a configuração da sessão de Novidades (casco, módulos dorsais, torres,
   suportes, tinta, fase das ondas e time inimigo).
-- **Os saves de campanha não são enviados.** Eles continuam só no aparelho, como sempre
-  foram. O snapshot não substitui o save de campanha, não aparece na lista de slots e
-  não mistura backup de campanha.
-- O arquivo local vive em `<diretório de dados>/novidades/session.json`, fora de
+- O arquivo local de Novidades vive em `<diretório de dados>/novidades/session.json`, fora de
   `saveDirectory`, exatamente para não virar slot de campanha.
 - O limite do snapshot é de 3 MB para os dados binários. O jogo pergunta o valor real ao
   SDK (`getMaxDataSize()`) e não envia nada acima do limite. O JSON de Novidades tem
   poucos kilobytes.
 
-## Quando sincroniza
+- **Campanha individual.** Cada setor permanente usa `orbital-sector-v1-<planeta>-<id>`.
+  A cópia contém o arquivo MSAV e os dados de `SectorInfo`, incluindo o estoque e os valores
+  de mineração. Setores de esquadrão e a expedição temporária de Gier ficam de fora.
+- **Inventário global e desbloqueios.** As cópias `orbital-inventory-v1` e `orbital-unlocks-v1`
+  são independentes. Os desbloqueios são reunidos por nome. O inventário escolhido substitui
+  o anterior para evitar duplicar recursos.
+- **Amigos.** A lista usa `orbital-friends`. Ver `AMIGOS_HUD.md`.
+
+## Sincronização da campanha
+
+Ao entrar na conta e voltar ao menu, o jogo consulta a lista de cópias do Play Games.
+Ao retomar o aplicativo, a consulta completa tem intervalo mínimo de um minuto.
+O salvamento e a pausa também acionam uma verificação de mudanças locais. A pausa usa
+o último arquivo gravado. Apenas o menu fora de partidas online permite restaurações.
+O jogo confere a conta do Play Games e pausa a sincronização se a campanha local
+estiver vinculada a outro jogador.
+
+Cada cópia contém uma versão, um identificador e um resumo SHA-256 dos dados. O jogo
+compara os dois lados com o último resumo sincronizado. Se ambos mudaram, escolha a
+versão do setor ou do inventário que deseja manter. A outra fica em
+`<diretório de dados>/campaign-backups/<identificador>/<resumo>/snapshot.bin`.
+Para setores, também existe um arquivo `sector.msav` nessa pasta. As datas ajudam na
+escolha, mas não determinam a versão vencedora.
+
+Excluir um setor no aparelho preserva a cópia online. O jogo pede confirmação antes
+de restaurar uma exclusão conhecida. Escolher manter apagado adia a oferta daquela
+versão até uma nova sessão. Uma instalação sem histórico pode restaurar automaticamente.
+Dados incompatíveis ou maiores que o limite do SDK ficam pendentes. Consulte o registro
+`[GPGS-Campaign]` para identificar falhas. Cada cópia é independente, sem uma transação
+única entre setores e inventário.
+
+## Quando sincroniza Novidades
 
 - **Sincronização (nos dois sentidos):** uma vez por processo, na primeira autenticação
   bem-sucedida no Play Games — silenciosa ou interativa. Vence o mais recente: se o
@@ -73,7 +101,7 @@ renomeia ou remove um bloco precisa atualizar a tabela de `SaveFileReader.fallba
 formato mudar, criar a próxima `SaveVersion`. É a tabela que faz um bloco renomeado continuar
 sendo lido pelo nome antigo.
 
-## Quem ganha quando os dois lados divergem
+## Conflitos de Novidades
 
 - **A sessão ativa manda.** Se uma restauração chega enquanto o jogador está dentro do
   modo Novidades, o arquivo local é sobrescrito, mas a sessão em memória não é remontada
@@ -84,16 +112,17 @@ sendo lido pelo nome antigo.
 
 ## Segurança
 
-- O conteúdo do snapshot é a configuração de Novidades: nomes de casco e de blocos, times,
-  cores e contadores. Nada de save de campanha, nada de credencial.
-- O snapshot fica na conta Google do jogador; o jogo não envia esses bytes para os
-  nossos servidores (Cloudflare/Supabase). O CloudSync continua separado e envia apenas
-  `name`, `color`, `build` e `savedAt`.
+- As cópias ficam na conta do Play Games. A sincronização por Cloudflare e Supabase
+  permanece desativada por padrão.
 
 ## Arquivos envolvidos
 
 | Arquivo | Função |
 |---|---|
+| `core/src/orbital/game/cloud/` | Formato, validação, inventário, desbloqueios, setores e backups. |
+| `android/src/orbital/android/PlayGamesCampaignSave.java` | Fila da conta e descoberta dos setores. |
+| `android/src/orbital/android/CampaignSync.java` | Reconciliação de cada cópia com o Play Games. |
+| `android/src/orbital/android/CampaignChoice.java` | Escolha entre versões e confirmação de restauração. |
 | `core/src/orbital/game/NovidadesSave.java` | Formato da configuração: grava, lê, valida e reaplica a sessão. |
 | `android/src/orbital/android/PlayGamesCloudSave.java` | Snapshot: upload, download, limite de tamanho, resolução de conflitos. |
 | `android/src/orbital/android/PlayGamesService.java` | Cria o cliente após o login e dispara a sincronização. |

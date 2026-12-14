@@ -16,7 +16,9 @@ import arc.util.io.*;
 import arc.util.pooling.*;
 import orbital.ai.types.*;
 import orbital.core.*;
+import orbital.game.Team;
 import orbital.gen.*;
+import orbital.type.Planet;
 import orbital.graphics.*;
 import orbital.io.*;
 import orbital.io.TypeIO.*;
@@ -124,6 +126,36 @@ public class LogicBlock extends Block{
     @Override
     public boolean canBreak(Tile tile){
         return accessible();
+    }
+
+    /** Full space-scan duration in real milliseconds (see docs/ESCANEAMENTO_ESPACIAL.md). */
+    public static final long scanDurationMillis = 30L * 60L * 1000L;
+    /** After a signal burst, the scan completes within this many milliseconds. */
+    public static final long scanBoostMillis = 60_000L;
+
+    /** Scan progress 0..1; 0 when idle. A signal boost caps the remaining time at {@link #scanBoostMillis}. */
+    public static float scanProgress(long startMillis, long boostMillis, long nowMillis){
+        if(startMillis <= 0 || nowMillis <= startMillis) return 0f;
+        long end = startMillis + scanDurationMillis;
+        if(boostMillis > 0) end = Math.min(end, boostMillis + scanBoostMillis);
+        if(end <= startMillis) return 1f;
+        return Mathf.clamp((nowMillis - startMillis) / (float)(end - startMillis), 0f, 1f);
+    }
+
+    /** First connected player that is not yourself (the list is in join order), or "" when nobody else is online. */
+    public static String pickScanTargetPlayer(java.util.List<String> connectedNames, String selfName){
+        for(String name : connectedNames){
+            if(name != null && !name.equals(selfName)) return name;
+        }
+        return "";
+    }
+
+    /** @return the same-team micro-processor with a scan in progress or done, if any. */
+    public static @Nullable LogicBuild findScanner(Team team){
+        for(Building build : Groups.build){
+            if(build instanceof LogicBuild logic && logic.team == team && logic.block.name.equals("micro-processor") && logic.scanStartMillis > 0) return logic;
+        }
+        return null;
     }
 
     public static String getLinkName(Block block){
@@ -264,6 +296,11 @@ public class LogicBlock extends Block{
         /** Display name, for convenience. This is currently only available for world processors. */
         public @Nullable String tag;
         public char iconTag;
+
+        //space scan state (micro-processor only, see docs/ESCANEAMENTO_ESPACIAL.md); persisted since revision 6
+        public long scanStartMillis, scanBoostMillis;
+        public int scanTargetSectorId = -1;
+        public String scanTargetPlayer = "";
         public @Nullable LVar linksVar;
 
         /** Block of code to run after load. */
@@ -479,6 +516,7 @@ public class LogicBlock extends Block{
 
         @Override
         public void updateTile(){
+            finishScanIfDone();
             checkReadCode();
 
             executor.team = team;
@@ -733,9 +771,59 @@ public class LogicBlock extends Block{
             return accessible();
         }
 
+        /** Whether this build is the micro-processor that owns the space scan. */
+        public boolean isMicroProcessor(){
+            return block.name.equals("micro-processor");
+        }
+
+        /** The scan needs both this micro-processor and a built logic monitor on the team. */
+        public boolean hasLogicMonitor(){
+            return Groups.build.contains(b -> b.team == team && b.isValid()
+                && (b.block.name.equals("logic-display") || b.block.name.equals("large-logic-display")));
+        }
+
+        public float scanProgress(){
+            return LogicBlock.scanProgress(scanStartMillis, scanBoostMillis, System.currentTimeMillis());
+        }
+
+        /** Still receiving: started, not boosted to completion yet, no target drawn. */
+        public boolean scanning(){
+            return isMicroProcessor() && scanStartMillis > 0 && scanTargetSectorId == -1 && scanProgress() < 1f;
+        }
+
+        public void startScan(){
+            if(!isMicroProcessor() || !hasLogicMonitor()) return;
+            scanStartMillis = System.currentTimeMillis();
+            scanBoostMillis = 0;
+            scanTargetSectorId = -1;
+            scanTargetPlayer = "";
+        }
+
+        /** Signal burst: finishes within {@link LogicBlock#scanBoostMillis} from now instead of the full wait. */
+        public void sendSignal(){
+            if(scanning()) scanBoostMillis = System.currentTimeMillis();
+        }
+
+        /** Draws the random sector + first-connected other player once the signal lands. Idempotent. */
+        public void finishScanIfDone(){
+            if(!isMicroProcessor() || scanStartMillis <= 0 || scanTargetSectorId != -1 || scanProgress() < 1f) return;
+            Planet planet = state.getPlanet();
+            if(planet != null && !planet.sectors.isEmpty()){
+                scanTargetSectorId = planet.sectors.random().id;
+            }else{
+                scanTargetSectorId = -2;
+            }
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for(Player other : Groups.player) names.add(other.name());
+            scanTargetPlayer = LogicBlock.pickScanTargetPlayer(names, player.name());
+        }
+
         @Override
         public void buildConfiguration(Table table){
             table.button(Icon.pencil, Styles.cleari, this::showEditDialog).size(40);
+            if(isMicroProcessor()){
+                table.button(Icon.zoom, Styles.cleari, () -> new orbital.ui.dialogs.SpaceScanDialog(this).show()).size(40);
+            }
         }
 
         public void showEditDialog(){
@@ -774,7 +862,7 @@ public class LogicBlock extends Block{
 
         @Override
         public byte version(){
-            return 5;
+            return 6;
         }
 
         @Override
@@ -839,6 +927,12 @@ public class LogicBlock extends Block{
             }
 
             write.f(accumulator);
+
+            //space scan state (revision 6+; see docs/ESCANEAMENTO_ESPACIAL.md)
+            write.l(scanStartMillis);
+            write.l(scanBoostMillis);
+            write.i(scanTargetSectorId);
+            write.str(scanTargetPlayer == null ? "" : scanTargetPlayer);
         }
 
         public void checkReadCode(){
@@ -919,6 +1013,13 @@ public class LogicBlock extends Block{
                 }
 
                 accumulator = read.f();
+            }
+
+            if(revision >= 6){
+                scanStartMillis = read.l();
+                scanBoostMillis = read.l();
+                scanTargetSectorId = read.i();
+                scanTargetPlayer = read.str();
             }
 
             loadBlock = () -> updateCode(code, false, asm -> {

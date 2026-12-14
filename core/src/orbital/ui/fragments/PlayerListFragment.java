@@ -113,7 +113,9 @@ public class PlayerListFragment{
                 }
             };
 
-            boolean clickable = !(state.rules.fog && state.rules.pvp && user.team() != player.team());
+            //battle royale: jumping the camera to a rival would reveal where they are
+            boolean clickable = !(state.rules.fog && state.rules.pvp && user.team() != player.team())
+                && !(BattleRoyaleMode.active() && user.team() != player.team());
 
             if(clickable){
                 iconTable.addListener(listener);

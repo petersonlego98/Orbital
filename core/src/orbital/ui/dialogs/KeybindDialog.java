@@ -18,7 +18,7 @@ import java.util.*;
 
 import static arc.Core.*;
 
-public class KeybindDialog extends Dialog{
+public class KeybindDialog extends BaseDialog{
     /** Settings keys of Orbital's own control switches, shown at the top of this dialog. */
     public static final String
         analogKey = "analogstick",
@@ -38,8 +38,6 @@ public class KeybindDialog extends Dialog{
         addCloseButton();
         setFillParent(true);
         title.setAlignment(Align.center);
-        titleTable.row();
-        titleTable.add(new Image()).growX().height(3f).pad(4f).get().setColor(Pal.accent);
         bindsTable = new Table();
         ScrollPane pane = new ScrollPane(bindsTable);
         pane.setFadeScrollBars(false);
@@ -65,9 +63,9 @@ public class KeybindDialog extends Dialog{
                 .width(340f).padTop(6f);
         }).fillX().padBottom(6f).row();
 
-        cont.table(table -> {
-            table.left();
-            table.image(Icon.zoom);
+        cont.table(Styles.grayPanel, table -> {
+            table.left().margin(6f);
+            table.image(Icon.zoom).padRight(8f);
             var field = table.field(searchText, res -> {
                 searchText = res;
                 rebuildBinds();
@@ -80,7 +78,7 @@ public class KeybindDialog extends Dialog{
                 pane.setScrollY(0);
                 app.post(field::requestKeyboard);
             });
-        }).fillX().padBottom(4).top();
+        }).fillX().padBottom(6f).top();
 
         cont.row();
         cont.add(pane).grow();
@@ -148,7 +146,11 @@ public class KeybindDialog extends Dialog{
             }
 
             TextButton rebindBtn = new TextButton(bundle.get("settings.rebind"), tstyle);
-            Cell<Label> nameCell = table.add(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)), Color.white).left().padRight(namePad).padLeft(8);
+            Label bindName = new Label(bundle.get("keybind." + keybind.name + ".name", Strings.capitalize(keybind.name)));
+            bindName.setColor(Color.white);
+            //long names must wrap inside the capped compact column instead of drawing over the key label
+            if(compact) bindName.setWrap(true);
+            Cell<Label> nameCell = table.add(bindName).left().padRight(namePad).padLeft(8);
             if(compact) nameCell.width(270f);
             if(keybind.defaultValue instanceof Axis){
 

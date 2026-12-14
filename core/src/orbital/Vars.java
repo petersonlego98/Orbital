@@ -46,6 +46,10 @@ import static arc.Core.*;
 public class Vars implements Loadable{
     /** Whether the game failed to launch last time. */
     public static boolean failedToLaunch = false;
+    /** Platform haptics hook (Android sets it in the launcher; null on desktop = no-op). Intensity is a 0..1 feel value. */
+    public static arc.func.Cons<Float> vibrate;
+    /** Platform microphone hook: (target PUID, start?) captures push-to-talk voice frames; null where unsupported. */
+    public static arc.func.Cons2<String, Boolean> voiceCapture;
     /** Whether to load locales.*/
     public static boolean loadLocales = true;
     /** Whether the logger is loaded. */
@@ -569,6 +573,11 @@ public class Vars implements Loadable{
         //only used when no DPI provider exists at all (e.g. headless tests).
         int fallbackScale = Vars.android && !desktopUI ? 125 : 100;
         int uiscale = DpiPreference.available() ? DpiPreference.recommendedScale(fallbackScale) : fallbackScale;
+        //the compact Android HUD uses fixed logical sizes tuned at ~560 units wide; keep the
+        //logical viewport at least that wide or its corner tables overflow on dense phones
+        if(Vars.android && !desktopUI && Core.graphics != null){
+            uiscale = DpiPreference.capScaleForLogicalWidth(uiscale, Core.graphics.getWidth(), Core.graphics.getDensity(), 560f);
+        }
         settings.put("uiscale", uiscale);
         settings.put(DpiPreference.key, true);
         //No manual scale means no "you changed the scale, restart?" prompt either.

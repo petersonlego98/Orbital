@@ -13,7 +13,7 @@ import orbital.ui.*;
 
 import static orbital.Vars.*;
 
-public class IconSelectDialog extends Dialog{
+public class IconSelectDialog extends BaseDialog{
     private Intc consumer = i -> Log.info("you have mere seconds");
 
     public IconSelectDialog(){
@@ -21,6 +21,7 @@ public class IconSelectDialog extends Dialog{
     }
 
     public IconSelectDialog(boolean allowLocked){
+        super("");
         closeOnBack();
         setFillParent(true);
 

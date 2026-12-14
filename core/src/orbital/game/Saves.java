@@ -14,6 +14,7 @@ import orbital.io.*;
 import orbital.io.SaveIO.*;
 import orbital.maps.Map;
 import orbital.type.*;
+import orbital.ui.fragments.HintsFragment;
 import orbital.world.*;
 
 import java.io.*;
@@ -45,6 +46,30 @@ public class Saves{
                 current = null;
             }
         });
+    }
+
+    /**
+     * One-time reset of Quatia's start sector for saves created before the campaign tutorial:
+     * the old sector-0 save is deleted (and its info cleared) so the next landing generates a
+     * fresh sector that runs the tutorial, T1 showcase and assault. Squad sectors are exempt -
+     * they belong to a group, not to this player's campaign. The version flag is written only
+     * after the deletions, so a crash mid-reset simply retries on the next boot.
+     */
+    public void resetQuatiaForTutorial(){
+        if(Core.settings.getBool("orbital.quatia-tutorial-reset", false)) return;
+
+        saves.removeAll(s -> {
+            Sector sector = s.getSector();
+            if(sector == null || sector.squadSeed >= 0 || sector.planet != Planets.qatia || sector.id != Planets.qatia.startSector) return false;
+            sector.clearInfo();
+            sector.save = null;
+            s.file.delete();
+            return true;
+        });
+
+        HintsFragment.resetCampaignTutorialFlags();
+        Core.settings.put("orbital.quatia-tutorial-reset", true);
+        Log.info("[tutorial] Quatia start sector reset for the campaign tutorial");
     }
 
     private void clearOldMegabaseSectors(){
@@ -86,6 +111,7 @@ public class Saves{
         }
 
         clearOldMegabaseSectors();
+        resetQuatiaForTutorial();
 
         //the Gier expedition is regenerated on every entry, so files written by older
         //versions (when the base was kept) must not resurrect a stale field
@@ -257,6 +283,23 @@ public class Saves{
 
     public Fi getSectorFile(Sector sector){
         return saveDirectory.child("sector-" + sector.planet.name + "-" + sector.id + "." + saveExtension);
+    }
+
+    /** Refresh the menu's slot without loading a world or resetting unrelated saves. */
+    public void attachRestoredSector(Sector sector, SaveMeta meta){
+        Fi file = getSectorFile(sector);
+        SaveSlot slot = saves.find(s -> s.file.equals(file));
+        if(slot == null){
+            slot = new SaveSlot(file);
+            slot.setName(file.nameWithoutExtension());
+            slot.setAutosave(true);
+            saves.add(slot);
+        }
+        slot.meta = meta;
+        sector.save = slot;
+        slot.requestedPreview = false;
+        if(Core.assets.isLoaded(slot.loadPreviewFile().path())) Core.assets.unload(slot.loadPreviewFile().path());
+        if(slot.previewFile().exists()) slot.previewFile().delete();
     }
 
     public void saveSector(Sector sector){
@@ -460,6 +503,9 @@ public class Saves{
         }
 
         public void delete(){
+            if(getSector() != null && orbital.game.cloud.CampaignStore.eligible(getSector())){
+                Core.settings.put("pgs-deleted-" + orbital.game.cloud.CampaignStore.key(getSector()), true);
+            }
             if(SaveIO.backupFileFor(file).exists()){
                 SaveIO.backupFileFor(file).delete();
             }

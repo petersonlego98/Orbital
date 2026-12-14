@@ -305,8 +305,9 @@ public final class NovidadesSave{
             Fi file = file();
             file.parent().mkdirs();
             byte[] previous = rawBytes(file);
+            //backup first: a crash while writing the main file then leaves a whole backup for load()
+            if(previous != null && parse(previous) != null) backupFile().writeBytes(previous);
             file.writeBytes(data);
-            if(previous != null) backupFile().writeBytes(previous);
             Log.info("@ Wrote Novidades configuration (@ bytes)", TAG, data.length);
             return true;
         }catch(Throwable e){

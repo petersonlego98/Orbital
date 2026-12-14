@@ -23,13 +23,15 @@ public class OfflineReturnDialog extends BaseDialog{
         addCloseButton();
 
         Table in = new Table();
-        in.margin(12f);
+        in.margin(12f).top();
+        //left-aligned wrapped labels inside centered cells: center-aligned wrapped
+        //labels get their words spread across the full width by the label layout
         in.add("Sua colônia evoluiu enquanto você esteve fora!")
-            .width(520f).wrap().labelAlign(Align.center);
+            .width(520f).wrap().align(Align.left).center();
         in.row();
-        in.add(summary).width(520f).padTop(14f).labelAlign(Align.center);
+        in.add(summary).width(520f).wrap().padTop(14f).align(Align.left).center();
         in.row();
-        in.add(capNote).width(520f).padTop(4f).labelAlign(Align.center);
+        in.add(capNote).width(520f).wrap().padTop(4f).align(Align.left).center();
         in.row();
         in.table(Styles.black6, t -> {
             t.margin(10f).left();
@@ -60,8 +62,12 @@ public class OfflineReturnDialog extends BaseDialog{
         }else{
             int i = 0;
             for(ItemStack stack : report.itemsProduced){
-                producedItems.image(stack.item.uiIcon).padRight(3);
-                producedItems.add(UI.formatAmount(stack.amount)).color(Color.lightGray).left();
+                //each pair is its own cell: putting icons and amounts directly in the same
+                //table let the fixed-width report squeeze the cells and overlap the numbers
+                Table entry = new Table();
+                entry.image(stack.item.uiIcon).size(28f).padRight(4f);
+                entry.add(UI.formatAmount(stack.amount)).color(Color.lightGray);
+                producedItems.add(entry).padRight(10f);
                 if(++i % 4 == 0) producedItems.row();
             }
         }

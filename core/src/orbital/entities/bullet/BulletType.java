@@ -205,6 +205,14 @@ public class BulletType extends Content implements Cloneable{
     public boolean setDefaults = true;
     /** Amount of shaking produced when this bullet hits something or despawns. */
     public float hitShake = 0f, despawnShake = 0f;
+    /** Haptic buzz on hit/despawn (0..1 feel), only while the impact is near the camera. 0 = silent. */
+    public float hitVibrate = 0f, despawnVibrate = 0f;
+
+    protected void vibrate(float amount, Bullet b){
+        if(amount > 0 && Vars.vibrate != null && Core.camera != null && Core.camera.position.dst(b.x, b.y) < 1200f){
+            Vars.vibrate.get(amount);
+        }
+    }
 
     /** Bullet type that is created when this bullet expires. */
     public @Nullable BulletType fragBullet = null;
@@ -614,6 +622,7 @@ public class BulletType extends Content implements Cloneable{
         hitSound.at(x, y, hitSoundPitch + Mathf.range(hitSoundPitchRange), hitSoundVolume);
 
         Effect.shake(hitShake, hitShake, b);
+        vibrate(hitVibrate, b);
 
         if(createFrags && fragOnHit){
             if(delayFrags && fragBullet != null && fragBullet.delayFrags){
@@ -708,6 +717,7 @@ public class BulletType extends Content implements Cloneable{
         despawnSound.at(b, 1f + Mathf.range(hitSoundPitchRange));
 
         Effect.shake(despawnShake, despawnShake, b);
+        vibrate(despawnVibrate, b);
     }
 
     /** Called when the bullet is removed for any reason. */

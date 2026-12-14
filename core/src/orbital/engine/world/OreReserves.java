@@ -6,6 +6,8 @@ import orbital.type.Item;
 import orbital.type.ItemRarity;
 import orbital.world.Tile;
 
+import static orbital.Vars.net;
+
 /** Finite Quatia deposits. The remaining item count lives in {@link Tile#extraData}, saved with the map. */
 public final class OreReserves{
     private OreReserves(){
@@ -36,7 +38,8 @@ public final class OreReserves{
         int used = Math.min(left, amount);
         tile.extraData -= used;
         if(tile.extraData <= 0){
-            tile.setOverlay(Blocks.air);
+            if(net != null && net.server()) tile.setOverlayNet(Blocks.air);
+            else tile.setOverlay(Blocks.air);
             SectorResources.invalidate();
         }
         return used;

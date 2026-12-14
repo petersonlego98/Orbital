@@ -90,7 +90,8 @@ public class OverlayRenderer{
 
     public void drawTop(){
 
-        if(!player.dead() && ui.hudfrag.shown()){
+        //online battle royale: no edge arrows at all - they would point every pilot at the others
+        if(!player.dead() && ui.hudfrag.shown() && !(BattleRoyaleMode.active() && net.active())){
             if(Core.settings.getBool("playerindicators")){
                 for(Player player : Groups.player){
                     if(Vars.player != player && Vars.player.team() == player.team()){

@@ -616,6 +616,9 @@ public class Block extends UnlockableContent implements Senseable{
         return hasItems;
     }
 
+    /** Whether this block may be placed on top of an ore deposit (drills only; everything else keeps the ore uncovered). */
+    public boolean canPlaceOnOre = false;
+
     /** @return whether this block can be placed on the specified tile. */
     public boolean canPlaceOn(Tile tile, Team team, int rotation){
         return true;

@@ -19,6 +19,7 @@ import orbital.type.unit.ErekirUnitType;
 import orbital.ui.dialogs.ModuleTestSetupDialog;
 import orbital.world.*;
 import orbital.world.blocks.environment.*;
+import orbital.world.blocks.logic.LogicBlock;
 
 import java.util.Calendar;
 
@@ -68,6 +69,8 @@ public final class TestNewFeaturesMode{
 
     /** Air unit chosen in the setup menu, or null before a choice is made. */
     public static @Nullable UnitType selectedType;
+    /** Panel toggle: the controlled unit keeps firing (manual shooting) while on. */
+    public static boolean testShoot;
     /** True while the setup menu is still open; waves stay disabled until it closes. */
     public static boolean setupOpen;
 
@@ -142,6 +145,7 @@ public final class TestNewFeaturesMode{
         //the fixed-camera tools stay hidden here; drop any pending order from a previous session
         FixedCameraControl.clear();
         TestFeaturesMoveControl.clear();
+        testShoot = false;
         if(!restoring){
             selectedType = null;
             setupOpen = true;
@@ -245,6 +249,17 @@ public final class TestNewFeaturesMode{
 
             //One core per player, on that player's team.
             tiles.getn(cx, cy).setBlock(Blocks.coreShard, zone.team);
+        }
+
+        //Space-scan example in the player quadrant: micro-processor + logic monitor beside the
+        //core, with a scan already receiving (see docs/ESCANEAMENTO_ESPACIAL.md). Fields are set
+        //directly because the monitor check runs against the live build index, which is not
+        //populated yet while the map is being generated.
+        Tile scanTile = tiles.getn(cells[0].x + 4, cells[0].y + 2);
+        scanTile.setBlock(Blocks.microProcessor, zones[0].team);
+        tiles.getn(cells[0].x + 7, cells[0].y + 2).setBlock(Blocks.logicDisplay, zones[0].team);
+        if(scanTile.build instanceof LogicBlock.LogicBuild logic){
+            logic.scanStartMillis = System.currentTimeMillis();
         }
 
         //Props disabled while profiling GPU cost on integrated graphics.
@@ -374,7 +389,8 @@ public final class TestNewFeaturesMode{
      * menu asks for the modules only after this choice.
      */
     public static boolean selectUnit(UnitType type){
-        if(!active() || type == null || !type.flying || type.isHidden()) return false;
+        //the terminus broodmother is hidden boss content, but the showcase lets the player try it
+        if(!active() || type == null || !type.flying || (type.isHidden() && type != UnitTypes.terminusBroodmother)) return false;
 
         player.team(Team.sharded);
         Unit previous = playerUnit();
@@ -401,9 +417,32 @@ public final class TestNewFeaturesMode{
 
 
 
+    /**
+     * Takes direct control of the given unit (for example the terminus broodmother spawned from
+     * the catalogue), so the player can fly and shoot with it. Unlike {@link #selectUnit}, the
+     * previous hull is not removed: it keeps flying on its own AI, and taking control back works
+     * the same way in reverse.
+     */
+    public static boolean takeControl(@Nullable Unit target){
+        if(!active() || target == null || target.dead || target.type.internal || target == player.unit()) return false;
+
+        Unit previous = player.unit();
+        //the showcase is a sandbox: a captured boss fights for the player from here on
+        if(target.team() != player.team()) target.team(player.team());
+        player.unit(target);
+        player.set(target);
+        if(previous != null && previous != target) previous.resetController();
+        TestFeaturesMoveControl.clear();
+        Core.camera.position.set(target);
+        selectedType = target.type;
+        return true;
+    }
+
+
+
     /** Spawns an aerial unit beside the player's unit, without taking control of it. */
     public static boolean spawn(UnitType type){
-        if(!active() || type == null || !type.flying || type.isHidden()) return false;
+        if(!active() || type == null || !type.flying || (type.isHidden() && type != UnitTypes.terminusBroodmother)) return false;
         if(!Units.canCreate(player.team(), type)) return false;
 
         Unit source = player.unit();
@@ -418,9 +457,9 @@ public final class TestNewFeaturesMode{
         return true;
     }
 
-    /** @return every aerial unit in the content list, regardless of unlock state. */
+    /** @return every aerial unit in the content list, regardless of unlock state. The hidden terminus broodmother is included so the boss can be tested here. */
     public static Seq<UnitType> aerialTypes(){
-        Seq<UnitType> result = content.units().select(type -> type.flying && !type.isHidden());
+        Seq<UnitType> result = content.units().select(type -> type.flying && (!type.isHidden() || type == UnitTypes.terminusBroodmother));
         result.sort((a, b) -> a.localizedName.compareToIgnoreCase(b.localizedName));
         return result;
     }

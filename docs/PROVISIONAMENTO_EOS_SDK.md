@@ -55,8 +55,47 @@ APK quando `orbital.service.eos=true`. Com o flag desligado, `strings.xml` e o p
 carregam nenhum desses valores. Para reativar, descomente o flag em `local.properties`, preencha
 as chaves `orbital.eos.*` / `orbital.gpgs.webClientId` e recompile.
 
-O `clientSecret` **não é injetado no app em nenhuma situação**: é credencial de servidor e fica
-apenas no Worker. O segredo do OAuth do Cloudflare Worker também fica apenas no Worker.
+A credencial de servidor e o segredo OAuth do Worker ficam no backend.
+
+O `ClientSecret` do cliente de jogo vai dentro do app: o SDK não cria a plataforma sem ele.
+Ele vem de `orbital.eosClientSecret` em `local.properties` e é injetado como
+`R.string.eos_client_secret` quando `orbital.service.eos=true` (debug e release). Qualquer
+pessoa consegue extraí-lo do APK, então a proteção é a política do cliente no Developer
+Portal: use uma política de cliente de jogo, nunca de servidor confiável. Um build sem essa
+chave (por exemplo o do CI, que não tem `local.properties`) sai com o EOS desligado.
+
+No Android debug, um arquivo no armazenamento privado do app, fora do backup, substitui o
+valor embutido. A versão de release não lê esse arquivo.
+
+### Provisionar o cliente de jogo no Moto G34
+
+1. Use o `ClientSecret` do mesmo cliente associado a `orbital.eos.clientId` em
+   `local.properties`. No Developer Portal, o cliente de jogo deve ter política
+   restrita e exigir usuário autenticado.
+2. Salve apenas o valor em `%LOCALAPPDATA%\Orbital\eos-client-secret.txt`, fora
+   do repositório. Com o APK debug instalado e o aparelho autorizado no ADB, rode:
+
+   ```powershell
+   .\tools\Set-OrbitalEosDebugSecret.ps1
+   ```
+
+3. O script envia o valor pela entrada padrão do ADB, grava
+   `no_backup/eos-client-secret.txt` usando o usuário do app e reinicia o debug.
+   No logcat, confirme `Debug game-client credential loaded` e `Platform initialized: true`.
+   Em seguida, confirme o login EOS Connect pelo Play Games e crie uma sala em
+   **Battle Royale**. Use outro aparelho autenticado para validar a entrada e a
+   troca de pacotes.
+
+O Play Games precisa de uma credencial Android vinculada ao pacote e à assinatura
+do APK instalado. Para o APK debug testado no Moto G34, o pacote é
+`com.orbital.peterson.debug` e o SHA-1 do certificado é
+`40:EE:E5:88:6A:BA:0D:DE:27:86:96:BD:96:D6:B8:61:48:A3:14:E3`.
+Vincule esse cliente Android ao jogo do Play Games Services e confirme a conta
+na lista de testers. O SHA-1 acima é do APK local e pode mudar em outro computador.
+[Configuração oficial do Play Games Services](https://developer.android.com/games/pgs/console/setup?hl=pt-br).
+
+Para retirar a credencial do Moto G34 ao terminar, pare o debug e rode
+`adb shell run-as com.orbital.peterson.debug rm -f no_backup/eos-client-secret.txt`.
 
 > O diretório `android/jni/eos-sdk/` está no `.gitignore`: nunca versionar binários
 > do SDK da Epic.

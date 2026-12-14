@@ -419,7 +419,7 @@ public class SettingsMenuDialog extends BaseDialog{
             @Override
             public void add(SettingsTable table){
                 table.add("[lightgray]" + bundle.get("setting.autodpi.name") + ": [accent]" + settings.getInt("uiscale") + "%")
-                    .left().padLeft(33f).padTop(7f).row();
+                    .left().padLeft(33f).padTop(7f).padBottom(9f).row();
             }
         });
 
@@ -602,7 +602,7 @@ public class SettingsMenuDialog extends BaseDialog{
                         ? "setting.renderer.available" : "setting.renderer.unavailable");
                     ui.showInfo(bundle.get("settings.renderer.restart") + "\n\n" + note);
                 }
-            }, () -> bundle.get("setting.renderer.name")));
+            }));
 
             // Worker count for the Orbital engine. 0 means automatic and keeps one logical
             // processor for the game thread. The slider is built by SettingsTable, which fires
@@ -713,6 +713,16 @@ public class SettingsMenuDialog extends BaseDialog{
         game.checkPref("blockreplace", true);
         game.checkPref("conveyorpathfinding", true);
         game.checkPref("hints", true);
+        game.pref(new SettingsTable.Setting("tutorialreplay"){
+            @Override
+            public void add(SettingsTable table){
+                table.button(this.title, Icon.refresh, () -> {
+                    orbital.ui.MenuTutorial.replayAll();
+                    ui.showInfoFade("@setting.tutorialreplay.done");
+                }).size(280f, 54f).left().padTop(6f);
+                table.row();
+            }
+        });
 
         if(!mobile){
             game.checkPref("backgroundpause", true);
@@ -737,6 +747,60 @@ public class SettingsMenuDialog extends BaseDialog{
         sound.sliderPref("musicvol", 100, 0, 100, 1, i -> i + "%");
         sound.sliderPref("sfxvol", 100, 0, 100, 1, i -> i + "%");
         sound.sliderPref("ambientvol", 100, 0, 100, 1, i -> i + "%");
+        //microphone of the push-to-talk voice chat: the system default or one pinned device (see VoiceChat)
+        sound.pref(new SettingsTable.Setting("voicemic"){
+            @Override
+            public void add(SettingsTable table){
+                String label = this.title;
+                TextButton button = table.button(label, SettingsMenuDialog.this::showMicrophoneDialog).size(340f, 64f).left().padTop(6f).get();
+                button.getLabel().setWrap(true);
+                button.update(() -> button.setText(label + ":\n[lightgray]" + microphoneLabel()));
+                table.row();
+            }
+        });
+    }
+
+    /** Name of the microphone voice chat captures from: the pinned device (even while unplugged) or the system default. */
+    private static String microphoneLabel(){
+        String id = orbital.net.VoiceChat.micId();
+        if(id.isEmpty()) return bundle.get("voice.mic.default");
+        String name = orbital.net.VoiceChat.micName();
+        return name.isEmpty() ? id : name;
+    }
+
+    /** Microphone picker; the device list is read again every time it opens. */
+    private void showMicrophoneDialog(){
+        BaseDialog dialog = new BaseDialog("@setting.voicemic.name");
+        dialog.addCloseButton();
+        Seq<String[]> mics = platform.microphones();
+        String current = orbital.net.VoiceChat.micId();
+        float width = Math.min(Core.graphics.getWidth() / Scl.scl() - 60f, 440f);
+        dialog.cont.pane(p -> {
+            p.defaults().size(width, 54f).padBottom(4f);
+            p.button("@voice.mic.default", Styles.flatTogglet, () -> {
+                orbital.net.VoiceChat.setMic("", "");
+                dialog.hide();
+            }).checked(b -> current.isEmpty());
+            p.row();
+            for(String[] mic : mics){
+                p.button(mic[1], Styles.flatTogglet, () -> {
+                    orbital.net.VoiceChat.setMic(mic[0], mic[1]);
+                    dialog.hide();
+                }).checked(b -> mic[0].equals(current));
+                p.row();
+            }
+            //the pinned device is unplugged: keep showing it, capture uses the default until it is back
+            if(!current.isEmpty() && !mics.contains(mic -> mic[0].equals(current))){
+                p.button(bundle.format("voice.mic.disconnected", microphoneLabel()), Styles.flatTogglet, () -> {})
+                    .checked(b -> true).disabled(true);
+                p.row();
+            }
+            if(mics.isEmpty()){
+                p.add("@voice.mic.none").color(Color.lightGray).wrap().labelAlign(Align.center);
+                p.row();
+            }
+        }).growY();
+        dialog.show();
     }
 
     /** Construction category rows (classic build menu opt-in, Novidades enemy-building tools). */
@@ -815,6 +879,7 @@ public class SettingsMenuDialog extends BaseDialog{
         rebuildMenu();
         prefs.clearChildren();
         prefs.add(menu);
+        title.setText(bundle.get("settings", "Settings"));
     }
 
     private void visible(int index){
@@ -827,6 +892,12 @@ public class SettingsMenuDialog extends BaseDialog{
         }
 
         prefs.add(tables.get(index));
+
+        //the in-dialog submenus used to keep the "Settings" title, while the submenus that
+        //open their own dialog had a title of their own; show the category consistently
+        String[] keys = {"settings.game", "settings.constructions", "settings.graphics",
+            "settings.advancedgraphics", "settings.sound", "settings.dev"};
+        title.setText(index < keys.length ? bundle.get(keys[index]) : bundle.get("settings", "Settings"));
     }
 
     @Override

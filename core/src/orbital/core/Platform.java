@@ -130,8 +130,32 @@ public interface Platform{
         return false;
     }
 
+    /**
+     * Microphones that can be pinned for push-to-talk voice, as {id, readable name} pairs. The id is
+     * stable across sessions and stored by {@link VoiceChat#setMic}. Empty where the platform cannot
+     * list or select capture devices.
+     */
+    default Seq<String[]> microphones(){
+        return new Seq<>(0);
+    }
+
+    /**
+     * Opens a streaming output for incoming voice (16 kHz mono PCM16), or null when unsupported or
+     * unavailable; {@link VoiceChat} then falls back to playing each frame as its own sound.
+     */
+    default VoiceChat.Playback voicePlayback(){
+        return null;
+    }
+
     /** Only used for iOS: open the share menu for a map or save. */
     default void shareFile(Fi file){
+    }
+
+    default boolean canShareText(){
+        return false;
+    }
+
+    default void shareText(String text){
     }
 
     /** Do not call directly; use the builder pattern in {@link orbital.ui.FileChooser}. */

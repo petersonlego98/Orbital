@@ -84,8 +84,8 @@ public class UnitCommandTabletTest{
         assertTrue(text.contains("UnitCommand.mineCommand.getIcon()"), "the order pad has a MINE button");
         assertTrue(text.contains("InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand)"),
             "the group must receive the mining command");
-        assertTrue(text.contains("ItemUnitStance.getByItem(item)"), "a single ore selects its item stance");
-        assertTrue(text.contains("UnitStance.mineAuto"), "the chooser must offer all minerals");
+        assertTrue(text.contains("InputHandler.setMiningStance(ids, item)"),
+            "the tablet must use the same ore selection as the HUD order");
     }
 
     /** In the test mode the hull the player flies has a Player controller, not a CommandAI. */

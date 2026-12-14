@@ -120,6 +120,26 @@ class CombinedWeaponModuleTest{
     }
 
     @Test
+    void aTierFollowsTheSwitchesOfItsOwnGroup(){
+        Unit unit = UnitTypes.quad.create(Team.sharded);
+        WeaponModules.Group group = WeaponModules.groups().find(g -> g.tierCount() >= 1);
+        GroupedWeaponMount first = unit.mountGroup(group);
+        GroupedWeaponMount second = unit.mountGroup(group);
+        assumeTrue(first != null && second != null, "quad cannot carry the same group twice");
+
+        int tier = -1;
+        for(int i = 0; i < 5; i++){
+            if(second.tiers[i] != null){ tier = i; break; }
+        }
+        first.active[tier] = false;
+        second.active[tier] = true;
+        WeaponMount mount = second.tiers[tier];
+        mount.shoot = true;
+        unit.applyDisarmed(mount);
+        assertTrue(mount.shoot, "a tier switched on in its own group fires, whatever another group with the same key says");
+    }
+
+    @Test
     void legacyModuleKeepsItsTier(){
         Unit unit = UnitTypes.quad.create(Team.sharded);
         WeaponModules.Definition legacy = WeaponModules.all().find(d -> d.tier == 2);

@@ -52,8 +52,12 @@ public class SectorInputTest{
         String source = source("core/src/orbital/ui/dialogs/PlanetDialog.java");
         assumeTrue(source != null, "planet dialog source not reachable from this working directory");
 
-        assertTrue(source.contains("buttons.row().add(new Table(t -> addTech(t))).colspan(2).center();"),
+        assertTrue(source.contains("bottomRow.add(new Table(t -> addTech(t))).colspan(2).center();"),
             "the tech-tree button must be centred under the two sector buttons");
+        //with the system button hidden (already in system view) the invisible cell used to keep
+        //its space, leaving Back alone on the left and the tech button flush on the bottom edge
+        assertTrue(source.contains("}else if(mode == look){") && source.contains("addTech(bottomRow);"),
+            "back and the tech-tree button must share one row while the system button is hidden");
     }
 
     private static String source(String relative){

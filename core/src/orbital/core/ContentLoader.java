@@ -107,6 +107,7 @@ public class ContentLoader{
             if(!unit.playerControllable || unit.internal) continue;
             unit.mineTier = 6;            //Petrônio, the hardest ore
             unit.mineSpeed = 6.5f;        //same as the starter alpha unit
+            if(unit.itemCapacity == 0) unit.itemCapacity = 10;
             unit.mineFloor = true;        //floor deposits
             unit.mineWalls = true;        //wall veins (tungsten, beryllium, graphite)
             unit.mineItems = Items.universalItems; //AI considers every resource

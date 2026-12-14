@@ -74,6 +74,7 @@ public class NetClient implements ApplicationListener{
     private static final ClientBuildPlans plansOut = new ClientBuildPlans();
 
     public NetClient(){
+        addPacketHandler(EosLobbyRoster.packetType, EosLobbyRoster::receive);
 
         net.handleClient(Connect.class, packet -> {
             Log.info("Connecting to server: @", packet.addressTCP);

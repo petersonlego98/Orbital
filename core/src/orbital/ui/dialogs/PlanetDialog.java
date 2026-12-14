@@ -71,7 +71,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public Table sectorTop = new Table(), notifs = new Table(), expandTable = new Table();
     public Label hoverLabel = new Label("");
 
-    private Element mainView;
     private SectorSelectDialog selectDialog = new SectorSelectDialog();
 
     public PlanetDialog(){
@@ -197,16 +196,6 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 lastZoom = zoom;
             }
 
-            @Override
-            public void tap(InputEvent event, float x, float y, int count, KeyCode button){
-                var hovered = getHoverPlanet(x, y);
-                if(hovered != null){
-                    var hit = scene.hit(x, y, true);
-                    if(hit == mainView){
-                        viewPlanet(hovered, false);
-                    }
-                }
-            }
         });
     }
 
@@ -220,7 +209,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         prepareShow();
 
-        return super.show();
+        Dialog shownDialog = super.show();
+        //first visit from the main menu: "tap here" coach towards Quatia's starting sector
+        StarMapTutorial.onShow(this);
+        return shownDialog;
     }
 
     /** Resets selection/zoom/camera state and announces newly unlocked presets before the map is shown. */
@@ -285,17 +277,35 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         buttons.clearChildren();
 
         buttons.bottom();
+        buttons.touchable = Touchable.childrenOnly;
 
         if(Core.graphics.isPortrait()){
             buttons.add(sectorTop).colspan(2).fillX().row();
-            //Three 200f buttons are ~990px on a 720px phone. The row was centred in
-            //the stack, so it overflowed both edges: the back arrow and the right
-            //button were cut off. Keep two per row and centre the third.
-            addBack();
-            addSystem();
-            //a 2-column row would pin the third button to the right column; span both so it
-            //stays centred under the pair above instead of overflowing the phone screen
-            buttons.row().add(new Table(t -> addTech(t))).colspan(2).center();
+            //Three 200f buttons are ~990px on a 720px phone. When System is hidden (already in
+            //systemView), Back and Tech share one row; when System is shown, Back + System sit
+            //on the top row and Tech is centred below them.
+            Table bottomRow = new Table();
+            bottomRow.touchable = Touchable.childrenOnly;
+            boolean[] lastSystem = {state.systemView};
+            Runnable buildPortraitRows = () -> {
+                bottomRow.clearChildren();
+                bottomRow.button("@back", Icon.left, this::hide).size(200f, 54f).pad(2).bottom();
+                if(mode == look && !state.systemView){
+                    bottomRow.button("@planets.system", Icon.planet, this::viewSystem).size(200f, 54f).pad(2).bottom();
+                    bottomRow.row();
+                    bottomRow.add(new Table(t -> addTech(t))).colspan(2).center();
+                }else if(mode == look){
+                    addTech(bottomRow);
+                }
+            };
+            buildPortraitRows.run();
+            bottomRow.update(() -> {
+                if(lastSystem[0] != state.systemView){
+                    lastSystem[0] = state.systemView;
+                    buildPortraitRows.run();
+                }
+            });
+            buttons.add(bottomRow).colspan(2).center().padBottom(6f);
         }else{
             addBack();
             addSystem();
@@ -319,7 +329,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     void addTech(Table table){
-        table.button("@techtree", Icon.tree, () -> ui.research.show()).size(200f, 54f).visible(() -> mode == look).pad(2).bottom();
+        //"Árvore Tecnológica" wraps to two lines on a landscape phone; 54f clipped the
+        //second line. Only the landscape row needs the extra height.
+        table.button("@techtree", Icon.tree, () -> ui.research.show())
+            .size(200f, Core.graphics.isPortrait() ? 54f : 66f).visible(() -> mode == look).pad(2).bottom();
     }
 
     public void showOverview(){
@@ -468,6 +481,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         if(state.uiAlpha > 0.01f){
             for(Sector sec : planet.sectors){
                 if(sec == selected) continue;
+                if(planet == Planets.qatia && !SquadSectorRegistry.quatiaOpen(sec)) continue;
 
                 if(canSelect(sec) || sec.unlocked() || debugSelect){
 
@@ -651,7 +665,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         margin(0f);
 
         stack(
-        mainView = buildMainView(),
+        buildMainView(),
         buildInfoText(),
         buttons,
 
@@ -665,14 +679,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     private Element buildPlanetSelectionTable(){
         return new Table(t -> {
             t.top().left();
-            ScrollPane pane = new ScrollPane(null, Styles.smallPane);
-            t.add(pane).colspan(2).row();
-            //the difficulty button is not part of the star map anymore
-            t.button("@campaign.difficulty", Icon.bookSmall, () -> {
-                Vars.ui.campaignRules.show(state.planet);
-            }).margin(12f).size(208f, 40f).padTop(12f).visible(() -> false).row();
-            t.add().height(64f); //padding for close button
-            Table starsTable = new Table(Styles.black);
+            t.touchable = Touchable.childrenOnly;
+            ScrollPane pane = new ScrollPane(null, Styles.noBarPane);
+            t.add(pane).pad(4f).top().left().row();
+            Table starsTable = new Table();
+            starsTable.top().left();
             pane.setWidget(starsTable);
             pane.setScrollingDisabled(true, false);
 
@@ -687,22 +698,37 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 starsTable.add(planetTable).left().row();
                 for(Planet planet : content.planets()){
                     if(planet.solarSystem == star && selectable(planet)){
-                        Button planetButton = planetTable.button(planet.localizedName, Icon.icons.get(planet.icon + "Small", Icon.icons.get(planet.icon, Icon.commandRallySmall)), Styles.flatTogglet, () -> {
+                        planetTable.button(planet.localizedName, Icon.icons.get(planet.icon + "Small", Icon.icons.get(planet.icon, Icon.commandRallySmall)), Styles.togglet, () -> {
                             viewPlanet(planet, false);
-                        }).width(200).height(40).update(bb -> bb.setChecked(state.planet == planet)).with(w -> w.marginLeft(10f)).get();
-                        planetButton.getChildren().get(1).setColor(planet.iconColor);
-                        planetButton.setColor(planet.iconColor);
-                        planetTable.background(Tex.pane).row();
+                        }).width(200f).height(46f).padBottom(3f).checked(b -> !state.systemView && state.planet == planet)
+                            .with(b -> b.getCells().first().get().setColor(planet.iconColor)).name(StarMapTutorial.planetButtonName(planet)).row();
                     }
                 }
             }
+
+            //first-open hint lives in this panel's flow: a floating label on top of the map gets
+            //covered by this panel (and runs off portrait screens), as seen in the USB test
+            starsTable.collapser(hint -> {
+                hint.background(Styles.black6);
+                hint.add("@planet.firstHint").style(Styles.outlineLabel).color(Pal.accent)
+                    .width(190f).wrap().pad(8f).row();
+                hint.button("@hint.skip", () -> Core.settings.put("orbital.starmap-hint-done", true))
+                    .left().pad(8f).size(112f, 44f).row();
+            }, false, this::firstMapHint).left().row();
         }).visible(() -> mode != select);
     }
 
-    /** Mode hint label at the top of the star map (select/launch prompts). */
+    /** @return whether the one-time first-open hint of the star map should still show */
+    boolean firstMapHint(){
+        return mode == look && !Core.settings.getBool("orbital.starmap-hint-done", false)
+            //the click tutorial points at the same panel: two hints with two "skip" buttons confuse
+            && !orbital.ui.ClickTutorial.active();
+    }
+
+    /** Mode hint label at the top of the star map (select/launch prompts, plus the first-open hint). */
     private Table buildInfoText(){
         return new Table(t -> {
-            t.touchable = Touchable.disabled;
+            t.touchable = Touchable.childrenOnly;
             t.top();
             t.label(() ->
                 mode == select ? "@sectors.select" :
@@ -720,21 +746,27 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 addListener(new ElementGestureListener(){
                     @Override
                     public void tap(InputEvent event, float x, float y, int count, KeyCode button){
-                        if(showing() || button != KeyCode.mouseLeft) return;
+                        if(showing() || (button != KeyCode.mouseLeft && !(Core.app.isMobile() && button == null))) return;
 
-                        if(hovered != null && selected == hovered && count == 2 && canPlaySector(hovered)){
-                            playSelected();
+                        float screenX = event.stageX, screenY = event.stageY;
+                        if(state.systemView){
+                            Planet planet = getHoverPlanet(screenX, screenY);
+                            if(planet != null) viewPlanet(planet, false);
+                            return;
                         }
 
-                        if(hovered != null && (canSelect(hovered) || debugSelect)){
-                            selected = hovered;
-                            //a direct pick replaces the automatic centring of the player's sector
+                        if(!state.planet.hasGrid()) return;
+                        Sector picked = state.planet.getSector(planets.cam.getPickRay(screenX, screenY), outlineRad * state.planet.radius);
+                        if(picked == null || (!canSelect(picked) && !debugSelect)) return;
+                        if(selected == picked && count == 2 && canPlaySector(picked)){
+                            playSelected();
+                            return;
+                        }
+
+                        if(picked != selected){
                             focusSector = null;
                         }
-
-                        if(selected != null){
-                            updateSelected();
-                        }
+                        selectSector(picked);
                     }
 
                     @Override
@@ -816,6 +848,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     void rebuildExpand(){
         Table c = expandTable;
         c.clear();
+        c.touchable = Touchable.childrenOnly;
         c.visible(() -> !(graphics.isPortrait() && mobile) && mode != planetLaunch);
         if(state.planet.sectors.contains(Sector::hasBase)){
             int attacked = state.planet.sectors.count(Sector::isAttacked);
@@ -920,13 +953,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         Planet hoverPlanet = null;
         float nearest = Float.POSITIVE_INFINITY;
 
+        Ray r = planets.cam.getPickRay(mouseX, mouseY);
         for(Planet planet : content.planets()){
-            Ray r = planets.cam.getPickRay(mouseX, mouseY);
+            if(planet.solarSystem != state.planet.solarSystem || !selectable(planet)) continue;
 
             // get planet we're hovering over
             Vec3 intersect = planet.intersect(r, outlineRad * planet.radius);
 
-            if(intersect != null && selectable(planet) && intersect.dst(r.origin) < nearest){
+            if(intersect != null && intersect.dst(r.origin) < nearest){
                 nearest = intersect.dst(r.origin);
                 hoverPlanet = planet;
             }
@@ -937,7 +971,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     public void viewPlanet(Planet planet, boolean pan){
         if(state.planet != planet || state.systemView){
-            selected = null;
+            focusSector = null;
             if(pan){
                 state.otherCamPos = state.planet.position;
                 state.otherCamAlpha = 0;
@@ -954,7 +988,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             if(planet == Planets.qatia){
                 Sector focus = Vars.state.rules.sector != null && Vars.state.rules.sector.planet == planet
                     ? Vars.state.rules.sector
-                    : planet.sectors.select(SquadSectorRegistry::quatiaOpen).first();
+                    : planet.sectors.find(SquadSectorRegistry::quatiaOpen);
                 if(focus != null){
                     focusSector = focus;
                     selected = focus;
@@ -1028,7 +1062,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     /** Positions and fills the hovered-sector label, or removes it when nothing is hovered. */
     private void updateHoverLabel(){
-        if(hovered != null && state.planet.hasGrid()){
+        if(hovered != null && state.planet.hasGrid() && state.planet != Planets.qatia){
             addChild(hoverLabel);
             hoverLabel.toFront();
             hoverLabel.touchable = Touchable.disabled;
@@ -1363,7 +1397,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     private void addSectorTitle(Table stable, Sector sector){
         stable.table(title -> {
             title.add("[accent]" + (sector.planet == Planets.qatia ? "#" + sector.id : sector.name()) + (debugSelect && (sector.info.name != null || sector.preset != null) ? " [lightgray](" + sector.id + ")" : "")).padLeft(3);
-            if(sector.preset == null || (!sector.preset.requireUnlock)){
+            if(sector.planet != Planets.qatia && (sector.preset == null || !sector.preset.requireUnlock)){
                 title.add().growX();
 
                 title.button(Icon.pencilSmall, Styles.clearNonei, () -> {
@@ -1484,7 +1518,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     /** Action rows of the selected-sector panel: stats, submission link and the launch/select/resume button. */
     private void addSectorActions(Table stable, Sector sector, boolean locked){
         if(sector.hasBase()){
-            stable.button("@stats", Icon.info, Styles.cleart, () -> showStats(sector)).height(40f).fillX().row();
+            stable.button("@stats", Icon.info, () -> showStats(sector)).height(54f).growX().padTop(3f).row();
         }
 
         if((sector.hasBase() && mode == look) || canSelect(sector) || (sector.preset != null && sector.preset.alwaysUnlocked) || debugSelect){
@@ -1506,7 +1540,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 locked ? "@locked" :
                 noCandidate ? "@sectors.nolaunchcandidate" :
                 "@sectors.launch",
-                locked ? Icon.lock : Icon.play, this::playSelected).growX().height(54f).minWidth(170f).padTop(4).disabled(locked || noCandidate);
+                locked ? Icon.lock : Icon.play, this::playSelected).name(StarMapTutorial.launchButtonName).growX().height(54f).minWidth(170f).padTop(4).disabled(locked || noCandidate);
         }
     }
 
@@ -1532,6 +1566,9 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     void playSelected(boolean asExpedition){
         if(selected == null) return;
+
+        //launching a sector means the first-open star map hint has served its purpose
+        Core.settings.put("orbital.starmap-hint-done", true);
 
         //locked map: the selection cannot point at a closed sector
         if(!SquadSectorRegistry.quatiaOpen(selected)) return;

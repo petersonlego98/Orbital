@@ -4,6 +4,7 @@ import arc.*;
 import arc.func.*;
 import arc.input.*;
 import arc.math.*;
+import arc.math.geom.Vec2;
 import arc.scene.*;
 import arc.scene.actions.*;
 import arc.scene.event.*;
@@ -11,6 +12,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.*;
+import orbital.ai.UnitCommand;
 import orbital.ai.types.*;
 import orbital.content.*;
 import orbital.core.*;
@@ -18,6 +20,7 @@ import orbital.game.EventType.*;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.input.*;
+import orbital.type.UnitType;
 import orbital.ui.*;
 import orbital.world.*;
 import orbital.world.blocks.ConstructBlock.*;
@@ -27,11 +30,18 @@ import orbital.world.meta.*;
 import static orbital.Vars.*;
 
 public class HintsFragment{
-    private static final Boolp isTutorial = () -> Vars.state.rules.sector == SectorPresets.groundZero.sector;
+    //the campaign starts on Quatia's start sector (id 0), not on the legacy groundZero preset
+    //sector (id 15), which the player never lands on anymore
+    private static final Boolp isTutorial = () -> Vars.state.rules.sector != null && Vars.state.rules.sector.planet == Planets.qatia && Vars.state.rules.sector.id == Planets.qatia.startSector;
     private static final float foutTime = 0.6f;
 
     /** All hints to be displayed in the game. */
-    public Seq<Hint> hints = new Seq<>().add(DefaultHint.values()).as();
+    public Seq<Hint> hints = new Seq<>().add(DefaultHint.values()).add(CampaignHint.values()).as();
+
+    static final String campaignDoneKey = "orbital.campaign-tutorial-done";
+    private static final String showcaseKey = "orbital.quatia0-showcase";
+    private static final String enemiesKey = "orbital.quatia0-enemies";
+    private static Vec2 campaignStartPos;
 
     @Nullable Hint current;
     Group group = new WidgetGroup();
@@ -101,6 +111,126 @@ public class HintsFragment{
                 events.add("derelictbreak");
             }
         });
+
+        Events.run(Trigger.newGame, () -> Core.app.post(HintsFragment::setupCampaignSector));
+        Events.run(Trigger.update, HintsFragment::checkCampaignEnemies);
+    }
+
+    /** @return true while playing Quatia's start sector outside any squad assignment. */
+    public static boolean inFirstQuatiaSector(){
+        return state != null && state.rules != null && state.rules.sector != null
+            && state.rules.sector.planet == Planets.qatia
+            && state.rules.sector.id == Planets.qatia.startSector
+            && state.rules.sector.squadSeed < 0;
+    }
+
+    /** @return the allied T1 hulls parked by the starting core on a fresh campaign */
+    public static Seq<UnitType> showcaseTypes(){
+        return Seq.with(UnitTypes.mono, UnitTypes.flare, UnitTypes.elude);
+    }
+
+    /** @return the red T1 hulls (Crux team) that assault the core once the pilot mounts a weapon */
+    public static Seq<UnitType> enemyTypes(){
+        return Seq.with(UnitTypes.flare, UnitTypes.flare, UnitTypes.elude);
+    }
+
+    /** @return whether any living enemy unit (not derelict wreckage) is in the sector */
+    public static boolean hasHostileUnits(){
+        if(player == null) return false;
+        Team team = player.team();
+        for(Unit unit : Groups.unit){
+            if(!unit.dead && unit.isValid() && unit.team != team && unit.team != Team.derelict) return true;
+        }
+        return false;
+    }
+
+    /** Remembers where the pilot started and parks the allied T1 showcase on a fresh campaign. */
+    public static void setupCampaignSector(){
+        if(!inFirstQuatiaSector()) return;
+
+        Unit unit = player.unit();
+        campaignStartPos = unit == null ? null : new Vec2(unit.x, unit.y);
+
+        if(!Core.settings.getBool(showcaseKey, false)){
+            //shortcut: one global flag, so abandoning the sector does not re-gift the showcase;
+            //upgrade to a per-sector flag if abandoned saves ever need the tutorial again
+            Core.settings.put(showcaseKey, true);
+            spawnShowcase();
+        }
+    }
+
+    public static void spawnShowcase(){
+        Building core = player.team().core();
+        float cx = core != null ? core.x : world.width() * tilesize / 2f;
+        float cy = core != null ? core.y : world.height() * tilesize / 2f;
+        Seq<UnitType> types = showcaseTypes();
+
+        for(int i = 0; i < types.size; i++){
+            float ang = (90f + i * 120f) * Mathf.degRad;
+            float x = cx + Mathf.cos(ang) * 7f * tilesize;
+            float y = cy + Mathf.sin(ang) * 7f * tilesize;
+            Unit unit = types.get(i).spawn(player.team(), x, y);
+            if(unit != null && unit.controller() instanceof CommandAI ai){
+                ai.command(UnitCommand.moveCommand);
+                ai.commandPosition(new Vec2(x, y));
+            }
+        }
+    }
+
+    /** Spawns the red assault group once, as soon as any allied hull carries a mounted weapon. */
+    static void checkCampaignEnemies(){
+        if(Core.settings.getBool(enemiesKey, false) || !inFirstQuatiaSector()) return;
+
+        for(Unit unit : Groups.unit){
+            if(unit.team == player.team() && unit.mountedTurrets() > 0){
+                Core.settings.put(enemiesKey, true);
+                spawnEnemies();
+                return;
+            }
+        }
+    }
+
+    public static void spawnEnemies(){
+        Building core = player.team().core();
+        float cx = core != null ? core.x : world.width() * tilesize / 2f;
+        float cy = core != null ? core.y : world.height() * tilesize / 2f;
+        float ang = 45f * Mathf.degRad;
+        Seq<UnitType> types = enemyTypes();
+
+        for(int i = 0; i < types.size; i++){
+            float perp = (i - (types.size - 1) / 2f) * 4f * tilesize;
+            float x = cx + Mathf.cos(ang) * 38f * tilesize - Mathf.sin(ang) * perp;
+            float y = cy + Mathf.sin(ang) * 38f * tilesize + Mathf.cos(ang) * perp;
+            Unit unit = types.get(i).spawn(Team.crux, x, y);
+            if(unit != null){
+                unit.controller(new CommandAI());
+                if(core != null && unit.controller() instanceof CommandAI ai) ai.commandTarget(core);
+            }
+        }
+    }
+
+    /** Finishes every campaign hint at once: the skip button must not make the player click seven times. */
+    public void skipCampaignTutorial(){
+        Core.settings.put(campaignDoneKey, true);
+        for(CampaignHint hint : CampaignHint.values()) hint.finish();
+        if(current instanceof CampaignHint) complete();
+    }
+
+    /**
+     * Forgets every campaign-tutorial flag (done, per-hint, showcase, assault) so a reset sector
+     * runs the whole tutorial again. Called by the one-time Quatia reset in {@code Saves.load()}.
+     */
+    public static void resetCampaignTutorialFlags(){
+        Core.settings.remove(campaignDoneKey);
+        Core.settings.remove(showcaseKey);
+        Core.settings.remove(enemiesKey);
+        for(CampaignHint hint : CampaignHint.values()){
+            Core.settings.remove(hint.name() + "-hint-done");
+            //the enum caches its finished state after the first read; clear the cache too, or the
+            //hint stays finished for the rest of this session even though the setting is gone
+            hint.finished = false;
+            hint.cached = false;
+        }
     }
 
     void checkNext(){
@@ -149,9 +279,9 @@ public class HintsFragment{
                     .width(Vars.mobile ? 320f : 400f).left().labelAlign(Align.left).wrap();
             });
             t.row();
-            t.button("@hint.skip", Styles.nonet, () -> {
+            t.button(hint instanceof CampaignHint ? "@hint.skipAll" : "@hint.skip", Styles.nonet, () -> {
                 if(current != null){
-                    complete();
+                    if(current instanceof CampaignHint) skipCampaignTutorial(); else complete();
                 }
             }).size(Vars.mobile ? 140f : 112f, Vars.mobile ? 56f : 40f).left();
         });
@@ -441,6 +571,112 @@ public class HintsFragment{
         @Override public int order(){ return -1000 + ordinal(); }
         @Override public boolean valid(){ return true; }
         @Override public boolean immediate(){ return true; }
+
+        @Override public String text(){
+            if(text == null){
+                text = Vars.mobile && Core.bundle.has("hint." + name() + ".mobile")
+                    ? Core.bundle.get("hint." + name() + ".mobile")
+                    : Core.bundle.get("hint." + name());
+            }
+            return UI.formatIcons(text);
+        }
+    }
+
+    /**
+     * Campaign tutorial for Quatia's first sector: a short sequence where each hint completes on
+     * the real action it teaches (carry ore, place a drill, mount a weapon...), shown once to new
+     * players. The red assault group appears right after the weapon step; the defend hint teaches
+     * the DEFENDER button while that fight is actually happening.
+     */
+    public enum CampaignHint implements Hint{
+        campaignMove(
+            () -> active() && !dialogOpen(),
+            () -> {
+                Unit unit = player.unit();
+                if(unit == null || player.dead()) return false;
+                if(campaignStartPos == null) campaignStartPos = new Vec2(unit.x, unit.y);
+                return !unit.within(campaignStartPos, 64f);
+            }
+        ),
+        campaignMine(
+            () -> active() && !dialogOpen(),
+            () -> !player.dead() && player.unit() != null && player.unit().hasItem()
+        ),
+        campaignDeposit(
+            () -> active(),
+            () -> !player.dead() && player.unit() != null && !player.unit().hasItem()
+        ),
+        campaignBuild(
+            () -> active() && !dialogOpen(),
+            () -> ui.hints.placedBlocks.contains(Blocks.mechanicalDrill) || ui.hints.placedBlocks.contains(Blocks.conveyor)
+        ),
+        campaignWeapon(
+            () -> active() && !dialogOpen(),
+            () -> player.unit() != null && !player.dead() && player.unit().mountedTurrets() > 0
+        ),
+        campaignDefend(
+            () -> active() && hasHostileUnits(),
+            () -> !hasHostileUnits()
+        ),
+        campaignMap(
+            () -> active(),
+            () -> ui.planet.isShown()
+        );
+
+        private static boolean active(){
+            //eligibility is flag-based, not playtime-based: the Quatia reset migration clears the
+            //flags for existing saves, and a playtime gate would expire seconds into the session
+            return inFirstQuatiaSector() && !TestNewFeaturesMode.active()
+                && !Core.settings.getBool(campaignDoneKey, false);
+        }
+
+        private static boolean dialogOpen(){
+            return Core.scene != null && Core.scene.hasDialog();
+        }
+
+        private final Boolp shown, complete;
+        private @Nullable String text;
+        private boolean finished, cached;
+
+        CampaignHint(Boolp shown, Boolp complete){
+            this.shown = shown;
+            this.complete = complete;
+        }
+
+        @Override public boolean finished(){
+            if(!cached){
+                cached = true;
+                finished = Core.settings.getBool(name() + "-hint-done", false);
+            }
+            return finished;
+        }
+
+        @Override public void finish(){
+            Core.settings.put(name() + "-hint-done", finished = true);
+        }
+
+        @Override public boolean complete(){
+            return complete.get();
+        }
+
+        @Override public boolean show(){
+            //sequential here, not in the constructor lambdas: enum constants cannot call
+            //instance methods while they are being built
+            return !finished() && shown.get() && (ordinal() == 0 || values()[ordinal() - 1].finished());
+        }
+
+        /** runs before the generic hints, like the part-test tutorial */
+        @Override public int order(){
+            return -1000 + ordinal();
+        }
+
+        @Override public boolean valid(){
+            return true;
+        }
+
+        @Override public boolean immediate(){
+            return true;
+        }
 
         @Override public String text(){
             if(text == null){

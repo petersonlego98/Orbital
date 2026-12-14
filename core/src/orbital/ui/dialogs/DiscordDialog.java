@@ -3,6 +3,7 @@ package orbital.ui.dialogs;
 import arc.*;
 import arc.graphics.*;
 import arc.scene.ui.*;
+import arc.scene.ui.layout.*;
 import orbital.gen.*;
 import orbital.graphics.*;
 
@@ -19,6 +20,9 @@ public class DiscordDialog extends Dialog{
 
         Color color = Color.valueOf("7289da");
 
+        float w = Math.min(520f, Core.graphics.getWidth() / Scl.scl(1f) - 56f);
+        float bw = Math.min(170f, (w - 16f) / 3f);
+
         cont.table(t -> {
             t.background(Tex.button).margin(0);
 
@@ -32,10 +36,10 @@ public class DiscordDialog extends Dialog{
                 i.image(Icon.discord);
             }).size(h).left();
 
-            t.add("@discord").color(Pal.accent).growX().padLeft(10f);
-        }).size(520f, h).pad(10f);
+            t.add("@discord").color(Pal.accent).wrap().growX().padLeft(10f).padRight(8f);
+        }).size(w, h).pad(10f);
 
-        buttons.defaults().size(170f, 50);
+        buttons.defaults().size(bw, 50).pad(2f);
 
         buttons.button("@back", Icon.left, this::hide);
         buttons.button("@copylink", Icon.copy, () -> {

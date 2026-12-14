@@ -3,6 +3,9 @@ package orbital.net;
 import arc.*;
 import arc.func.*;
 import arc.util.*;
+import orbital.gen.*;
+
+import static orbital.Vars.*;
 
 /**
  * Manager for Epic Online Services lobbies.
@@ -14,7 +17,7 @@ import arc.util.*;
  * TURN servers when a direct connection is not possible.</p>
  *
  * <p>The native calls are asynchronous, so the pending callbacks are fired from
- * {@link #poll()}, which runs on the game thread (Trigger.draw) on every tick.
+ * {@link #poll()}, which runs on the game thread (Trigger.update) on every frame, menu included.
  * The EOS SDK is not thread safe: do not move these calls to a worker thread.</p>
  */
 public final class EosLobbies{
@@ -29,9 +32,15 @@ public final class EosLobbies{
     /** The last operation failed; {@link EosBridge#nativeLobbyError()} holds the reason. */
     public static final int failed = 3;
 
+    /** A create/join with no answer after this long is reported as failed instead of hanging the UI. */
+    public static final long timeoutMillis = 20_000;
+
     private static final Object lock = new Object();
     private static @Nullable Cons<String> onReady;
     private static @Nullable Cons<String> onError;
+    private static long requestedAt;
+    /** A create/join was reported as timed out; if it still succeeds later, the lobby is left at once. */
+    private static boolean abandoned;
 
     private EosLobbies(){
     }
@@ -57,15 +66,13 @@ public final class EosLobbies{
             return false;
         }
 
-        synchronized(lock){
-            onReady = ready;
-            onError = error;
-        }
-
         if(!EosBridge.nativeCreateLobby(maxPlayers)){
             fail(error, "could not create lobby");
             return false;
         }
+        //set only after the native call took the request: a refused call leaves the old status,
+        //which may still be 'ready' with the previous lobby
+        await(ready, error);
 
         Log.info("@ Creating EOS lobby for @ players", TAG, maxPlayers);
         return true;
@@ -88,15 +95,11 @@ public final class EosLobbies{
             return false;
         }
 
-        synchronized(lock){
-            onReady = ready;
-            onError = error;
-        }
-
         if(!EosBridge.nativeJoinLobby(lobbyId.trim())){
             fail(error, "could not join lobby");
             return false;
         }
+        await(ready, error);
 
         Log.info("@ Joining EOS lobby @", TAG, lobbyId.trim());
         return true;
@@ -104,10 +107,11 @@ public final class EosLobbies{
 
     /** Leaves the current lobby, if any. */
     public static void leave(){
-        EosBridge.nativeLeaveLobby();
+        if(EosBridge.isAvailable()) EosBridge.nativeLeaveLobby();
         synchronized(lock){
             onReady = null;
             onError = null;
+            abandoned = false;
         }
     }
 
@@ -119,6 +123,10 @@ public final class EosLobbies{
     /** @return the PUID of the lobby owner, or an empty string. */
     public static String owner(){
         return EosBridge.nativeLobbyOwner();
+    }
+
+    public static boolean ownsCurrentLobby(){
+        return available() && status() == ready && !id().isEmpty() && owner().equals(EosBridge.nativeGetLocalPuid());
     }
 
     /** @return the PUIDs registered in the current lobby. */
@@ -135,6 +143,20 @@ public final class EosLobbies{
         return EosBridge.nativeLobbyMaxMembers();
     }
 
+    /** Includes the host, confirmed players and peers still loading the world. */
+    public static boolean matchIsFull(){
+        if(!ownsCurrentLobby()) return false;
+        int limit = maxMembers();
+        if(limit <= 0) return false;
+        int used = Groups.player.size();
+        for(NetConnection connection : net.getConnections()){
+            if(connection.isConnected() && !connection.kicked && connection.player != null && !connection.player.isAdded()){
+                used++;
+            }
+        }
+        return used >= limit;
+    }
+
     /** @return the current operation state: idle, pending, ready or failed. */
     public static int status(){
         return EosBridge.nativeLobbyStatus();
@@ -146,7 +168,26 @@ public final class EosLobbies{
      */
     public static void poll(){
         int state = status();
-        if(state != ready && state != failed) return;
+        boolean timedOut = false;
+        if(state == ready || state == failed){
+            boolean leaveLate;
+            synchronized(lock){
+                leaveLate = abandoned && state == ready;
+                abandoned = false;
+            }
+            //the UI already reported this request as failed: do not keep a slot (or own a lobby) behind its back
+            if(leaveLate){
+                Log.warn("@ Leaving lobby @ that answered after the timeout", TAG, id());
+                if(EosBridge.isAvailable()) EosBridge.nativeLeaveLobby();
+                return;
+            }
+        }else{
+            synchronized(lock){
+                timedOut = state == pending && (onReady != null || onError != null)
+                    && System.currentTimeMillis() - requestedAt > timeoutMillis;
+            }
+            if(!timedOut) return;
+        }
 
         Cons<String> readyCb, errorCb;
         synchronized(lock){
@@ -154,14 +195,26 @@ public final class EosLobbies{
             errorCb = onError;
             onReady = null;
             onError = null;
+            if(timedOut) abandoned = true;
         }
 
-        if(state == ready){
+        if(timedOut){
+            fail(errorCb, "timed out");
+        }else if(state == ready){
             String lobbyId = id();
             if(readyCb != null) post(() -> readyCb.get(lobbyId));
         }else{
             String reason = EosBridge.nativeLobbyError();
             if(errorCb != null) post(() -> errorCb.get(reason.isEmpty() ? "unknown error" : reason));
+        }
+    }
+
+    private static void await(Cons<String> ready, Cons<String> error){
+        synchronized(lock){
+            onReady = ready;
+            onError = error;
+            requestedAt = System.currentTimeMillis();
+            abandoned = false;
         }
     }
 

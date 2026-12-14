@@ -177,13 +177,13 @@ public class MobileInput extends InputHandler implements GestureListener{
         Unit unit = Units.closestEnemy(player.team(), x, y, 20f, u -> !u.dead);
 
         if(unit != null && player.unit().type.canAttack){
-            player.unit().mineTile = null;
+            LocalMiningOrder.cancel(player.unit());
             target = unit;
         }else{
             Building tile = world.buildWorld(x, y);
 
             if((tile != null && (player.team() != tile.team && (tile.team != Team.derelict || state.rules.coreCapture)) && player.unit().type.canAttack) || (tile != null && player.unit().type.canHeal && tile.team == player.team() && tile.damaged())){
-                player.unit().mineTile = null;
+                LocalMiningOrder.cancel(player.unit());
                 target = tile;
             }
         }
@@ -1287,6 +1287,8 @@ public class MobileInput extends InputHandler implements GestureListener{
                 followCameraBox(unit);
             }
             //sectors opened from the star map keep a free camera; the stick never drags it along
+        }else if(LocalMiningOrder.active(unit)){
+            movement.setZero();
         }else if(BattleRoyaleMode.active()){
             //8x8: dragging moves the camera alone - the unit is never pulled toward it. With
             //the stick idle the unit simply holds its position; when the stick is tilted the
@@ -1359,7 +1361,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             }else if(BattleRoyaleMode.active()){
                 //no finger on the aim stick: damage weapons hold fire; healing still self-targets
                 player.shooting = false;
-            }else if(manualShooting){
+            }else if(manualShooting || (TestNewFeaturesMode.active() && TestNewFeaturesMode.testShoot)){
                 player.shooting = !boosted;
                 unit.aim(player.mouseX = Core.input.mouseWorldX(), player.mouseY = Core.input.mouseWorldY(), true);
             }else if(stickAim != null || controllerFire){

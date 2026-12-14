@@ -63,6 +63,7 @@ public class BeamDrill extends Block{
     public BeamDrill(String name){
         super(name);
 
+        canPlaceOnOre = true;
         hasItems = true;
         rotate = true;
         update = true;

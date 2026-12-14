@@ -470,68 +470,49 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         ids.chunked(1000, values -> Call.setUnitStance(Vars.player, values, stance, enable));
     }
 
-    /**
-     * Puts the player's own hull into mining mode, without going through the RTS command RPC.
-     *
-     * <p>The command tablet normally sends orders through {@code Call.setUnitCommand}, which only
-     * applies to units controlled by a {@link orbital.ai.types.CommandAI}. In the feature-test
-     * mode the hull the player is flying is controlled by the {@link Player}, so that RPC silently
-     * drops the order - the MINE button looked like it did nothing. This is the local counterpart:
-     * it picks the same closest ore the miner AI would use and parks it on {@code unit.mineTile},
-     * which {@code MinerComp.update()} consumes on the next tick regardless of the controller.
-     * It also cancels the fixed-camera walk, so a pending Move order cannot drag the hull away
-     * from the deposit.</p>
-     *
-     * @return the ore that was selected, or null when the hull cannot reach any deposit
-     */
+    /** Orders the local pilot or an allied commandable hull to mine this resource. */
     public static @Nullable Tile commandLocalMine(Unit unit, @Nullable Item item){
-        if(unit == null || !unit.isValid() || !unit.canMine()) return null;
+        if(unit == null || player == null || unit.team != player.team() || !unit.isValid() || !unit.canMine()) return null;
 
-        Tile ore = findLocalOre(unit, item);
+        Tile ore = MiningCycle.findOre(unit, item);
+        if(ore == null) return null;
 
-        if(ore == null || !unit.validMine(ore, false)) return null;
-
-        //an allied hull's MinerAI clears an out-of-range mineTile on its next tick (and picks its
-        //own ore near the core), so parking the tile here loses the order at any distance the
-        //player can tap from. Order it like the command tablet does instead and let MinerAI walk
-        //to the deposit; the piloted hull above keeps the direct mineTile + steerToMine route.
-        if(unit.controller() instanceof CommandAI && unit.type.allowCommand(unit, UnitCommand.mineCommand)){
+        if(unit == player.unit()){
+            LocalMiningOrder.start(unit, item, ore);
+        }else if(unit.controller() instanceof CommandAI && unit.type.allowCommand(unit, UnitCommand.mineCommand)){
             IntSeq ids = new IntSeq();
             ids.add(unit.id);
             setUnitCommandChunked(ids, UnitCommand.mineCommand);
-            setUnitStanceChunked(ids, item == null ? UnitStance.mineAuto : ItemUnitStance.getByItem(item), true);
-            return ore;
+            setMiningStance(ids, item);
+        }else{
+            return null;
         }
-
-        unit.mineTile = ore;
-        orbital.input.TestFeaturesMoveControl.cancelMove();
         return ore;
     }
 
-    /** Closest reachable ore for a hull: the requested item, or the nearest mineable present ore. */
-    private static @Nullable Tile findLocalOre(Unit unit, @Nullable Item item){
-        Tile ore = null;
-        Item chosen = item;
+    public static void setMiningStance(IntSeq ids, @Nullable Item item){
+        if(item == null){
+            setUnitStanceChunked(ids, UnitStance.mineAuto, true);
+            return;
+        }
 
-        if(chosen != null){
-            ore = indexer.findClosestOre(unit.x, unit.y, chosen);
-            if(ore == null && unit.type.mineWalls) ore = indexer.findClosestWallOre(unit.x, unit.y, chosen);
-        }else{
-            float bestDst = Float.MAX_VALUE;
-            for(Item candidate : indexer.getAllPresentOres()){
-                if(!unit.canMine(candidate)) continue;
-                Tile tile = indexer.findClosestOre(unit.x, unit.y, candidate);
-                if(tile == null && unit.type.mineWalls) tile = indexer.findClosestWallOre(unit.x, unit.y, candidate);
-                if(tile == null) continue;
-                float dst = tile.dst2(unit.x, unit.y);
-                if(dst < bestDst){
-                    bestDst = dst;
-                    ore = tile;
-                    chosen = candidate;
+        ItemUnitStance chosen = ItemUnitStance.getByItem(item);
+        if(chosen == null) return;
+
+        //Picking one ore in the HUD replaces earlier choices. The RTS stance UI can still combine ores.
+        for(ItemUnitStance previous : ItemUnitStance.all()){
+            if(previous == chosen) continue;
+            IntSeq affected = null;
+            for(int i = 0; i < ids.size; i++){
+                Unit unit = Groups.unit.getByID(ids.get(i));
+                if(unit != null && unit.controller() instanceof CommandAI ai && ai.hasStance(previous)){
+                    if(affected == null) affected = new IntSeq();
+                    affected.add(unit.id);
                 }
             }
+            if(affected != null) setUnitStanceChunked(affected, previous, false);
         }
-        return ore;
+        setUnitStanceChunked(ids, chosen, true);
     }
 
     public static void setUnitCommandChunked(IntSeq ids, UnitCommand command){
@@ -1058,6 +1039,14 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     public void update(){
         updateCameraAndCooldowns();
+
+        //battle royale: a joining client gets its hull from the host after the world loads, with
+        //the camera still wherever the load left it, and the 8x8 mobile camera only chases the
+        //hull while the stick is tilted - so centre on every newly controlled hull at once.
+        //Must run before syncPlayerPlans(), which records lastUnit.
+        if(BattleRoyaleMode.active() && !player.dead() && player.unit() != lastUnit){
+            camera.position.set(player.unit());
+        }
 
         syncPlayerPlans();
 
@@ -2371,6 +2360,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
      * an ore (at any distance) walks the unit to it and mining starts on arrival.
      */
     protected void steerToMine(Unit unit, Vec2 movement){
+        if(LocalMiningOrder.steer(unit, movement)) return;
         if(movement.isZero() && unit.mineTile != null && !unit.validMine(unit.mineTile)){
             movement.set(unit.mineTile.worldx() - unit.x, unit.mineTile.worldy() - unit.y).setLength(unit.speed());
         }
@@ -2379,6 +2369,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     /** Tries to begin mining a tile, returns true if successful. */
     boolean tryBeginMine(Tile tile){
         if(!player.dead() && canMine(tile)){
+            LocalMiningOrder.cancel(player.unit());
             player.unit().mineTile = tile;
             return true;
         }
@@ -2387,8 +2378,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     /** Tries to stop mining, returns true if mining was stopped. */
     boolean tryStopMine(){
-        if(!player.dead() && player.unit().mining()){
-            player.unit().mineTile = null;
+        if(!player.dead() && (player.unit().mining() || LocalMiningOrder.active(player.unit()))){
+            LocalMiningOrder.cancel(player.unit());
             return true;
         }
         return false;
@@ -2396,7 +2387,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     boolean tryStopMine(Tile tile){
         if(!player.dead() && player.unit().mineTile == tile){
-            player.unit().mineTile = null;
+            LocalMiningOrder.cancel(player.unit());
             return true;
         }
         return false;

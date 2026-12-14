@@ -6,6 +6,16 @@ import android.content.*;
 import android.content.pm.*;
 import android.net.*;
 import android.os.*;
+import android.media.audiofx.NoiseSuppressor;
+import android.media.audiofx.AudioEffect;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.AudioTrack;
+import android.media.AudioManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Build.*;
 import android.telephony.*;
 import android.graphics.*;
@@ -40,6 +50,309 @@ public class AndroidLauncher extends AndroidApplication{
     boolean doubleScaleTablets = true;
     FileChooserDialog chooser;
     Runnable permCallback;
+    long lastVibrate;
+    /** The recorder of the active capture; each capture thread runs only while this is still its own recorder. */
+    volatile AudioRecord voiceRecorder;
+    Thread voiceThread;
+    String voiceTarget = "";
+    /** Request code of the RECORD_AUDIO prompt raised by push-to-talk. */
+    static final int VOICE_PERMISSION_REQUEST_CODE = 77;
+    /** True while a Bluetooth headset was requested as the communication device for the pinned microphone. */
+    volatile boolean voiceCommunicationDevice;
+    /** Voice frames handed to the game thread and not sent yet; bounded so a stalled loop cannot pile them up. */
+    final java.util.concurrent.atomic.AtomicInteger voiceFramesQueued = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Starts microphone capture streaming 20 ms PCM frames to the target PUID; stops any previous capture first. */
+    private void startVoice(String puid){
+        try{
+            if(checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED){
+                //the answer is handled in onRequestPermissionsResult; capture does not resume by itself
+                requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, VOICE_PERMISSION_REQUEST_CODE);
+                return;
+            }
+            stopVoice();
+            final AudioRecord rec = openVoiceRecorder();
+            if(rec == null){
+                VoiceChat.notice(Core.bundle.get("voice.mic.failed"));
+                return;
+            }
+            AudioDeviceInfo pinned = pinnedMicrophone();
+            if(pinned != null){
+                rec.setPreferredDevice(pinned);
+                routeBluetoothMicrophone(pinned);
+            }
+            //echo cancelling and noise suppression where the device offers them; released with the recorder
+            final ArrayList<AudioEffect> effects = attachVoiceEffects(rec.getAudioSessionId());
+            rec.startRecording();
+            if(rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING){
+                //another app holds the microphone (a call, a recorder)
+                releaseVoiceRecorder(rec, effects);
+                clearBluetoothMicrophone();
+                VoiceChat.notice(Core.bundle.get("voice.mic.failed"));
+                return;
+            }
+            voiceRecorder = rec;
+            voiceTarget = puid;
+            VoiceChat.setCapturing(true);
+            voiceThread = new Thread(() -> {
+                try{
+                    byte[] frame = new byte[VoiceChat.frameBytes];
+                    //a shared flag would let an old thread see a newer capture's "true" and spin on its stopped recorder
+                    while(voiceRecorder == rec){
+                        int read = rec.read(frame, 0, frame.length);
+                        if(read < 0) break;
+                        //the EOS SDK is single threaded: the game thread sends, this one only captures
+                        if(read > 0 && voiceFramesQueued.get() < 10){
+                            byte[] pcm = java.util.Arrays.copyOf(frame, read);
+                            String target = voiceTarget;
+                            voiceFramesQueued.incrementAndGet();
+                            Core.app.post(() -> {
+                                voiceFramesQueued.decrementAndGet();
+                                VoiceChat.sendFrame(target, pcm);
+                            });
+                        }
+                    }
+                }catch(Throwable ignored){
+                }finally{
+                    releaseVoiceRecorder(rec, effects);
+                    //the recorder died on its own (device unplugged): the capture is over
+                    if(voiceRecorder == rec){
+                        voiceRecorder = null;
+                        VoiceChat.setCapturing(false);
+                    }
+                }
+            });
+            voiceThread.setDaemon(true);
+            voiceThread.start();
+        }catch(Throwable t){
+            Log.warn("[voice] microphone capture failed: @", t.toString());
+            VoiceChat.notice(Core.bundle.get("voice.mic.failed"));
+        }
+    }
+
+    private void stopVoice(){
+        AudioRecord rec = voiceRecorder;
+        voiceRecorder = null;
+        VoiceChat.setCapturing(false);
+        if(rec != null){
+            try{ rec.stop(); }catch(Throwable ignored){}
+        }
+        clearBluetoothMicrophone();
+    }
+
+    /** Opens the recorder with the voice-call source (platform echo/noise processing), or the plain microphone where that is rejected; null on failure. */
+    private AudioRecord openVoiceRecorder(){
+        int minBuf = AudioRecord.getMinBufferSize(VoiceChat.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        int bufferSize = Math.max(minBuf, VoiceChat.frameBytes * 2);
+        for(int source : new int[]{MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC}){
+            try{
+                AudioRecord rec = new AudioRecord(source, VoiceChat.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize);
+                if(rec.getState() == AudioRecord.STATE_INITIALIZED) return rec;
+                rec.release();
+            }catch(Throwable t){
+                Log.warn("[voice] AudioRecord source @ unavailable: @", source, t.toString());
+            }
+        }
+        return null;
+    }
+
+    private void releaseVoiceRecorder(AudioRecord rec, ArrayList<AudioEffect> effects){
+        try{ rec.stop(); }catch(Throwable ignored){}
+        for(AudioEffect effect : effects){
+            try{ effect.release(); }catch(Throwable ignored){}
+        }
+        try{ rec.release(); }catch(Throwable ignored){}
+    }
+
+    private ArrayList<AudioEffect> attachVoiceEffects(int session){
+        ArrayList<AudioEffect> effects = new ArrayList<>();
+        try{
+            if(AcousticEchoCanceler.isAvailable()){
+                AcousticEchoCanceler echo = AcousticEchoCanceler.create(session);
+                if(echo != null){
+                    effects.add(echo);
+                    echo.setEnabled(true);
+                }
+            }
+        }catch(Throwable ignored){}
+        try{
+            if(NoiseSuppressor.isAvailable()){
+                NoiseSuppressor noise = NoiseSuppressor.create(session);
+                if(noise != null){
+                    effects.add(noise);
+                    noise.setEnabled(true);
+                }
+            }
+        }catch(Throwable ignored){}
+        return effects;
+    }
+
+    /** Capture devices a player can meaningfully pin: built-in, wired, USB and Bluetooth microphones. */
+    private ArrayList<AudioDeviceInfo> voiceInputs(){
+        ArrayList<AudioDeviceInfo> out = new ArrayList<>();
+        try{
+            AudioManager audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio == null) return out;
+            for(AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_INPUTS)){
+                switch(device.getType()){
+                    case AudioDeviceInfo.TYPE_BUILTIN_MIC:
+                    case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                    case AudioDeviceInfo.TYPE_USB_DEVICE:
+                    case AudioDeviceInfo.TYPE_USB_HEADSET:
+                    case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+                    case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                        out.add(device);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }catch(Throwable t){
+            Log.warn("[voice] could not list microphones: @", t.toString());
+        }
+        return out;
+    }
+
+    private static String voiceInputAddress(AudioDeviceInfo device){
+        String address = Build.VERSION.SDK_INT >= 28 ? device.getAddress() : "";
+        return address == null ? "" : address;
+    }
+
+    /** Stable id of a capture device: type, product name and address (the numeric id changes on every reconnect). */
+    private static String voiceInputId(AudioDeviceInfo device){
+        return device.getType() + "|" + device.getProductName() + "|" + voiceInputAddress(device);
+    }
+
+    private static boolean isBluetoothInput(AudioDeviceInfo device){
+        return device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET;
+    }
+
+    private static String voiceInputLabel(AudioDeviceInfo device){
+        String product = String.valueOf(device.getProductName());
+        switch(device.getType()){
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC:
+                //phones expose several built-in microphones, told apart by the address ("bottom", "back")
+                String address = voiceInputAddress(device);
+                return Core.bundle.get("voice.mic.builtin") + (address.isEmpty() ? "" : " (" + address + ")");
+            case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                return Core.bundle.get("voice.mic.wired");
+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+            case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                return Core.bundle.format("voice.mic.bluetooth", product);
+            default:
+                return Core.bundle.format("voice.mic.usb", product);
+        }
+    }
+
+    /** The microphone pinned in the settings when it is connected; null for the system default or when it is missing (warned once). */
+    private AudioDeviceInfo pinnedMicrophone(){
+        String id = VoiceChat.micId();
+        if(id.isEmpty()) return null;
+        for(AudioDeviceInfo device : voiceInputs()){
+            if(id.equals(voiceInputId(device))){
+                VoiceChat.micFound();
+                return device;
+            }
+        }
+        VoiceChat.micMissing();
+        return null;
+    }
+
+    /**
+     * A Bluetooth microphone only delivers audio once the headset's call link is up. On Android 12+
+     * that is requested with setCommunicationDevice, which needs no extra permission; older versions
+     * would need startBluetoothSco, so there the pinned Bluetooth microphone may record silence.
+     */
+    private void routeBluetoothMicrophone(AudioDeviceInfo input){
+        if(Build.VERSION.SDK_INT < 31 || !isBluetoothInput(input)) return;
+        try{
+            AudioManager audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio == null) return;
+            //the call takes the output side of the same headset
+            for(AudioDeviceInfo device : audio.getAvailableCommunicationDevices()){
+                if(device.getType() == input.getType() && voiceInputAddress(device).equals(voiceInputAddress(input))){
+                    voiceCommunicationDevice = audio.setCommunicationDevice(device);
+                    return;
+                }
+            }
+        }catch(Throwable t){
+            Log.warn("[voice] could not route the Bluetooth microphone: @", t.toString());
+        }
+    }
+
+    private void clearBluetoothMicrophone(){
+        if(!voiceCommunicationDevice) return;
+        voiceCommunicationDevice = false;
+        try{
+            AudioManager audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio != null && Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice();
+        }catch(Throwable ignored){}
+    }
+
+    /** Streaming output for incoming voice (see VoiceChat); null when the track cannot be opened. */
+    private VoiceChat.Playback openVoicePlayback(){
+        try{
+            int minBuf = AudioTrack.getMinBufferSize(VoiceChat.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            //game usage keeps the phone's normal speaker/headphone routing (a voice-call usage would move it to the earpiece)
+            final AudioTrack track = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setSampleRate(VoiceChat.sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build())
+                .setBufferSizeInBytes(Math.max(minBuf, VoiceChat.frameBytes * 8))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build();
+            if(track.getState() != AudioTrack.STATE_INITIALIZED){
+                track.release();
+                return null;
+            }
+            track.play();
+            return new VoiceChat.Playback(){
+                @Override
+                public void write(byte[] pcm, int offset, int length){
+                    //blocking write; a negative result means the track is dead, which ends the playback thread
+                    if(track.write(pcm, offset, length) < 0) throw new IllegalStateException("AudioTrack write failed");
+                }
+
+                @Override
+                public void close(){
+                    try{ track.stop(); }catch(Throwable ignored){}
+                    track.release();
+                }
+            };
+        }catch(Throwable t){
+            Log.warn("[voice] streaming playback unavailable: @", t.toString());
+            return null;
+        }
+    }
+
+    /** Tells EOS when the device goes offline or back online (EOS_ENetworkStatus 1 offline, 2 online), e.g. on a wifi/4G switch. */
+    private void watchNetworkForEos(){
+        try{
+            android.net.ConnectivityManager connectivity = (android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            if(connectivity == null) return;
+            //the provider applies it on the game thread, before the next SDK tick
+            EosNetProvider.setNetworkStatus(connectivity.getActiveNetwork() != null ? 2 : 1);
+            connectivity.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback(){
+                @Override
+                public void onAvailable(android.net.Network network){
+                    EosNetProvider.setNetworkStatus(2);
+                }
+
+                @Override
+                public void onLost(android.net.Network network){
+                    EosNetProvider.setNetworkStatus(1);
+                }
+            });
+        }catch(Throwable e){
+            Log.warn("[EOS] Could not watch the network state: @", e.getMessage());
+        }
+    }
 
     /** The layout's orientation by default. Settings are not loaded yet, so this resolves from the ABI detection above; the loaded preference is re-applied by the game loop. */
     private int defaultOrientation(){
@@ -92,6 +405,11 @@ public class AndroidLauncher extends AndroidApplication{
         }
         Vars.cloudSync.requireAuth = true;
 
+        //push-to-talk voice: microphone frames go straight to the friend's PUID over EOS P2P (see VoiceChat)
+        Vars.voiceCapture = (puid, start) -> {
+            if(start) startVoice(puid); else stopVoice();
+        };
+
         //Epic Online Services is opt-in. While it is off we do not load the proprietary SDK and
         //the identity bridge stays unconfigured, so no auth code is exchanged on the Worker.
         if(ServiceFlags.eos()){
@@ -109,19 +427,19 @@ public class AndroidLauncher extends AndroidApplication{
             EosIdentityBridge.sandboxId = getString(R.string.eos_sandbox_id);
             EosIdentityBridge.deploymentId = getString(R.string.eos_deployment_id);
             EosIdentityBridge.clientId = getString(R.string.eos_client_id);
+            EosIdentityBridge.clientSecret = AndroidEosCredentials.read(this);
             EosIdentityBridge.tokenExchangeUrl = getString(R.string.eos_token_exchange_url);
             EosIdentityBridge.googleWebClientId = getString(R.string.gpgs_web_client_id);
+            watchNetworkForEos();
         }else{
             EosIdentityBridge.productId = "";
             EosIdentityBridge.sandboxId = "";
             EosIdentityBridge.deploymentId = "";
             EosIdentityBridge.clientId = "";
+            EosIdentityBridge.clientSecret = "";
             EosIdentityBridge.tokenExchangeUrl = "";
             EosIdentityBridge.googleWebClientId = "";
         }
-        //The EOS client secret is server-side only: it is never shipped in the APK.
-        EosIdentityBridge.clientSecret = "";
-
         //Initialize Google Play Games Services and wire it into the game's service layer.
         //This must happen before initialize() so that Vars.service is ready when
         //GameService.init() registers its event listeners on ClientLoadEvent.
@@ -138,8 +456,27 @@ public class AndroidLauncher extends AndroidApplication{
             EosIdentityBridge.signInWithGoogle(displayName, code, null,
                 e -> Log.warn("[EOS] Play Games to EOS login failed: @", e.getMessage()));
         });
+        gpgsService.setAuthCodeErrorListener(reason -> EosIdentityBridge.reportLoginError("Play Games auth code: " + reason));
         //without this, GameService never registers the achievement events on Android
         Vars.service.init();
+        //haptics: core bullet impacts ask for a buzz through Vars.vibrate (throttled, null-safe)
+        Vars.vibrate = intensity -> {
+            try{
+                Vibrator vibrator = (Vibrator)getSystemService(VIBRATOR_SERVICE);
+                if(vibrator == null || !vibrator.hasVibrator()) return;
+                long now = System.currentTimeMillis();
+                if(now - lastVibrate < 120) return;
+                lastVibrate = now;
+                float feel = Math.max(0f, Math.min(1f, intensity));
+                long duration = 60 + (long)(feel * 160);
+                if(Build.VERSION.SDK_INT >= 26){
+                    int amplitude = (int)(feel * 255);
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
+                }else{
+                    vibrator.vibrate(duration);
+                }
+            }catch(Throwable ignored){}
+        };
         //The layout decides the orientation (see UiLayoutPreference); 8x8 forces landscape on top.
         //The manifest no longer locks the orientation.
         setRequestedOrientation(defaultOrientation());
@@ -206,6 +543,22 @@ public class AndroidLauncher extends AndroidApplication{
             }
 
             @Override
+            public Seq<String[]> microphones(){
+                Seq<String[]> out = new Seq<>();
+                for(AudioDeviceInfo device : voiceInputs()){
+                    String id = voiceInputId(device);
+                    //the same physical device can be listed twice; one row per id
+                    if(!out.contains(pair -> pair[0].equals(id))) out.add(new String[]{id, voiceInputLabel(device)});
+                }
+                return out;
+            }
+
+            @Override
+            public VoiceChat.Playback voicePlayback(){
+                return openVoicePlayback();
+            }
+
+            @Override
             public boolean requireMultiplayerLogin(){
                 //Only Android: joining or hosting a match with real players needs Play Games.
                 return true;
@@ -221,6 +574,16 @@ public class AndroidLauncher extends AndroidApplication{
             @Override
             public rhino.Context getScriptContext(){
                 return AndroidRhinoContext.enter(getCacheDir());
+            }
+
+            @Override
+            public boolean canShareText(){
+                return true;
+            }
+
+            @Override
+            public void shareText(String text){
+                AndroidTextSharing.share(AndroidLauncher.this, text);
             }
 
             @Override
@@ -504,6 +867,22 @@ public class AndroidLauncher extends AndroidApplication{
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults){
+        if(requestCode == VOICE_PERMISSION_REQUEST_CODE){
+            //the push-to-talk press that raised the prompt is long over, so tell the player what to do next
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            String key;
+            if(granted){
+                key = "voice.perm.granted";
+            }else if(grantResults.length > 0 && !shouldShowRequestPermissionRationale("android.permission.RECORD_AUDIO")){
+                //denied with no rationale left: the system will not ask again, only the app settings can enable it
+                key = "voice.perm.settings";
+            }else{
+                //an empty result is a cancelled prompt
+                key = "voice.perm.denied";
+            }
+            Core.app.post(() -> VoiceChat.notice(Core.bundle.get(key)));
+            return;
+        }
         if(requestCode == PERMISSION_REQUEST_CODE){
             for(int i : grantResults){
                 if(i != PackageManager.PERMISSION_GRANTED) return;
@@ -522,6 +901,14 @@ public class AndroidLauncher extends AndroidApplication{
     protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         handleIntent(intent);
+    }
+
+    @Override
+    protected void onPause(){
+        //push-to-talk must not keep the microphone open in the background. EOS itself hears
+        //about pause/resume from EosNetProvider, on the thread that ticks it.
+        stopVoice();
+        super.onPause();
     }
 
     @Override

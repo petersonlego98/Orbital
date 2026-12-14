@@ -14,10 +14,8 @@ public class PlanetDialogChromeTest{
         String source = source("core/src/orbital/ui/dialogs/PlanetDialog.java");
         assumeTrue(source != null, "planet dialog source not reachable from this working directory");
 
-        assertTrue(source.contains("//the difficulty button is not part of the star map anymore"),
-            "the top difficulty button must be removed");
-        assertTrue(source.contains("padTop(12f).visible(() -> false).row();"),
-            "the difficulty button must be hidden");
+        assertFalse(source.contains("\"@campaign.difficulty\""),
+            "the star map must not add a difficulty button or reserve space for one");
     }
 
     @Test

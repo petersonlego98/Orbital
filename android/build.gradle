@@ -17,8 +17,9 @@ def eosSdkAvailable = eosAar.isFile()
 
 //Optional service configuration is read from local.properties, which is gitignored.
 //Every value defaults to empty/false, so a fresh clone has Cloudflare, Supabase and EOS
-//disabled and no endpoint or credential ever lands in git. The Epic client secret is
-//server-side only and is deliberately NOT injected into a resource or into the APK.
+//disabled and no endpoint or credential ever lands in git. The EOS game-client
+//secret is injected as R.string.eos_client_secret; debug builds can still override it
+//from the app's private storage at runtime.
 def localProps = new Properties()
 def localPropsFile = rootProject.file("local.properties")
 if(localPropsFile.exists()){
@@ -91,9 +92,9 @@ android{
         minSdkVersion 24          // Android 7.0 Nougat (mínimo exigido pela Proteção Automática do Play)
         targetSdkVersion 36
         //Version code is the numeric encoding major*100 + minor*10 + patch
-        //so it keeps growing on every release (1.4.4 -> 144).
-        versionCode 148
-        versionName "1.4.8"
+        //so it keeps growing on every release (1.6.2 -> 162).
+        versionCode 162
+        versionName "1.6.2"
         multiDexEnabled = true
 
         //External services are opt-in from local.properties (gitignored). Empty values keep
@@ -109,6 +110,9 @@ android{
         resValue "string", "eos_sandbox_id", serviceValue("eos", "orbital.eos.sandboxId", "")
         resValue "string", "eos_deployment_id", serviceValue("eos", "orbital.eos.deploymentId", "")
         resValue "string", "eos_client_id", serviceValue("eos", "orbital.eos.clientId", "")
+        //The SDK cannot create the platform without the game-client secret, so it ships in the
+        //app. Anyone can extract it: the client policy in the Epic portal is what limits it.
+        resValue "string", "eos_client_secret", serviceValue("eos", "orbital.eosClientSecret", "")
         resValue "string", "eos_token_exchange_url", serviceValue("eos", "orbital.eos.tokenExchangeUrl", "")
         //The manifest needs a non-empty host for the intent-filter even while EOS is off.
         resValue "string", "eos_login_protocol_scheme", serviceValue("eos", "orbital.eos.loginScheme", "eos.orbital")
@@ -118,7 +122,11 @@ android{
         //so its JNI bridge compiles as a no-op on 32-bit ABIs instead of excluding devices.
         externalNativeBuild{
             cmake{
-                arguments "-DANDROID_STL=c++_shared"
+                //SDK availability is a configure argument so a stub cache is never reused
+                //once the SDK is provisioned (see jni/CMakeLists.txt).
+                arguments "-DANDROID_STL=c++_shared",
+                        "-DORBITAL_EOS_SDK=${eosSdkAvailable ? 'ON' : 'OFF'}",
+                        "-DORBITAL_EOS_AAR=${eosAar.absolutePath.replace('\\', '/')}"
             }
         }
     }
@@ -229,6 +237,10 @@ tasks.register('unzipEosAar', Copy){
 }
 
 preBuild.dependsOn unzipEosAar
+//The CMake configure checks for the unpacked libEOSSDK.so, so it must run after the unzip.
+tasks.matching{ it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach{
+    dependsOn unzipEosAar
+}
 
 // Extracts native .so files from the Arc JAR into android/libs/ so AGP can package them.
 // Run this once before assembleDebug if not using localArc.

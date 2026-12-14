@@ -111,6 +111,21 @@ class DpiPreferenceTest{
     }
 
     @Test
+    void compactWidthCapKeepsLogicalWidthOnDensePhones(){
+        //1080px wide at 440dpi (density 2.75, Arc base 2.0): the density-tracking scale (131%)
+        //would shrink the logical width to ~412; the cap keeps it at the tuned 560 units.
+        int capped = DpiPreference.capScaleForLogicalWidth(131, 1080f, 2.75f, 560f);
+        assertEquals(96, capped);
+        float arcBase = 2.0f;
+        assertTrue(1080f / (arcBase * capped / 100f) >= 560f);
+
+        //the tuned device (900px at density 1.68, base 1.0) keeps its 160% untouched
+        assertEquals(160, DpiPreference.capScaleForLogicalWidth(160, 900f, 1.68f, 560f));
+        //unknown metrics never change the requested scale
+        assertEquals(125, DpiPreference.capScaleForLogicalWidth(125, 0f, 0f, 560f));
+    }
+
+    @Test
     void settingChangesAreIgnoredWithoutLiveSettings(){
         Core.settings = null;
 

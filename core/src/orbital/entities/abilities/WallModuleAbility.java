@@ -160,6 +160,10 @@ public class WallModuleAbility extends Ability{
 
         float delta = target - unit.maxHealth;
         unit.maxHealth = target;
+        //battle royale client: every unit sync resets maxHealth to the type's and brings the
+        //host's health, which already carries the plates, so adding the delta again would
+        //show the plate's hit points twice until the next snapshot
+        if(net.client() && orbital.game.BattleRoyaleMode.active()) return;
         unit.health = Mathf.clamp(unit.health + delta, 0.01f, target);
     }
 

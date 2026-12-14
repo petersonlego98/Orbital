@@ -239,6 +239,9 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         add(netServer = new NetServer());
         add(netClient = new NetClient());
 
+        //opt-in AI-agent protocol (system property / env / agent-port.txt); off by default
+        orbital.agent.AgentServer.startIfEnabled();
+
         assets.load(schematics);
 
         assets.loadRun("contentinit", ContentLoader.class, () -> content.init(), () -> {
@@ -496,6 +499,9 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         //Cloud profile sync requires the Google ID token obtained by the Play Games login.
         //The token is also the bearer credential; the backends verify it and derive the player id.
         EosIdentityBridge.setIdTokenListener(token -> {
+            //Cloudflare/Supabase profile sync is switched off for now (CloudSyncService.enabled): the
+            //ID token still logs the player into EOS, it just is not handed to the profile backends
+            if(!orbital.service.CloudSyncService.enabled) return;
             String subject = EosIdentityBridge.jwtSubject(token);
             if(subject == null || subject.isEmpty()){
                 Log.warn("[CloudSync] ID token has no subject; cloud sync stays disabled");
@@ -505,20 +511,41 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             bootstrapCloudSync();
         });
         cloudSync.onUnauthorized = () -> platform.requestCloudAuth();
+        cloudSync.stateProvider = this::buildCloudState;
         Events.on(SaveWriteEvent.class, e -> updateCloudState());
     }
 
     /** Loads the remote player state once the client is ready, with Cloudflare -> Supabase failover. */
     private void bootstrapCloudSync(){
-        if(cloudSync == null || platform == null) return;
+        if(cloudSync == null || platform == null || !orbital.service.CloudSyncService.enabled) return;
         if(cloudSync.remoteConfigUrl.isEmpty() && !cloudSync.isConfigured()) return;
 
         String id = cloudSync.hasAuth() ? cloudSync.playerId : platform.getUUID();
         if(id == null || id.isEmpty()) return;
 
         cloudSync.bootstrap(id,
-            state -> Log.info("[CloudSync] remote state loaded (fallback=@)", cloudSync.isUsingFallback()),
+            state -> {
+                Log.info("[CloudSync] remote state loaded (fallback=@)", cloudSync.isUsingFallback());
+                mergeRemoteFriends(state);
+            },
             err -> Log.warn("[CloudSync] bootstrap failed: @", err.getMessage()));
+    }
+
+    /** Unions the remote friend list from the bootstrapped profile into the local one (see docs/EOS_CONTACT_CHAT.md). */
+    private void mergeRemoteFriends(Jval state){
+        try{
+            if(state == null || !state.has("friends")) return;
+            var remote = new arc.struct.Seq<orbital.ui.Friends.Friend>();
+            for(Jval entry : state.get("friends").asArray()){
+                var friend = new orbital.ui.Friends.Friend(entry.getString("puid", ""), entry.getString("name", ""));
+                if(entry.has("lastSeen")) friend.lastSeenMillis = entry.get("lastSeen").asLong();
+                if(entry.has("favorite")) friend.favorite = entry.get("favorite").asInt() != 0;
+                if(!friend.name.isEmpty()) remote.add(friend);
+            }
+            if(remote.size > 0) orbital.ui.Friends.mergeRemote(remote);
+        }catch(Throwable e){
+            Log.warn("[CloudSync] friend merge failed: @", e.getMessage());
+        }
     }
 
     /**
@@ -526,14 +553,29 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
      * frame. Keep this payload small: it travels on every sync and the free tier has an egress cap.
      */
     private void updateCloudState(){
-        if(cloudSync == null) return;
+        //switched off: do not build and cache a payload on every save for a sync that never runs
+        if(cloudSync == null || !orbital.service.CloudSyncService.enabled) return;
+        cloudSync.updateLocalState(buildCloudState());
+    }
 
+    /** The cloud payload as of now; also used by CloudSyncService at send time, so friend edits are not stale. */
+    private Jval buildCloudState(){
         Jval state = Jval.newObject();
         state.put("name", player != null ? player.name : settings.getString("name", "Orbital"));
         state.put("color", player != null ? player.color.rgba() : 0);
         state.put("build", Version.buildString());
         state.put("savedAt", Time.millis());
-        cloudSync.updateLocalState(state);
+        Jval friends = Jval.newArray();
+        for(var friend : orbital.ui.Friends.load()){
+            Jval entry = Jval.newObject();
+            entry.put("puid", friend.puid == null ? "" : friend.puid);
+            entry.put("name", friend.name);
+            entry.put("lastSeen", friend.lastSeenMillis);
+            entry.put("favorite", friend.favorite ? 1 : 0);
+            friends.add(entry);
+        }
+        state.put("friends", friends);
+        return state;
     }
 
     @Override
@@ -554,6 +596,8 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             Vars.cloudSync.syncIfNeeded();
         }
         if(finished){
+            //pending friend messages and reactions are saved with a throttle; the app may be killed now
+            orbital.net.FriendsChat.flush();
             super.pause();
         }
     }

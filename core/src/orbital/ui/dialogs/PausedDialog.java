@@ -8,6 +8,7 @@ import orbital.*;
 import orbital.editor.*;
 import orbital.game.*;
 import orbital.gen.*;
+import orbital.net.EosLobbies;
 
 import static orbital.Vars.*;
 
@@ -85,6 +86,10 @@ public class PausedDialog extends BaseDialog{
 
             cont.button("@back", Icon.left, this::hide).name("back");
             cont.button("@settings", Icon.settings, ui.settings::show).name("settings");
+            if(hasEosLobby()){
+                cont.row();
+                cont.button("@eos.lobby.id", Icon.copy, this::showLobbyInvite).colspan(2).width(dw * 2 + 10f);
+            }
 
             if(!state.isCampaign() && !state.isEditor()){
                 cont.row();
@@ -155,7 +160,26 @@ public class PausedDialog extends BaseDialog{
                 s.setText(control.saves.getCurrent() != null && control.saves.getCurrent().isAutosave() ? "@save.quit" : "@quit");
                 s.getLabelCell().growX().wrap();
             });
+
+            if(hasEosLobby()){
+                cont.row();
+                cont.buttonRow("@eos.lobby.id", Icon.copy, this::showLobbyInvite);
+            }
+
+            //long labels ("Configurações") broke mid-word at the default font size in the
+            //130-unit cells; shrink them so every pause label stays on one or two whole words
+            cont.getChildren().each(child -> {
+                if(child instanceof TextButton button) button.getLabel().setFontScale(0.6f);
+            });
         }
+    }
+
+    private boolean hasEosLobby(){
+        return (net.isEosClient() || net.server() && EosLobbies.ownsCurrentLobby()) && !EosLobbies.id().isEmpty();
+    }
+
+    private void showLobbyInvite(){
+        if(hasEosLobby()) EosLobbyInviteDialog.show(EosLobbies.id());
     }
 
     void showQuitConfirm(){

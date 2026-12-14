@@ -170,7 +170,7 @@ public class WallMount{
 
         //unit.shield is shared state: never clear a pool owned by a native ability or by
         //another active force module
-        if(unit.type != null && unit.type.hasNativeSupport(SupportModuleCategory.force)) return;
+        if(orbital.game.BattleRoyaleMode.nativeSupport(unit.type, SupportModuleCategory.force)) return;
         if(unit.supportMounts != null){
             for(Object mount : unit.supportMounts){
                 if(mount instanceof SupportMount other && other != null && other.active &&

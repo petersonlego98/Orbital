@@ -2,13 +2,20 @@
 #include <string>
 #include <cstring>
 #include <atomic>
+#include <android/log.h>
+
+#define ORBITAL_EOS_TAG "OrbitalEOS"
 
 #ifdef ORBITAL_EOS_UNAVAILABLE
 //No EOS SDK binary for this ABI: keep the JNI symbols present but inert so the app
 //still installs and runs on 32-bit devices. EosBridge falls back to ArcNet.
 extern "C" {
 JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeInit(
-    JNIEnv*, jclass, jstring, jstring, jstring, jstring, jstring, jstring) { return JNI_FALSE; }
+    JNIEnv*, jclass, jstring, jstring, jstring, jstring, jstring, jstring) {
+    __android_log_print(ANDROID_LOG_WARN, ORBITAL_EOS_TAG,
+        "orbital_eos was built without the EOS SDK for this ABI; EOS is disabled");
+    return JNI_FALSE;
+}
 JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeTick(JNIEnv*, jclass) {}
 JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {}
 JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeConnectLogin(
@@ -40,6 +47,17 @@ JNIEXPORT jobjectArray JNICALL Java_orbital_net_EosBridge_nativeLobbyMembers(JNI
     return env->NewObjectArray(0, env->FindClass("java/lang/String"), nullptr);
 }
 JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeLobbyMaxMembers(JNIEnv*, jclass) { return 0; }
+JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeConnectLoginStatus(JNIEnv*, jclass) { return 0; }
+JNIEXPORT jstring JNICALL Java_orbital_net_EosBridge_nativeConnectLoginError(JNIEnv* env, jclass) {
+    return env->NewStringUTF("");
+}
+JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativePollClosedPeer(JNIEnv*, jclass, jobjectArray) { return -1; }
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeConsumeReloginRequest(JNIEnv*, jclass) { return JNI_FALSE; }
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeSetHosting(JNIEnv*, jclass, jboolean) {}
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeSetRemoteHost(JNIEnv*, jclass, jstring) {}
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeSetAllowedPeers(JNIEnv*, jclass, jobjectArray) {}
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeSetApplicationStatus(JNIEnv*, jclass, jint) { return JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeSetNetworkStatus(JNIEnv*, jclass, jint) { return JNI_FALSE; }
 }
 #else
 
@@ -50,6 +68,10 @@ JNIEXPORT jint JNICALL Java_orbital_net_EosBridge_nativeLobbyMaxMembers(JNIEnv*,
 #include "eos_connect.h"
 #include "eos_p2p.h"
 #include "eos_lobby.h"
+#include "eos_logging.h"
+#include <deque>
+#include <random>
+#include <unordered_set>
 
 namespace {
     EOS_HPlatform g_platform = nullptr;
@@ -58,6 +80,34 @@ namespace {
     EOS_HLobby g_lobby = nullptr;
     EOS_ProductUserId g_localPuid = nullptr;
     EOS_NotificationId g_connRequestNotif = EOS_INVALID_NOTIFICATIONID;
+    EOS_NotificationId g_connClosedNotif = EOS_INVALID_NOTIFICATIONID;
+    EOS_NotificationId g_connInterruptedNotif = EOS_INVALID_NOTIFICATIONID;
+    EOS_NotificationId g_authExpirationNotif = EOS_INVALID_NOTIFICATIONID;
+    EOS_NotificationId g_loginStatusNotif = EOS_INVALID_NOTIFICATIONID;
+
+    //Socket names must match EosNetProvider.SOCKET_NAME, FriendsChat.socketName and VoiceChat.socketName.
+    const char* const kGameSocket = "OrbitalP2P";
+    const char* const kChatSocket = "orbital-chat";
+    const char* const kVoiceSocket = "orbital-voice";
+
+    //Incoming connection policy, set from Java. The game socket is accepted while hosting or
+    //from the host this client is joining; chat/voice only from peers Java allow-listed.
+    bool g_hosting = false;
+    std::string g_remoteHost;
+    std::unordered_set<std::string> g_allowedPeers;
+
+    //Closed/interrupted P2P connections waiting for Java (nativePollClosedPeer).
+    constexpr int kPeerEventInterrupted = 100;
+    constexpr size_t kMaxPeerEvents = 256;
+    struct PeerEvent { std::string puid; std::string socket; int reason; };
+    std::deque<PeerEvent> g_peerEvents;
+
+    //Set when the Connect session expires or is lost; Java must log in again with a fresh token.
+    std::atomic<bool> g_reloginRequested{false};
+
+    //0 idle, 1 pending, 2 logged in, 3 failed
+    std::atomic<int> g_loginStatus{0};
+    std::string g_loginError;
 
     //0 idle, 1 pending, 2 ready, 3 failed
     std::atomic<int> g_lobbyStatus{0};
@@ -94,24 +144,183 @@ namespace {
         }
     }
 
+    void EOS_CALL onEosLog(const EOS_LogMessage* msg) {
+        if (!msg) return;
+        int prio = ANDROID_LOG_INFO;
+        if (msg->Level <= EOS_ELogLevel::EOS_LOG_Error) prio = ANDROID_LOG_ERROR;
+        else if (msg->Level <= EOS_ELogLevel::EOS_LOG_Warning) prio = ANDROID_LOG_WARN;
+        __android_log_print(prio, ORBITAL_EOS_TAG, "[%s] %s",
+            msg->Category ? msg->Category : "?", msg->Message ? msg->Message : "");
+    }
+
+    void logResult(const char* what, EOS_EResult result) {
+        if (result != EOS_EResult::EOS_Success) {
+            __android_log_print(ANDROID_LOG_WARN, ORBITAL_EOS_TAG, "%s: %s", what, EOS_EResult_ToString(result));
+        }
+    }
+
+    bool shouldAccept(const std::string& remote, const char* socket) {
+        if (remote.empty()) return false;
+        if (std::strcmp(socket, kGameSocket) == 0) {
+            return g_hosting || (!g_remoteHost.empty() && remote == g_remoteHost);
+        }
+        if (std::strcmp(socket, kChatSocket) == 0 || std::strcmp(socket, kVoiceSocket) == 0) {
+            return g_allowedPeers.count(remote) > 0;
+        }
+        return false;
+    }
+
     void EOS_CALL onIncomingConnectionRequest(const EOS_P2P_OnIncomingConnectionRequestInfo* info) {
-        if (!g_p2p || !info) return;
+        if (!g_p2p || !info || !info->SocketId) return;
+        std::string remote = puidToStr(info->RemoteUserId);
+        if (!shouldAccept(remote, info->SocketId->SocketName)) {
+            //not accepting leaves the request pending until the SDK times it out
+            __android_log_print(ANDROID_LOG_INFO, ORBITAL_EOS_TAG, "Ignored P2P request from %s on %s",
+                remote.c_str(), info->SocketId->SocketName);
+            return;
+        }
         EOS_P2P_AcceptConnectionOptions opts = {};
         opts.ApiVersion = EOS_P2P_ACCEPTCONNECTION_API_LATEST;
         opts.LocalUserId = g_localPuid;
         opts.RemoteUserId = info->RemoteUserId;
         opts.SocketId = info->SocketId;
-        EOS_P2P_AcceptConnection(g_p2p, &opts);
+        logResult("EOS_P2P_AcceptConnection", EOS_P2P_AcceptConnection(g_p2p, &opts));
+    }
+
+    void pushPeerEvent(EOS_ProductUserId remote, const EOS_P2P_SocketId* socket, int reason) {
+        if (g_peerEvents.size() >= kMaxPeerEvents) g_peerEvents.pop_front();
+        g_peerEvents.push_back({puidToStr(remote), socket ? std::string(socket->SocketName) : std::string(), reason});
+    }
+
+    void EOS_CALL onPeerConnectionClosed(const EOS_P2P_OnRemoteConnectionClosedInfo* info) {
+        if (!info) return;
+        pushPeerEvent(info->RemoteUserId, info->SocketId, static_cast<int>(info->Reason));
+    }
+
+    void EOS_CALL onPeerConnectionInterrupted(const EOS_P2P_OnPeerConnectionInterruptedInfo* info) {
+        if (!info) return;
+        pushPeerEvent(info->RemoteUserId, info->SocketId, kPeerEventInterrupted);
+    }
+
+    void EOS_CALL onAuthExpiration(const EOS_Connect_AuthExpirationCallbackInfo*) {
+        __android_log_print(ANDROID_LOG_INFO, ORBITAL_EOS_TAG, "EOS Connect auth is about to expire");
+        g_reloginRequested.store(true);
+    }
+
+    void EOS_CALL onLoginStatusChanged(const EOS_Connect_LoginStatusChangedCallbackInfo* info) {
+        if (!info || info->CurrentStatus != EOS_ELoginStatus::EOS_LS_NotLoggedIn) return;
+        __android_log_print(ANDROID_LOG_WARN, ORBITAL_EOS_TAG, "EOS Connect session lost");
+        g_localPuid = nullptr;
+        g_loginStatus.store(0);
+        g_reloginRequested.store(true);
+    }
+
+    //Notifications that need a logged-in local user. Idempotent; called once a PUID exists.
+    void registerUserNotifies() {
+        if (!g_p2p || !EOS_ProductUserId_IsValid(g_localPuid)) return;
+        //SocketId NULL: one listener for every socket; shouldAccept() filters by name.
+        if (g_connRequestNotif == EOS_INVALID_NOTIFICATIONID) {
+            EOS_P2P_AddNotifyPeerConnectionRequestOptions reqOpts = {};
+            reqOpts.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST_API_LATEST;
+            reqOpts.LocalUserId = g_localPuid;
+            reqOpts.SocketId = nullptr;
+            g_connRequestNotif = EOS_P2P_AddNotifyPeerConnectionRequest(g_p2p, &reqOpts, nullptr, onIncomingConnectionRequest);
+        }
+        if (g_connClosedNotif == EOS_INVALID_NOTIFICATIONID) {
+            EOS_P2P_AddNotifyPeerConnectionClosedOptions closedOpts = {};
+            closedOpts.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONCLOSED_API_LATEST;
+            closedOpts.LocalUserId = g_localPuid;
+            closedOpts.SocketId = nullptr;
+            g_connClosedNotif = EOS_P2P_AddNotifyPeerConnectionClosed(g_p2p, &closedOpts, nullptr, onPeerConnectionClosed);
+        }
+        if (g_connInterruptedNotif == EOS_INVALID_NOTIFICATIONID) {
+            EOS_P2P_AddNotifyPeerConnectionInterruptedOptions intOpts = {};
+            intOpts.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONINTERRUPTED_API_LATEST;
+            intOpts.LocalUserId = g_localPuid;
+            intOpts.SocketId = nullptr;
+            g_connInterruptedNotif = EOS_P2P_AddNotifyPeerConnectionInterrupted(g_p2p, &intOpts, nullptr, onPeerConnectionInterrupted);
+        }
+    }
+
+    void setLoggedIn(EOS_ProductUserId puid) {
+        g_localPuid = puid;
+        g_loginError.clear();
+        g_loginStatus.store(2);
+        registerUserNotifies();
+    }
+
+    void setLoginFailed(const char* what, EOS_EResult result) {
+        logResult(what, result);
+        g_loginError = EOS_EResult_ToString(result);
+        g_loginStatus.store(3);
+    }
+
+    void EOS_CALL onCreateUserComplete(const EOS_Connect_CreateUserCallbackInfo* info) {
+        if (!info) return;
+        if (info->ResultCode == EOS_EResult::EOS_Success) {
+            setLoggedIn(info->LocalUserId);
+        } else {
+            setLoginFailed("EOS_Connect_CreateUser", info->ResultCode);
+        }
     }
 
     void EOS_CALL onConnectLoginComplete(const EOS_Connect_LoginCallbackInfo* info) {
-        if (info && info->ResultCode == EOS_EResult::EOS_Success) {
-            g_localPuid = info->LocalUserId;
+        if (!info) return;
+        if (info->ResultCode == EOS_EResult::EOS_Success) {
+            setLoggedIn(info->LocalUserId);
+        } else if (info->ResultCode == EOS_EResult::EOS_InvalidUser && info->ContinuanceToken && g_connect) {
+            //first login of this external account in the product: create its Product User
+            EOS_Connect_CreateUserOptions createOpts = {};
+            createOpts.ApiVersion = EOS_CONNECT_CREATEUSER_API_LATEST;
+            createOpts.ContinuanceToken = info->ContinuanceToken;
+            EOS_Connect_CreateUser(g_connect, &createOpts, nullptr, onCreateUserComplete);
+        } else {
+            setLoginFailed("EOS_Connect_Login", info->ResultCode);
         }
+    }
+
+    // The lobby ID is what players type to join, so it is a short code instead of the 32
+    // characters the backend would assign. No 0/O/1/I/L: they are misread on a phone.
+    const char kLobbyCodeAlphabet[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const int kLobbyCodeLength = 6;
+    uint32_t g_createMaxPlayers = 0;
+    int g_createRetries = 0;
+
+    std::string newLobbyCode() {
+        static std::mt19937 rng{std::random_device{}()};
+        std::uniform_int_distribution<size_t> pick(0, sizeof(kLobbyCodeAlphabet) - 2);
+        std::string code;
+        for (int i = 0; i < kLobbyCodeLength; i++) code += kLobbyCodeAlphabet[pick(rng)];
+        return code;
+    }
+
+    void EOS_CALL onCreateLobby(const EOS_Lobby_CreateLobbyCallbackInfo* info);
+
+    void requestCreateLobby() {
+        std::string code = newLobbyCode();
+        EOS_Lobby_CreateLobbyOptions opts = {};
+        opts.ApiVersion = EOS_LOBBY_CREATELOBBY_API_LATEST;
+        opts.LocalUserId = g_localPuid;
+        opts.MaxLobbyMembers = g_createMaxPlayers;
+        opts.PermissionLevel = EOS_ELobbyPermissionLevel::EOS_LPL_PUBLICADVERTISED;
+        opts.bPresenceEnabled = EOS_FALSE;
+        opts.bAllowInvites = EOS_TRUE;
+        opts.BucketId = "orbital";
+        opts.bDisableHostMigration = EOS_TRUE;
+        opts.bEnableRTCRoom = EOS_FALSE;
+        opts.bEnableJoinById = EOS_TRUE;
+        opts.LobbyId = code.c_str();
+        EOS_Lobby_CreateLobby(g_lobby, &opts, nullptr, onCreateLobby);
     }
 
     void EOS_CALL onCreateLobby(const EOS_Lobby_CreateLobbyCallbackInfo* info) {
         if (!info) return;
+        // The code is random, so another live lobby may already hold it: draw again.
+        if (info->ResultCode == EOS_EResult::EOS_Lobby_LobbyAlreadyExists && g_createRetries-- > 0
+            && g_lobby && EOS_ProductUserId_IsValid(g_localPuid)) {
+            requestCreateLobby();
+            return;
+        }
         setLobbyResult(info->ResultCode == EOS_EResult::EOS_Success, info->LobbyId, info->ResultCode);
     }
 
@@ -122,6 +331,9 @@ namespace {
 
     void EOS_CALL onLeaveLobby(const EOS_Lobby_LeaveLobbyCallbackInfo* info) {
         if (!info) return;
+        // A leave still in flight when create/join started belongs to the old lobby: it must not
+        // wipe the state of the new one.
+        if (!info->LobbyId || g_lobbyId != info->LobbyId) return;
         if (info->ResultCode == EOS_EResult::EOS_Success) {
             g_lobbyId.clear();
             g_lobbyError.clear();
@@ -130,6 +342,18 @@ namespace {
             g_lobbyError = EOS_EResult_ToString(info->ResultCode);
             g_lobbyStatus.store(3);
         }
+    }
+
+    // Leaves the current lobby, if any, before a create/join replaces it; otherwise the old
+    // membership keeps a slot until EOS times it out. The callback is ignored by onLeaveLobby
+    // because g_lobbyId no longer matches.
+    void leaveCurrentLobby() {
+        if (!g_lobby || g_lobbyId.empty() || !EOS_ProductUserId_IsValid(g_localPuid)) return;
+        EOS_Lobby_LeaveLobbyOptions opts = {};
+        opts.ApiVersion = EOS_LOBBY_LEAVELOBBY_API_LATEST;
+        opts.LocalUserId = g_localPuid;
+        opts.LobbyId = g_lobbyId.c_str();
+        EOS_Lobby_LeaveLobby(g_lobby, &opts, nullptr, onLeaveLobby);
     }
 
     EOS_HLobbyDetails copyLobbyDetails() {
@@ -167,9 +391,13 @@ Java_orbital_net_EosBridge_nativeInit(
     initOpts.ApiVersion = EOS_INITIALIZE_API_LATEST;
     initOpts.ProductName = productName.c_str();
     initOpts.ProductVersion = "1.0";
-    if (EOS_Initialize(&initOpts) != EOS_EResult::EOS_Success) {
+    EOS_EResult initResult = EOS_Initialize(&initOpts);
+    if (initResult != EOS_EResult::EOS_Success) {
+        logResult("EOS_Initialize", initResult);
         return JNI_FALSE;
     }
+    //only valid after EOS_Initialize; the default level already reports warnings and errors
+    logResult("EOS_Logging_SetCallback", EOS_Logging_SetCallback(onEosLog));
 
     EOS_Platform_Options platOpts = {};
     platOpts.ApiVersion = EOS_PLATFORM_OPTIONS_API_LATEST;
@@ -182,6 +410,8 @@ Java_orbital_net_EosBridge_nativeInit(
 
     g_platform = EOS_Platform_Create(&platOpts);
     if (!g_platform) {
+        __android_log_print(ANDROID_LOG_ERROR, ORBITAL_EOS_TAG,
+            "EOS_Platform_Create failed: check the product/sandbox/deployment/client IDs");
         //EOS_Initialize already succeeded: undo it or every later init would fail
         //with EOS_AlreadyInitialized and EOS would stay unavailable for this session.
         EOS_Shutdown();
@@ -196,7 +426,18 @@ Java_orbital_net_EosBridge_nativeInit(
         EOS_P2P_SetRelayControlOptions relayOpts = {};
         relayOpts.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST;
         relayOpts.RelayControl = EOS_ERelayControl::EOS_RC_AllowRelays;
-        EOS_P2P_SetRelayControl(g_p2p, &relayOpts);
+        logResult("EOS_P2P_SetRelayControl", EOS_P2P_SetRelayControl(g_p2p, &relayOpts));
+    }
+
+    //Connect-level notifications do not depend on a logged-in user.
+    if (g_connect) {
+        EOS_Connect_AddNotifyAuthExpirationOptions expOpts = {};
+        expOpts.ApiVersion = EOS_CONNECT_ADDNOTIFYAUTHEXPIRATION_API_LATEST;
+        g_authExpirationNotif = EOS_Connect_AddNotifyAuthExpiration(g_connect, &expOpts, nullptr, onAuthExpiration);
+
+        EOS_Connect_AddNotifyLoginStatusChangedOptions statusOpts = {};
+        statusOpts.ApiVersion = EOS_CONNECT_ADDNOTIFYLOGINSTATUSCHANGED_API_LATEST;
+        g_loginStatusNotif = EOS_Connect_AddNotifyLoginStatusChanged(g_connect, &statusOpts, nullptr, onLoginStatusChanged);
     }
 
     return JNI_TRUE;
@@ -213,8 +454,24 @@ JNIEXPORT void JNICALL
 Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {
     if (g_p2p && g_connRequestNotif != EOS_INVALID_NOTIFICATIONID) {
         EOS_P2P_RemoveNotifyPeerConnectionRequest(g_p2p, g_connRequestNotif);
-        g_connRequestNotif = EOS_INVALID_NOTIFICATIONID;
     }
+    if (g_p2p && g_connClosedNotif != EOS_INVALID_NOTIFICATIONID) {
+        EOS_P2P_RemoveNotifyPeerConnectionClosed(g_p2p, g_connClosedNotif);
+    }
+    if (g_p2p && g_connInterruptedNotif != EOS_INVALID_NOTIFICATIONID) {
+        EOS_P2P_RemoveNotifyPeerConnectionInterrupted(g_p2p, g_connInterruptedNotif);
+    }
+    if (g_connect && g_authExpirationNotif != EOS_INVALID_NOTIFICATIONID) {
+        EOS_Connect_RemoveNotifyAuthExpiration(g_connect, g_authExpirationNotif);
+    }
+    if (g_connect && g_loginStatusNotif != EOS_INVALID_NOTIFICATIONID) {
+        EOS_Connect_RemoveNotifyLoginStatusChanged(g_connect, g_loginStatusNotif);
+    }
+    g_connRequestNotif = EOS_INVALID_NOTIFICATIONID;
+    g_connClosedNotif = EOS_INVALID_NOTIFICATIONID;
+    g_connInterruptedNotif = EOS_INVALID_NOTIFICATIONID;
+    g_authExpirationNotif = EOS_INVALID_NOTIFICATIONID;
+    g_loginStatusNotif = EOS_INVALID_NOTIFICATIONID;
     if (g_platform) {
         EOS_Platform_Release(g_platform);
         g_platform = nullptr;
@@ -227,6 +484,11 @@ Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {
     g_lobbyStatus.store(0);
     g_lobbyId.clear();
     g_lobbyError.clear();
+    g_loginStatus.store(0);
+    g_loginError.clear();
+    g_reloginRequested.store(false);
+    g_peerEvents.clear();
+    //the accept policy (hosting/remote host/allowed peers) is owned by Java and kept
 }
 
 JNIEXPORT jstring JNICALL
@@ -253,25 +515,83 @@ Java_orbital_net_EosBridge_nativeConnectLogin(
     loginOpts.Credentials = &creds;
     loginOpts.UserLoginInfo = &userInfo;
 
+    g_loginStatus.store(1);
+    g_loginError.clear();
+    g_reloginRequested.store(false);
     EOS_Connect_Login(g_connect, &loginOpts, nullptr, onConnectLoginComplete);
     return env->NewStringUTF(puidToStr(g_localPuid).c_str());
 }
 
 JNIEXPORT jstring JNICALL
 Java_orbital_net_EosBridge_nativeGetLocalPuid(JNIEnv* env, jclass) {
+    if (!g_platform) return env->NewStringUTF("");
     std::string puid = puidToStr(g_localPuid);
-    if (!puid.empty() && g_p2p && g_connRequestNotif == EOS_INVALID_NOTIFICATIONID) {
-        EOS_P2P_SocketId socketId = {};
-        socketId.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
-        std::strncpy(socketId.SocketName, "OrbitalP2P", sizeof(socketId.SocketName) - 1);
-
-        EOS_P2P_AddNotifyPeerConnectionRequestOptions reqOpts = {};
-        reqOpts.ApiVersion = EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST_API_LATEST;
-        reqOpts.LocalUserId = g_localPuid;
-        reqOpts.SocketId = &socketId;
-        g_connRequestNotif = EOS_P2P_AddNotifyPeerConnectionRequest(g_p2p, &reqOpts, nullptr, onIncomingConnectionRequest);
-    }
+    if (!puid.empty()) registerUserNotifies();
     return env->NewStringUTF(puid.c_str());
+}
+
+JNIEXPORT jint JNICALL
+Java_orbital_net_EosBridge_nativeConnectLoginStatus(JNIEnv*, jclass) {
+    return g_loginStatus.load();
+}
+
+JNIEXPORT jstring JNICALL
+Java_orbital_net_EosBridge_nativeConnectLoginError(JNIEnv* env, jclass) {
+    return env->NewStringUTF(g_loginError.c_str());
+}
+
+JNIEXPORT jint JNICALL
+Java_orbital_net_EosBridge_nativePollClosedPeer(JNIEnv* env, jclass, jobjectArray out) {
+    if (g_peerEvents.empty() || !out || env->GetArrayLength(out) < 2) return -1;
+    PeerEvent ev = g_peerEvents.front();
+    g_peerEvents.pop_front();
+    env->SetObjectArrayElement(out, 0, env->NewStringUTF(ev.puid.c_str()));
+    env->SetObjectArrayElement(out, 1, env->NewStringUTF(ev.socket.c_str()));
+    return static_cast<jint>(ev.reason);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeConsumeReloginRequest(JNIEnv*, jclass) {
+    return g_reloginRequested.exchange(false) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeSetHosting(JNIEnv*, jclass, jboolean hosting) {
+    g_hosting = hosting == JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeSetRemoteHost(JNIEnv* env, jclass, jstring jPuid) {
+    g_remoteHost = jstrToStd(env, jPuid);
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeSetAllowedPeers(JNIEnv* env, jclass, jobjectArray jPuids) {
+    g_allowedPeers.clear();
+    if (!jPuids) return;
+    jsize count = env->GetArrayLength(jPuids);
+    for (jsize i = 0; i < count; ++i) {
+        jstring s = static_cast<jstring>(env->GetObjectArrayElement(jPuids, i));
+        std::string puid = jstrToStd(env, s);
+        if (s) env->DeleteLocalRef(s);
+        if (!puid.empty()) g_allowedPeers.insert(puid);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeSetApplicationStatus(JNIEnv*, jclass, jint status) {
+    if (!g_platform || status < 0 || status > static_cast<jint>(EOS_EApplicationStatus::EOS_AS_Foreground)) return JNI_FALSE;
+    EOS_EResult res = EOS_Platform_SetApplicationStatus(g_platform, static_cast<EOS_EApplicationStatus>(status));
+    logResult("EOS_Platform_SetApplicationStatus", res);
+    return res == EOS_EResult::EOS_Success ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeSetNetworkStatus(JNIEnv*, jclass, jint status) {
+    if (!g_platform || status < 0 || status > static_cast<jint>(EOS_ENetworkStatus::EOS_NS_Online)) return JNI_FALSE;
+    EOS_EResult res = EOS_Platform_SetNetworkStatus(g_platform, static_cast<EOS_ENetworkStatus>(status));
+    logResult("EOS_Platform_SetNetworkStatus", res);
+    return res == EOS_EResult::EOS_Success ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -370,23 +690,14 @@ Java_orbital_net_EosBridge_nativeCreateLobby(JNIEnv*, jclass, jint jMaxPlayers) 
     if (maxPlayers < 2) maxPlayers = 2;
     if (maxPlayers > 64) maxPlayers = 64;
 
+    leaveCurrentLobby();
     g_lobbyStatus.store(1);
     g_lobbyId.clear();
     g_lobbyError.clear();
 
-    EOS_Lobby_CreateLobbyOptions opts = {};
-    opts.ApiVersion = EOS_LOBBY_CREATELOBBY_API_LATEST;
-    opts.LocalUserId = g_localPuid;
-    opts.MaxLobbyMembers = maxPlayers;
-    opts.PermissionLevel = EOS_ELobbyPermissionLevel::EOS_LPL_PUBLICADVERTISED;
-    opts.bPresenceEnabled = EOS_FALSE;
-    opts.bAllowInvites = EOS_TRUE;
-    opts.BucketId = "orbital";
-    opts.bDisableHostMigration = EOS_TRUE;
-    opts.bEnableRTCRoom = EOS_FALSE;
-    opts.bEnableJoinById = EOS_TRUE;
-
-    EOS_Lobby_CreateLobby(g_lobby, &opts, nullptr, onCreateLobby);
+    g_createMaxPlayers = maxPlayers;
+    g_createRetries = 3;
+    requestCreateLobby();
     return JNI_TRUE;
 }
 
@@ -397,6 +708,7 @@ Java_orbital_net_EosBridge_nativeJoinLobby(JNIEnv* env, jclass, jstring jLobbyId
     std::string lobbyId = jstrToStd(env, jLobbyId);
     if (lobbyId.empty() || lobbyId.size() >= EOS_LOBBY_MAX_LOBBYIDOVERRIDE_LENGTH) return JNI_FALSE;
 
+    if (lobbyId != g_lobbyId) leaveCurrentLobby();
     g_lobbyStatus.store(1);
     g_lobbyId.clear();
     g_lobbyError.clear();

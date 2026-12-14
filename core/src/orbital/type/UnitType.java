@@ -1253,6 +1253,11 @@ public class UnitType extends UnlockableContent implements Senseable{
             commands.add(UnitCommand.mineCommand);
         }
 
+        //attack hulls can be ordered to defend: hunt enemy units on their own, weapons on auto-aim
+        if(canAttack && !commands.contains(UnitCommand.defendCommand)){
+            commands.add(UnitCommand.defendCommand);
+        }
+
         if(defaultCommand == null && commands.size > 0){
             defaultCommand = commands.first();
         }

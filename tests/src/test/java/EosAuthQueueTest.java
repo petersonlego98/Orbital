@@ -4,6 +4,7 @@ import orbital.net.EosBridge;
 import orbital.net.EosIdentityBridge;
 
 import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,12 +21,17 @@ public class EosAuthQueueTest{
         //Without the bundled SDK the bridge exchanges the code immediately, so the queue
         //contract can only be exercised with the library present.
         setLibraryLoaded(true);
+        //only a configured platform is ever created, so only then is the code worth queuing
+        setConfigured(true);
+        EosIdentityBridge.setPlatformUnavailable(false);
         clearPending();
     }
 
     @AfterEach
     void restoreEosState() throws Exception{
         setLibraryLoaded(false);
+        setConfigured(false);
+        EosIdentityBridge.setPlatformUnavailable(false);
         clearPending();
     }
 
@@ -61,12 +67,66 @@ public class EosAuthQueueTest{
         assertNull(pendingCode());
     }
 
+    @Test
+    void authCodeIsNotQueuedWhenThePlatformCannotBeCreated() throws Exception{
+        //A stub library (32-bit ABIs, SDK not provisioned) loads fine but its init always fails:
+        //the platform will never exist, so the code goes to the cloud-only exchange.
+        EosIdentityBridge.setPlatformUnavailable(true);
+        EosIdentityBridge.tokenExchangeUrl = "http://127.0.0.1:1/token";
+        EosIdentityBridge.signInWithGoogle("Tester", "stub-code", null, null);
+
+        assertNull(pendingCode());
+    }
+
+    @Test
+    void aQueuedCodeIsReleasedOnceThePlatformIsKnownToBeUnavailable() throws Exception{
+        EosIdentityBridge.tokenExchangeUrl = "http://127.0.0.1:1/token";
+        EosIdentityBridge.signInWithGoogle("Tester", "early-code", null, null);
+        assertEquals("early-code", pendingCode());
+
+        EosIdentityBridge.setPlatformUnavailable(true);
+        EosIdentityBridge.flushPending();
+
+        assertNull(pendingCode());
+    }
+
+    @Test
+    void displayNameFitsTheEosLimit(){
+        assertEquals("Tester", EosIdentityBridge.sanitizeDisplayName("[#ff0000]Tester"));
+        assertEquals("Orbital", EosIdentityBridge.sanitizeDisplayName("  "));
+        String longName = EosIdentityBridge.sanitizeDisplayName("a".repeat(40));
+        assertEquals(EosIdentityBridge.displayNameMaxLength, longName.length());
+        //multi-byte characters are cut on a code point boundary, within the byte budget
+        String accented = EosIdentityBridge.sanitizeDisplayName("ç".repeat(40));
+        assertTrue(accented.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= EosIdentityBridge.displayNameMaxLength);
+    }
+
+    @Test
+    void missingGameClientSecretSkipsEosPlatform(){
+        EosIdentityBridge.clientSecret = "";
+
+        assertFalse(EosIdentityBridge.configured());
+        assertFalse(EosIdentityBridge.init());
+    }
+
     private static void clearPending() throws Exception{
-        for(String name : new String[]{"pendingAuthCode", "pendingDisplayName", "pendingSuccess", "pendingError"}){
-            Field field = EosIdentityBridge.class.getDeclaredField(name);
-            field.setAccessible(true);
-            field.set(null, null);
-        }
+        pendingRef().set(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static AtomicReference<Object> pendingRef() throws Exception{
+        Field field = EosIdentityBridge.class.getDeclaredField("pending");
+        field.setAccessible(true);
+        return (AtomicReference<Object>)field.get(null);
+    }
+
+    private static void setConfigured(boolean value){
+        String id = value ? "test" : "";
+        EosIdentityBridge.productId = id;
+        EosIdentityBridge.sandboxId = id;
+        EosIdentityBridge.deploymentId = id;
+        EosIdentityBridge.clientId = id;
+        EosIdentityBridge.clientSecret = id;
     }
 
     private static void setLibraryLoaded(boolean value) throws Exception{
@@ -76,8 +136,10 @@ public class EosAuthQueueTest{
     }
 
     private static String pendingCode() throws Exception{
-        Field field = EosIdentityBridge.class.getDeclaredField("pendingAuthCode");
+        Object login = pendingRef().get();
+        if(login == null) return null;
+        Field field = login.getClass().getDeclaredField("authCode");
         field.setAccessible(true);
-        return (String)field.get(null);
+        return (String)field.get(login);
     }
 }

@@ -8,6 +8,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
+import orbital.game.BattleRoyaleMode;
 import orbital.game.EventType.*;
 import orbital.type.*;
 import orbital.ui.Fonts;
@@ -67,6 +68,7 @@ public final class OreMapRenderer{
     /** @return whether the camera is at the zoom that fits the whole sector. */
     public static boolean active(){
         return state != null && state.isGame() && !state.isEditor() && renderer != null
+            && !BattleRoyaleMode.miningDisabled()
             && renderer.getDisplayScale() <= renderer.minScale() * 1.001f;
     }
 

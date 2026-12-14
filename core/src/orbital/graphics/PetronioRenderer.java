@@ -8,6 +8,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.engine.world.OreReserves;
+import orbital.game.BattleRoyaleMode;
 import orbital.type.OreTier;
 import orbital.world.*;
 import orbital.world.blocks.environment.PetronioOreBlock;
@@ -35,7 +36,8 @@ public final class PetronioRenderer{
 
     /** Called from the draw trigger; queues borders and labels on their own layers. */
     public static void draw(){
-        if(state == null || !state.isGame() || world == null || world.tiles == null || Core.camera == null) return;
+        if(state == null || !state.isGame() || world == null || world.tiles == null || Core.camera == null
+            || BattleRoyaleMode.miningDisabled()) return;
         if(world.tiles != lastTiles){
             lastTiles = world.tiles;
             rebuild();

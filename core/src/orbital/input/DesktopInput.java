@@ -560,7 +560,7 @@ public class DesktopInput extends InputHandler{
         }
 
         if(Core.input.keyTap(Binding.deselect) && !ui.minimapfrag.shown() && !isPlacing() && player.unit().plans.isEmpty() && !commandMode){
-            player.unit().mineTile = null;
+            LocalMiningOrder.cancel(player.unit());
         }
 
         if(Core.input.keyTap(Binding.clearBuilding) && !player.dead()){
@@ -970,6 +970,8 @@ public class DesktopInput extends InputHandler{
         //a planned route owns the movement until its last stop; WASD cannot divert it mid-course
         if((TestNewFeaturesMode.active() || state.rules.sector != null) && orbital.input.TestFeaturesMoveControl.steer(unit, movement, speed)){
             //route leg already in movement
+        }else if(LocalMiningOrder.active(unit) && Mathf.zero(xa) && Mathf.zero(ya) && !Core.input.keyDown(Binding.mouseMove)){
+            movement.setZero();
         }else if(settings.getBool("detach-camera") && state.rules.sector == null && !(FixedCameraControl.enabled() && !TestNewFeaturesMode.active())){
             Vec2 targetPos = camera.position;
 
@@ -995,13 +997,14 @@ public class DesktopInput extends InputHandler{
             unit.lookAt(unit.prefRotation());
         }
 
+        player.boosting = Core.input.keyDown(Binding.boost);
         steerToMine(unit, movement);
         unit.movePref(movement);
 
         unit.aim(input.mouseWorldX(), input.mouseWorldY(), true);
+        if(TestNewFeaturesMode.active() && TestNewFeaturesMode.testShoot) player.shooting = true;
         unit.controlWeapons(true, player.shooting && !boosted);
 
-        player.boosting = Core.input.keyDown(Binding.boost);
         player.mouseX = unit.aimX();
         player.mouseY = unit.aimY();
 

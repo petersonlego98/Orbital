@@ -23,6 +23,7 @@ public class UniversalMiningTest{
             found = true;
             assertEquals(6, unit.mineTier, unit.name + " must mine Petrônio, the hardest ore");
             assertEquals(6.5f, unit.mineSpeed, 0.001f, unit.name + " must match the starter unit");
+            assertTrue(unit.itemCapacity > 0, unit.name + " must be able to carry mined ore back to a core");
             assertTrue(unit.mineFloor, unit.name + " must mine floor deposits");
             assertTrue(unit.mineWalls, unit.name + " must mine wall veins");
             assertSame(Items.universalItems, unit.mineItems, unit.name + " AI must consider every item");

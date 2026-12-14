@@ -8,6 +8,7 @@ import arc.struct.*;
 import arc.util.*;
 import java.util.Locale;
 import orbital.game.*;
+import orbital.gen.Musics;
 import orbital.graphics.*;
 import orbital.graphics.g3d.*;
 import orbital.graphics.g3d.PlanetGrid.*;
@@ -120,6 +121,8 @@ public class Planets{
             updateLighting = false;
             defaultEnv = Env.terrestrial;
             iconColor = Color.valueOf("e08a5a");
+            //the ember loop is the ambient voice of the tidally locked world
+            ambientMusic = Seq.with(Musics.kriosEmber);
 
             meshLoader = () -> new TwilightMesh(this, 7, 5);
             //campaign sectors are the presets in SectorPresets (stellar brood waves, see SpawnGroup);

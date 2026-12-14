@@ -415,7 +415,7 @@ public final class TestFeaturesMoveControl{
         if(unit == null || stops.isEmpty()) return;
         walkingUnit = unit;
         //a route is another command: it replaces any mining order (the mirror of cancelMove)
-        unit.mineTile = null;
+        LocalMiningOrder.cancel(unit);
         if(ui != null) ui.showInfoToast(Core.bundle.get("testfeatures.move.sent"), 2f);
     }
 

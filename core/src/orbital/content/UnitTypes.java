@@ -98,6 +98,9 @@ public class UnitTypes{
 
     public static @EntityDef(value = {Unitc.class, Payloadc.class}, legacy = true) UnitType quadEclipseHerald, octEclipseHerald;
 
+    //Krios final boss: enlarged stellar-brood eclipse frame with latum broodmother behavior (see loadTerminusBroodmother)
+    public static @EntityDef({Unitc.class}) UnitType terminusBroodmother;
+
     //Gargantua: resource asteroid that orbits the hole; mined by destruction (see BlackHoleBlock)
     public static @EntityDef({Unitc.class}) UnitType orbitalFragment;
 
@@ -142,6 +145,7 @@ public class UnitTypes{
         loadInternalSpecial();
         loadStellarBrood();
         loadEclipseHeralds();
+        loadTerminusBroodmother();
     }
 
     private static void loadGroundAttack(){
@@ -3842,6 +3846,7 @@ public class UnitTypes{
     private static void loadErekirFlying(){
 
         elude = new ErekirUnitType("elude"){{
+            flying = true;
             hovering = true;
             canDrown = false;
             shadowElevation = 0.1f;
@@ -4776,6 +4781,246 @@ public class UnitTypes{
         betaEclipseHerald = eclipseHeraldVariant(beta, "beta-eclipse-herald");
         gammaEclipseHerald = eclipseHeraldVariant(gamma, "gamma-eclipse-herald");
 
+    }
+
+    /**
+     * Terminus Broodmother: the Krios final boss. An enlarged stellar-brood eclipse frame
+     * (own mashup sprite, ember palette) driven by latum broodmother behavior: slow neoplasm
+     * regen, periodic renale spawns, a renale burst on death, and a telegraphed ember nova.
+     * Hidden like the other non-fabricable specials; spawned only by the terminus preset.
+     */
+    private static void loadTerminusBroodmother(){
+        terminusBroodmother = cloneAerialVariant(eclipseStellarBrood, "terminus-broodmother");
+        UnitType t = terminusBroodmother;
+
+        t.hidden = true;
+        t.health = 45000;
+        t.armor = 26f;
+        t.hitSize = 84f;
+        t.speed = 0.46f;
+        t.accel = 0.034f;
+        t.rotateSpeed = 0.85f;
+        t.engineOffset *= 1.4f;
+        t.engineSize *= 1.6f;
+        t.trailLength = 52;
+        t.trailScl = 2.1f;
+        t.trailColor = Color.valueOf("ff7a3c");
+        t.healColor = Color.valueOf("ff9a4d");
+        t.outlineColor = Color.valueOf("57180c");
+        t.immunities.addAll(StatusEffects.burning, StatusEffects.melting);
+
+        //exaggerated ember explosion: white-hot core, fireball, shockwave ring and sparks
+        Effect megaBoom = new Effect(32f, 220f, e -> {
+            float fin = e.fin();
+            Draw.color(Color.valueOf("ffd9a0"), 1f - fin);
+            Fill.circle(e.x, e.y, 12f + fin * 52f);
+            Draw.color(Color.valueOf("ff7a3c"), (1f - fin) * 0.9f);
+            Fill.circle(e.x, e.y, 20f + fin * 84f);
+            Draw.color(Color.valueOf("a13413"), (1f - fin) * 0.7f);
+            Fill.circle(e.x, e.y, 26f + fin * 110f);
+            Draw.color(Color.valueOf("ff9a4d"), 1f - fin);
+            Lines.stroke(7f * (1f - fin) + 1f);
+            Lines.circle(e.x, e.y, 10f + fin * 130f);
+            Draw.color(Color.valueOf("ffd9a0"), (1f - fin) * 0.9f);
+            for(int i = 0; i < 8; i++){
+                float a = e.id * 0.7f + i * Mathf.PI / 4f;
+                float r = (20f + fin * 120f) * (1f + 0.3f * Mathf.sin(i * 7f));
+                Fill.circle(e.x + Mathf.cos(a) * r, e.y + Mathf.sin(a) * r, 3f + fin * 6f);
+            }
+        });
+        Effect emberFlame = new Effect(28f, 90f, e -> {
+            float grow = e.fin();
+            Draw.color(Color.valueOf("ff7a3c"), (1f - grow) * 0.9f);
+            Fill.circle(e.x, e.y, 8f + grow * 20f);
+            Draw.color(Color.valueOf("ffd9a0"), (1f - grow) * 0.9f);
+            Fill.circle(e.x, e.y, 4f + grow * 9f);
+        });
+
+        //boss-only copies of the inherited eclipse weapons, so their hotter shells never leak into the eclipse itself
+        BulletType bossFlak = new FlakBulletType(4f, 18f){{
+            shootEffect = Fx.shootBig;
+            ammoMultiplier = 4f;
+            splashDamage = 115f;
+            splashDamageRadius = 44f;
+            collidesGround = true;
+            lifetime = 47f;
+            status = StatusEffects.blasted;
+            statusDuration = 60f;
+            hitEffect = megaBoom;
+            despawnEffect = megaBoom;
+            trailEffect = emberFlame;
+            trailColor = Color.valueOf("ff7a3c");
+            frontColor = Color.valueOf("ff9a4d");
+            backColor = Color.valueOf("a13413");
+            //the whole screen kicks when a shell bursts, phone included; clean 80Hz boom underneath
+            hitShake = 10f;
+            despawnShake = 10f;
+            hitVibrate = 1f;
+            despawnVibrate = 1f;
+            hitSound = Sounds.bossBoom;
+            despawnSound = Sounds.bossBoom;
+            hitSoundPitchRange = 0.03f;
+            hitSoundVolume = 1f;
+        }};
+        for(int i = 0; i < t.weapons.size; i++){
+            Weapon copied = t.weapons.get(i).copy();
+            if(copied.bullet instanceof FlakBulletType){
+                copied.bullet = bossFlak;
+                copied.shake = 4f;
+            }else if(copied.bullet instanceof LaserBulletType){
+                copied.bullet = copied.bullet.copy();
+                copied.bullet.hitEffect = emberFlame;
+            }
+            t.weapons.set(i, copied);
+        }
+
+        //scale the copied eclipse weapon mounts out to the enlarged frame
+        for(Weapon weapon : t.weapons){
+            weapon.x *= 1.45f;
+            weapon.y *= 1.45f;
+        }
+
+        //custom donor weapons: antumbra claw lances up front, oct pod missile racks at the rear sides
+        //claw lances borrow the corvus beam body (long, thick, lightning-wreathed) toned down for a twin mount,
+        //recolored to ember and voiced with the vela laser sounds; the corvus heal is dropped (damage only)
+        Effect emberCharge = new Effect(40f, 140f, e -> {
+            float margin = 1f - Mathf.curve(e.fin(), 0.9f);
+            float fin = Math.min(margin, e.fin());
+            Draw.color(Color.valueOf("ff7a3c"));
+            Fill.circle(e.x, e.y, fin * 9f);
+            Draw.color(Color.white);
+            Fill.circle(e.x, e.y, fin * 4f);
+        });
+        //fire wreathing the straight beam: short side tongues plus flame at the muzzle and on impact (emberFlame defined above)
+        BulletType lance = new LaserBulletType(){{
+            length = 460f;
+            //vela firing time: beam stays lit for its full 160-tick lifetime, then the long cooldown
+            damage = 160f;
+            width = 60f;
+            lifetime = 160f;
+            lightningSpacing = 35f;
+            lightningLength = 5;
+            lightningDelay = 1.1f;
+            lightningLengthRand = 15;
+            lightningDamage = 50f;
+            lightningAngleRand = 40f;
+            largeHit = true;
+            lightColor = lightningColor = Color.valueOf("ff7a3c");
+            chargeEffect = emberCharge;
+            sideAngle = 8f;
+            sideWidth = 2f;
+            sideLength = 140f;
+            smokeEffect = emberFlame;
+            hitEffect = emberFlame;
+            shootEffect = Fx.shockwave;
+            colors = new Color[]{Color.valueOf("ec7458aa"), Color.valueOf("ff7a3c"), Color.white};
+        }};
+        for(float side : new float[]{-1f, 1f}){
+            t.weapons.add(new Weapon("large-laser-mount"){{
+                x = side * 36f;
+                y = 38f;
+                mirror = false;
+                shootY = 10f;
+                rotate = true;
+                rotateSpeed = 2.5f;
+                reload = 155f;
+                cooldownTime = 200f;
+                recoil = 0f;
+                shake = 14f;
+                shadow = 18f;
+                shoot.firstShotDelay = emberCharge.lifetime - 1f;
+                parentizeEffects = true;
+                chargeSound = Sounds.chargeVela;
+                shootSound = Sounds.beamPlasma;
+                initialShootSound = Sounds.shootBeamPlasma;
+                bullet = lance;
+            }});
+        }
+
+        BulletType podMissiles = new MissileBulletType(2.7f, 20f){{
+            width = 9f;
+            height = 9f;
+            shrinkY = 0f;
+            drag = -0.01f;
+            splashDamageRadius = 38f;
+            splashDamage = 70f;
+            ammoMultiplier = 4f;
+            lifetime = 55f;
+            hitEffect = megaBoom;
+            despawnEffect = megaBoom;
+            trailEffect = emberFlame;
+            trailColor = Color.valueOf("ff7a3c");
+            hitShake = 7f;
+            despawnShake = 7f;
+            hitVibrate = 0.8f;
+            despawnVibrate = 0.8f;
+            hitSound = Sounds.bossBoom;
+            despawnSound = Sounds.bossBoom;
+            hitSoundPitchRange = 0.03f;
+            hitSoundVolume = 0.9f;
+            status = StatusEffects.blasted;
+            statusDuration = 60f;
+        }};
+        for(float side : new float[]{-1f, 1f}){
+            t.weapons.add(new Weapon("missiles-mount"){{
+                x = side * 40f;
+                y = -22f;
+                mirror = false;
+                reload = 30f;
+                shake = 3f;
+                rotate = true;
+                rotateSpeed = 8f;
+                shadow = 8f;
+                ejectEffect = Fx.casing1;
+                shootSound = Sounds.shootMissile;
+                bullet = podMissiles;
+            }});
+        }
+
+        //latum broodmother behavior, tuned slower than the wild neoplasm originals
+        t.abilities.add(new RegenAbility(){{ percentAmount = 100f / (180f * 60f); }});
+        t.abilities.add(new UnitSpawnAbility(renale, 60f * 25f, 0f, -t.engineOffset));
+        t.abilities.add(new SpawnDeathAbility(renale, 5, 24f));
+
+        //exaggerated ember nova: telegraphed ring of heavy ember shells
+        BulletType novaBullet = new BasicBulletType(3.1f, 60f){{
+            width = 16f;
+            height = 24f;
+            lifetime = 95f;
+            splashDamage = 35f;
+            splashDamageRadius = 26f;
+            status = StatusEffects.burning;
+            statusDuration = 50f;
+            frontColor = Color.valueOf("ff9a4d");
+            backColor = Color.valueOf("a13413");
+            shootEffect = Fx.shootBig;
+            hitEffect = emberFlame;
+            despawnEffect = emberFlame;
+            trailEffect = emberFlame;
+            trailColor = Color.valueOf("ff7a3c");
+            hitShake = 2.5f;
+            despawnShake = 2.5f;
+            hitVibrate = 0.35f;
+            despawnVibrate = 0.35f;
+            hitSound = Sounds.bossBoom;
+            despawnSound = Sounds.bossBoom;
+            hitSoundPitchRange = 0.03f;
+            hitSoundVolume = 0.55f;
+        }};
+        t.abilities.add(new EmberNovaAbility(novaBullet){{ reload = 60f * 11f; bulletCount = 28; damage = 60f; }});
+
+        //dense ember smoke trail, herald-style but hot and bright
+        float smokeR = Mathf.clamp(t.hitSize * 0.42f, 10f, 22f);
+        Effect emberSmoke = new Effect(170f, 56f, e -> {
+            float grow = e.fin(Interp.pow2Out);
+            float rad = smokeR * (0.35f + 0.65f * grow);
+            Draw.color(0.85f, 0.35f, 0.12f, (1f - grow) * 0.8f);
+            Fill.circle(e.x, e.y, rad);
+            float coreFade = 1f - grow;
+            Draw.color(1f, 0.72f, 0.38f, coreFade * coreFade * 0.65f);
+            Fill.circle(e.x, e.y, rad * 0.55f);
+        });
+        t.abilities.add(new MoveEffectAbility(0f, -t.engineOffset, Color.valueOf("ff7a3c"), emberSmoke, 2f){{ amount = 4; }});
     }
 
     /**

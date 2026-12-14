@@ -227,7 +227,7 @@ disso. Hoje a descoberta é por ID de lobby, sem matchmaking automático.
 
 | Modalidade | Infraestrutura | Estado no Orbital |
 |---|---|---|
-| Campanha individual | Local (+ snapshot de nuvem só do modo Novidades, ver `PLAY_GAMES_CLOUD_SAVE.md`) | Saves de campanha só no aparelho, como sempre |
+| Campanha individual | Local e Play Games no Android | Cópia por setor permanente, inventário global e desbloqueios. Ver `PLAY_GAMES_CLOUD_SAVE.md` |
 | Partidas cooperativas/competitivas efêmeras | EOS P2P, host = jogador | Battle Royale implementada; "expedição cooperativa" cronometrada ainda não existe como modo |
 | Universo persistente / economia compartilhada | **Backend autoritativo necessário** | Cloudflare/Supabase projetados nas seções 2–5, mas **desligados por padrão** (`orbital.service.*`) |
 

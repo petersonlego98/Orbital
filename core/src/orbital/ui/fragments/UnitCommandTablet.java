@@ -904,7 +904,7 @@ public class UnitCommandTablet extends Table{
 
         if(ids.size > 0){
             InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand);
-            InputHandler.setUnitStanceChunked(ids, item == null ? UnitStance.mineAuto : ItemUnitStance.getByItem(item), true);
+            InputHandler.setMiningStance(ids, item);
         }
         clearFollow(group);
         if(pendingGroup == group){

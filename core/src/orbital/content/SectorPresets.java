@@ -1,5 +1,7 @@
 package orbital.content;
 
+import arc.math.*;
+import orbital.game.*;
 import orbital.maps.*;
 import orbital.maps.generators.KriosSectorGenerator;
 import orbital.type.*;
@@ -288,6 +290,21 @@ public class SectorPresets{
             isLastSector = true;
             noLighting = true;
             generator = new KriosSectorGenerator(sector);
+            //final boss: the broodmother arrives five waves before capture, once
+            rules = rules -> {
+                rules.winWave = captureWave;
+                if(rules.spawns.isEmpty()){
+                    rules.spawns = Waves.generate(difficulty / 10f, new Rand(sector.id), false, true, false);
+                }
+                rules.spawns.add(new SpawnGroup(UnitTypes.terminusBroodmother){{
+                    begin = 45;
+                    end = 45;
+                    unitAmount = 1;
+                    max = 1;
+                    shields = 2000f;
+                    effect = StatusEffects.boss;
+                }});
+            };
         }};
 
         //endregion

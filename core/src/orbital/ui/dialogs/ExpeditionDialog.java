@@ -1,5 +1,6 @@
 package orbital.ui.dialogs;
 
+import arc.*;
 import arc.graphics.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
@@ -25,7 +26,11 @@ public class ExpeditionDialog extends BaseDialog{
 
     public ExpeditionDialog(){
         super("Expedição asteroidária");
-        addCloseButton();
+        //three buttons share the bottom row: cap their width so the row fits narrow phones
+        float lw = Core.graphics.getWidth() / Scl.scl(1f);
+        float bw = Math.min(220f, (lw - 24f) / 3f);
+        float cw = Math.min(520f, lw - 64f);
+        addCloseButton(bw);
 
         int minutes = (int)(ExpeditionClock.durationMillis() / 60_000L);
 
@@ -35,18 +40,22 @@ public class ExpeditionDialog extends BaseDialog{
         in.margin(12f);
 
         in.add("Uma janela de " + minutes + " minutos em tempo real em Gier. O prazo continua correndo com o jogo fechado; quando ele termina, a partida é encerrada e você volta ao mapa. O campo é gerado de novo a cada entrada, com asteroides e minérios em lugares aleatórios.")
-            .width(520f).wrap().labelAlign(Align.center);
+            .width(cw).wrap().labelAlign(Align.center);
         in.row();
-        in.add(status).width(520f).padTop(14f).labelAlign(Align.center);
+        status.setWrap(true);
+        status.setAlignment(Align.center);
+        in.add(status).width(cw).padTop(14f);
         in.row();
-        in.add(timer).width(520f).padTop(4f).labelAlign(Align.center);
+        timer.setWrap(true);
+        timer.setAlignment(Align.center);
+        in.add(timer).width(cw).padTop(4f);
         in.row();
         in.table(Styles.black6, t -> {
             t.margin(10f).left();
             t.add("Inventário global").color(Pal.accent).left();
             t.row();
             t.add(globalItems).left().padTop(6f);
-        }).width(520f).padTop(14f).left();
+        }).width(cw).padTop(14f).left();
         in.row();
         in.table(Styles.black6, t -> {
             t.margin(10f).left();
@@ -54,8 +63,8 @@ public class ExpeditionDialog extends BaseDialog{
             t.row();
             t.add(cargoItems).left().padTop(6f);
             t.row();
-            t.add("Durante a expedição, recolha a carga pelo botão ao lado do relógio no HUD.").color(Color.lightGray).left().padTop(6f);
-        }).width(520f).padTop(8f).left();
+            t.add("Durante a expedição, recolha a carga pelo botão ao lado do relógio no HUD.").color(Color.lightGray).left().wrap().width(cw - 24f).padTop(6f);
+        }).width(cw).padTop(8f).left();
         in.row();
         in.table(Styles.black6, t -> {
             t.margin(10f).left();
@@ -63,16 +72,17 @@ public class ExpeditionDialog extends BaseDialog{
             t.row();
             t.add(artifactItems).left().padTop(6f);
             t.row();
-            t.add(artifactStatus).color(Color.lightGray).left().padTop(6f);
+            artifactStatus.setWrap(true);
+            t.add(artifactStatus).color(Color.lightGray).width(cw - 24f).left().padTop(6f);
             t.row();
-            t.add("A carga recolhida é empacotada em artefatos (custo por nível T: 15/25/40/65/100/160 de minério); pesquisar um artefato sobe os módulos da categoria dele em tantos níveis.").color(Color.lightGray).left().wrap().width(480f).padTop(6f);
-        }).width(520f).padTop(8f).left();
+            t.add("A carga recolhida é empacotada em artefatos (custo por nível T: 15/25/40/65/100/160 de minério); pesquisar um artefato sobe os módulos da categoria dele em tantos níveis.").color(Color.lightGray).left().wrap().width(cw - 24f).padTop(6f);
+        }).width(cw).padTop(8f).left();
 
         ScrollPane pane = new ScrollPane(in);
         pane.setFadeScrollBars(false);
         cont.add(pane).grow();
 
-        buttons.defaults().size(220f, 60f).pad(4f);
+        buttons.defaults().size(bw, 60f).pad(4f);
         buttons.button("Iniciar expedição", Icon.play, () -> {
             ExpeditionClock.start();
             leave();

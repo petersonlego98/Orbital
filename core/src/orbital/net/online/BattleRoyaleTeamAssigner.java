@@ -1,5 +1,6 @@
 package orbital.net.online;
 
+import arc.func.*;
 import arc.struct.*;
 import orbital.game.*;
 import orbital.gen.Player;
@@ -14,6 +15,7 @@ import orbital.gen.Player;
 public final class BattleRoyaleTeamAssigner{
     private static final ObjectSet<Team> used = new ObjectSet<>();
     private static final ObjectMap<String, Team> playerTeams = new ObjectMap<>();
+    private static final Seq<String> released = new Seq<>();
 
     private BattleRoyaleTeamAssigner(){
     }
@@ -35,15 +37,44 @@ public final class BattleRoyaleTeamAssigner{
         return null;
     }
 
+    /**
+     * Reserves a slot for a player that is not a remote connection, such as the local player of a
+     * hosted match, so no joining player is put on the same team.
+     */
+    public static void reserve(String uuid, Team team){
+        if(uuid == null || team == null) return;
+        Team previous = playerTeams.put(uuid, team);
+        if(previous != null && previous != team) used.remove(previous);
+        used.add(team);
+    }
+
     /** Clears all assignments for a new match. */
     public static void reset(){
         used.clear();
         playerTeams.clear();
     }
 
-    /** @return how many player slots are occupied. */
+    /**
+     * @return how many player slots count as filled. NetServer.isWaitingForPlayers keeps the match
+     * paused while this is below the slot count, so until {@link BattleRoyaleMode#startLocked()}
+     * clears (every player has loaded in and the start countdown ended) the last slot does not count.
+     */
     public static int count(){
-        return used.size;
+        return BattleRoyaleMode.startLocked() ? Math.min(used.size, BattleRoyaleMode.teams - 1) : used.size;
+    }
+
+    /**
+     * Frees the slot of every player the predicate reports as gone. Only used before the battle
+     * starts: once it is live a slot stays reserved so a reconnecting player gets the same team.
+     */
+    public static void releaseIf(Boolf<String> gone){
+        released.clear();
+        for(ObjectMap.Entry<String, Team> entry : playerTeams){
+            if(gone.get(entry.key)) released.add(entry.key);
+        }
+        for(String uuid : released){
+            used.remove(playerTeams.remove(uuid));
+        }
     }
 
     public static Team teamOf(String uuid){

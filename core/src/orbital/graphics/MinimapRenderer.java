@@ -28,6 +28,7 @@ public class MinimapRenderer{
     private Texture texture;
     private TextureRegion region;
     private Rect rect = new Rect();
+    private final Rect viewRect = new Rect();
     private float zoom = 4;
 
     private IntSet updates = new IntSet();
@@ -158,8 +159,13 @@ public class MinimapRenderer{
 
         scaleFactor = 1f / scaleFactor;
 
+        //online battle royale: rivals show on the map only while they are on screen anyway (offline bot matches keep the old map)
+        boolean hideRivals = orbital.game.BattleRoyaleMode.active() && net.active();
+        Core.camera.bounds(viewRect);
+
         for(Unit unit : units){
             if(unit.inFogTo(player.team()) || !unit.type.drawMinimap) continue;
+            if(hideRivals && unit.team != player.team() && !viewRect.contains(unit.x, unit.y)) continue;
 
             float scale = Scl.scl(1f) * tilesize * 3;
             var region = unit.icon();
@@ -171,6 +177,8 @@ public class MinimapRenderer{
 
         if(fullView){
             for(Player player : Groups.player){
+                //battle royale: a rival's name label or ping would give away where they fly
+                if(hideRivals && player.team() != orbital.Vars.player.team()) continue;
                 if(!player.dead() && net.active()){
                     drawLabel(player.x, player.y, player.name, player.color, scaleFactor);
                 }

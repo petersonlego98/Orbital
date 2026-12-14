@@ -67,7 +67,7 @@ public class LanguageDialog extends BaseDialog{
 
     private void setup(){
         Table langs = new Table();
-        langs.marginRight(24f).marginLeft(24f);
+        langs.marginRight(24f).marginLeft(24f).marginTop(8f).marginBottom(8f);
         ScrollPane pane = new ScrollPane(langs);
         pane.setScrollingDisabled(true, false);
 
@@ -85,7 +85,7 @@ public class LanguageDialog extends BaseDialog{
             langs.add(button).group(group).update(t -> t.setChecked(loc.equals(getLocale()))).size(400f, 50f).row();
         }
 
-        cont.add(pane);
+        cont.add(pane).growY();
     }
 
     public Locale getLocale(){

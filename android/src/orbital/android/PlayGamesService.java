@@ -2,7 +2,11 @@ package orbital.android;
 
 import android.app.Activity;
 import android.content.Intent;
+import arc.ApplicationListener;
 import arc.Core;
+import arc.Events;
+import arc.func.Boolc;
+import arc.func.Cons;
 import arc.util.Log;
 import arc.util.Nullable;
 import com.google.android.gms.common.api.ApiException;
@@ -11,9 +15,11 @@ import com.google.android.gms.games.GamesSignInClient;
 import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.PlayGamesSdk;
 import orbital.Vars;
+import orbital.game.EventType.NovidadesSavedEvent;
 import orbital.net.EosIdentityBridge;
 import orbital.service.Achievement;
 import orbital.service.GameService;
+import orbital.service.SStat;
 import orbital.service.ServiceFlags;
 
 import java.util.Collections;
@@ -63,11 +69,21 @@ public class PlayGamesService extends GameService {
     }
 
     private final Activity activity;
+    /** Play Games player id of the last account seen on this device, to notice an account switch. */
+    private static final String KEY_PLAYER = "gpgs-player-id";
+
+    //Auth results are posted to the game thread, so this state is only touched there.
     private AchievementsClient achievementsClient;
     private @Nullable PlayGamesCloudSave cloudSave;
-    private boolean cloudSyncDone;
+    /** Friend list copy in its own small snapshot; see {@link PlayGamesFriendsSave}. */
+    private @Nullable PlayGamesFriendsSave friendsSave;
+    private @Nullable PlayGamesCampaignSave campaignSave;
     private @Nullable UiLauncher uiLauncher;
     private @Nullable AuthCodeListener authCodeListener;
+    private @Nullable Cons<String> authCodeErrorListener;
+    private @Nullable String lastAuthCodeError;
+    private boolean authCodeRequested;
+    private boolean cloudConfigWarned;
     private volatile boolean authenticated = false;
     private boolean dirty = false;
     private boolean sdkInitialized;
@@ -197,6 +213,20 @@ public class PlayGamesService extends GameService {
         //Do not touch the Play Games SDK here: on devices without a tester account the
         //silent check opens a Google resolution overlay that pauses the activity for tens of
         //seconds. The launcher calls startSilentSignIn() after the game has finished loading.
+
+        //Remember a Novidades change even while signed out, so the next sync uploads it.
+        Events.on(NovidadesSavedEvent.class, e -> PlayGamesCloudSave.markDirty());
+        //SaveWriteEvent runs before the save stream is closed. Read it on the next game frame.
+        Events.on(orbital.game.EventType.SaveWriteEvent.class, e -> {
+            if(Vars.state.isCampaign()) Core.app.post(() -> syncCampaign(false));
+        });
+        Events.on(orbital.game.EventType.StateChangeEvent.class, e -> {
+            if(e.to == orbital.core.GameState.State.menu) Core.app.post(() -> syncCampaign(true));
+        });
+    }
+
+    private void syncCampaign(boolean full){
+        if(authenticated && campaignSave != null) campaignSave.request(full);
     }
 
     private void ensureSdkInitialized(){
@@ -229,6 +259,23 @@ public class PlayGamesService extends GameService {
         silentCheckStarted = true;
         ensureSdkInitialized();
 
+        //The account can change, sign out or get its network back while the game is in the
+        //background: check again on every resume (the PGS v2 guide recommends it).
+        //posted: this runs from an event dispatched while the listener list is being iterated
+        Core.app.post(() -> Core.app.addListener(new ApplicationListener(){
+            @Override
+            public void resume(){
+                revalidate();
+            }
+
+            @Override
+            public void pause(){
+                //the one moment an edited friend list is sent; a no-op unless the player changed it
+                if(authenticated && friendsSave != null) friendsSave.uploadIfDirty();
+                syncCampaign(false);
+            }
+        }));
+
         PlayGames.getGamesSignInClient(activity)
             .isAuthenticated()
             .addOnCompleteListener(task -> {
@@ -237,7 +284,30 @@ public class PlayGamesService extends GameService {
                 if(!ok){
                     logAuthFailure("Silent authentication", task.getException());
                 }
-                applyAuthResult(ok, false);
+                Core.app.post(() -> applyAuthResult(ok, false));
+            });
+    }
+
+    /** Re-reads the authentication state, e.g. on resume, and applies sign-out or account changes. */
+    public void revalidate(){
+        if(!silentCheckStarted) return;
+        PlayGames.getGamesSignInClient(activity)
+            .isAuthenticated()
+            .addOnCompleteListener(task -> {
+                boolean ok = task.isSuccessful()
+                    && task.getResult() != null && task.getResult().isAuthenticated();
+                Core.app.post(() -> {
+                    //a failed check (offline resume, transient service error) says nothing about the
+                    //account: keep the current state and check again on the next resume
+                    if(!task.isSuccessful() || task.getResult() == null){
+                        logAuthFailure("Authentication check", task.getException());
+                        return;
+                    }
+                    if(ok || authenticated){
+                        if(!ok) logAuthFailure("Authentication check", task.getException());
+                        applyAuthResult(ok, false);
+                    }
+                });
             });
     }
 
@@ -257,7 +327,7 @@ public class PlayGamesService extends GameService {
                 && checkTask.getResult() != null
                 && checkTask.getResult().isAuthenticated();
             if(alreadyAuthed){
-                applyAuthResult(true, true);
+                Core.app.post(() -> applyAuthResult(true, true));
                 return;
             }
             Log.info("@ Requesting Play Games sign-in", TAG);
@@ -268,17 +338,19 @@ public class PlayGamesService extends GameService {
                     if(!ok){
                         logAuthFailure("Interactive sign-in", task.getException());
                     }
-                    applyAuthResult(ok, true);
+                    Core.app.post(() -> applyAuthResult(ok, true));
                 });
         });
     }
 
-    /** Applies either the silent check or an interactive sign-in result. */
+    /** Applies the silent check, a resume check or an interactive sign-in result. Game thread only. */
     private void applyAuthResult(boolean success, boolean interactive){
+        boolean wasAuthenticated = authenticated;
         authenticated = success;
 
         if(!success){
             achievementsClient = null;
+            if(wasAuthenticated) signedOut();
             //A silent check must not discard a callback registered by an explicit user
             //action that may have happened before this async result arrived.
             if(interactive){
@@ -296,23 +368,23 @@ public class PlayGamesService extends GameService {
         }
         lastAuthError = null;
 
-        achievementsClient = PlayGames.getAchievementsClient(activity);
-        flushPending();
+        if(achievementsClient == null) achievementsClient = PlayGames.getAchievementsClient(activity);
+        boolean fresh = !wasAuthenticated;
+        checkAccount(changed -> {
+            if(!authenticated) return;
+            if(fresh || changed) flushPending();
 
-        //Saved Games uses the same Play Games account. The sync runs once per process, on the
-        //first successful authentication, silent or interactive: the newer side wins, so a player
-        //who signs in later still gets the configuration from the cloud and pushes a local one.
-        if(cloudSave == null) cloudSave = new PlayGamesCloudSave(activity);
-        if(!cloudSyncDone){
-            cloudSyncDone = true;
-            Core.app.post(() -> cloudSave.sync());
-        }
+            //Saved Games uses the same Play Games account. The check runs on sign-in and again on
+            //resume (rate limited), so a configuration sent by another device is not missed.
+            if(cloudSave == null) cloudSave = new PlayGamesCloudSave(activity);
+            cloudSave.syncIfDue();
+            //the friend list rides the same sign-in/resume moments, in its own snapshot (merged, not replaced)
+            if(friendsSave == null) friendsSave = new PlayGamesFriendsSave(activity);
+            friendsSave.syncIfDue();
 
-        //start the EOS identity bridge when the web client is configured
-        if(ServiceFlags.eos() && !EosIdentityBridge.googleWebClientId.isEmpty()){
-            requestAuthCode(EosIdentityBridge.googleWebClientId);
-        }
-        Log.info("@ Authenticated — achievements client ready", TAG);
+            if(interactive || fresh || changed || !authCodeRequested) requestCloudIdentity();
+        });
+        if(fresh) Log.info("@ Authenticated — achievements client ready", TAG);
 
         if(interactive && pendingAfterSignIn != null){
             Runnable action = pendingAfterSignIn;
@@ -325,6 +397,101 @@ public class PlayGamesService extends GameService {
             signInCallback = null;
             action.run();
         }
+    }
+
+    /**
+     * Reads the current player id and compares it with the last account seen on this device.
+     * When the id cannot be read the account is assumed unchanged.
+     */
+    private void checkAccount(Boolc then){
+        try{
+            PlayGames.getPlayersClient(activity).getCurrentPlayerId()
+                .addOnCompleteListener(task -> Core.app.post(() -> {
+                    String id = task.isSuccessful() ? task.getResult() : null;
+                    boolean changed = false;
+                    if(id != null && !id.isEmpty()){
+                        String previous = Core.settings.getString(KEY_PLAYER, "");
+                        changed = !previous.isEmpty() && !previous.equals(id);
+                        if(changed){
+                            PlayGamesCampaignSave.rememberOwner(previous);
+                            onAccountChanged();
+                        }
+                        Core.settings.put(KEY_PLAYER, id);
+                        if(authenticated){
+                            if(campaignSave == null || !campaignSave.matches(id)){
+                                if(campaignSave != null) campaignSave.stop();
+                                campaignSave = new PlayGamesCampaignSave(activity, id);
+                            }
+                            campaignSave.resume();
+                        }
+                    }else{
+                        if(campaignSave != null) campaignSave.stop();
+                        Log.warn("@ Could not read the Play Games player id: @", TAG,
+                            task.getException() == null ? "empty" : task.getException().getMessage());
+                    }
+                    then.get(changed);
+                }));
+        }catch(Throwable e){
+            if(campaignSave != null) campaignSave.stop();
+            Log.warn("@ Could not read the Play Games player id: @", TAG, e.getMessage());
+            then.get(false);
+        }
+    }
+
+    /**
+     * Another Google account signed in on this device. Local data of the previous account must not
+     * reach this one: achievement flags are not replayed, the Novidades file is not uploaded and
+     * the cloud identity of the previous account is dropped.
+     */
+    private void onAccountChanged(){
+        Log.info("@ Play Games account changed; local data of the previous account stays out of this one", TAG);
+        //the flags record unlocks of the previous account: replaying them would unlock them here
+        for(Achievement ach : Achievement.all){
+            //also drops the in-memory "completed" cache, or this account could not unlock it until a restart
+            ach.uncomplete();
+            Core.settings.put("gpgs-ach-" + ach.name(), false);
+        }
+        //the counters are the previous account's too: with a threshold already met, the next stat
+        //change would unlock stat-based achievements (e.g. winOnline) here without being earned
+        for(SStat stat : SStat.values()){
+            Core.settings.remove("gpgs-stat-" + stat.name());
+        }
+        PlayGamesCloudSave.accountChanged();
+        //pending friend edits were made under the previous account: they are not sent to this one
+        PlayGamesFriendsSave.accountChanged();
+        signedOut();
+    }
+
+    /** Drops everything bound to the account that is no longer signed in. */
+    private void signedOut(){
+        if(campaignSave != null) campaignSave.stop();
+        campaignSave = null;
+        authCodeRequested = false;
+        EosIdentityBridge.clearIdToken();
+        if(Vars.cloudSync != null) Vars.cloudSync.setAuth("", "");
+        if(cloudSave != null) cloudSave.reset();
+        if(friendsSave != null) friendsSave.reset();
+    }
+
+    /**
+     * Requests the server auth code that becomes the Google ID token. The token is needed by EOS
+     * and also by CloudSync (Cloudflare/Supabase), so it does not depend on the EOS flag alone.
+     */
+    private void requestCloudIdentity(){
+        //the profile sync is switched off in code for now (CloudSyncService.enabled): it must not be
+        //the reason an auth code is requested. The EOS login below is unaffected.
+        boolean cloud = orbital.service.CloudSyncService.enabled && (ServiceFlags.cloudflare() || ServiceFlags.supabase());
+        if(!ServiceFlags.eos() && !cloud) return;
+        if(EosIdentityBridge.googleWebClientId.isEmpty()){
+            if(!cloudConfigWarned){
+                cloudConfigWarned = true;
+                Log.warn("@ OAuth web client ID is not configured: no ID token, so @ stays disabled", TAG,
+                    cloud ? "cloud sync" : "EOS login");
+            }
+            return;
+        }
+        authCodeRequested = true;
+        requestAuthCode(EosIdentityBridge.googleWebClientId);
     }
 
     @Override
@@ -382,6 +549,7 @@ public class PlayGamesService extends GameService {
     public void setStat(String name, int amount) {
         Core.settings.put("gpgs-stat-" + name, amount);
         dirty = true;
+        if(ONLINE_WINS_STAT.equals(name)) submitOnlineWins();
     }
 
     @Override
@@ -405,6 +573,29 @@ public class PlayGamesService extends GameService {
     }
 
     /**
+     * Registers a consumer for auth code failures, called on the game thread with a readable
+     * reason (status code included), so a flow waiting for the EOS login can stop at once.
+     */
+    public void setAuthCodeErrorListener(@Nullable Cons<String> listener){
+        authCodeErrorListener = listener;
+    }
+
+    /** @return why the last auth code request failed, or null after a success. */
+    public @Nullable String lastAuthCodeError(){
+        return lastAuthCodeError;
+    }
+
+    private void authCodeFailed(String reason){
+        Log.warn("@ Failed to get Play Games auth code: @", TAG, reason);
+        Core.app.post(() -> {
+            lastAuthCodeError = reason;
+            //let the next sign-in or resume ask again
+            authCodeRequested = false;
+            if(authCodeErrorListener != null) authCodeErrorListener.get(reason);
+        });
+    }
+
+    /**
      * Requests an auth code for the configured OAuth web client, asking for the OPEN_ID scope so
      * the backend can return a Google ID token suitable for EOS Connect.
      */
@@ -422,12 +613,18 @@ public class PlayGamesService extends GameService {
                 Collections.singletonList(com.google.android.gms.games.gamessignin.AuthScope.OPEN_ID))
             .addOnSuccessListener((com.google.android.gms.games.gamessignin.AuthResponse response) -> {
                 String code = response == null ? null : response.getAuthCode();
-                if(authCodeListener != null && code != null && !code.isEmpty()){
+                if(code == null || code.isEmpty()){
+                    authCodeFailed("empty auth code");
+                    return;
+                }
+                Core.app.post(() -> lastAuthCodeError = null);
+                if(authCodeListener != null){
                     authCodeListener.onCode(code);
                 }
             })
-            .addOnFailureListener(e ->
-                Log.warn("@ Failed to get Play Games auth code: @", TAG, e.getMessage()));
+            .addOnFailureListener(e -> authCodeFailed(e instanceof ApiException
+                ? "statusCode=" + ((ApiException)e).getStatusCode() + " (" + e.getMessage() + ")"
+                : String.valueOf(e.getMessage())));
     }
 
     /** Requests a fresh server auth code after the CloudSync bearer token was rejected. */
@@ -439,6 +636,11 @@ public class PlayGamesService extends GameService {
     public boolean hasAchievementsUI(){
         return true;
     }
+
+    /** Play Console ID of the "Online Wins" ranking. */
+    private static final String LEADERBOARD_ONLINE_WINS = "CgkIvJbxjMQWEAIQBA";
+    /** Name of {@code SStat.onlineWins}, the stat that ranking shows. */
+    private static final String ONLINE_WINS_STAT = "onlineWins";
 
     @Override
     public boolean hasLeaderboardsUI(){
@@ -487,12 +689,22 @@ public class PlayGamesService extends GameService {
      * them now so the remote unlock is not lost.
      */
     private void flushPending(){
+        //a win counted while signed out reaches the ranking at the next sign-in
+        submitOnlineWins();
         if(achievementsClient == null) return;
         for(Achievement ach : Achievement.all){
             if(!Core.settings.getBool("gpgs-ach-" + ach.name(), false)) continue;
             String id = achievementMap.get(ach.name());
             if(id != null) achievementsClient.unlock(id);
         }
+    }
+
+    /** Sends the player's total of won online matches to the "online wins" ranking. */
+    private void submitOnlineWins(){
+        if(LEADERBOARD_ONLINE_WINS.isEmpty()) return;
+        int wins = getStat(ONLINE_WINS_STAT, 0);
+        //the ranking keeps the best score sent, so the running total is always safe to resend
+        if(wins > 0) submitScore(LEADERBOARD_ONLINE_WINS, wins);
     }
 
     /**

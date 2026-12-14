@@ -24,21 +24,14 @@ import static orbital.Vars.*;
 
 /** Class used for indexing special target blocks for AI. */
 public class BlockIndexer{
-    /** Size of one quadrant. */
-    private static final int quadrantSize = 20;
     private static final Rect rect = new Rect();
     private static boolean returnBool = false;
 
-    private int quadWidth, quadHeight;
-
-    /** Stores all ore quadrants on the map. Maps ID to qX to qY to a list of tiles with that ore. */
-    private IntSeq[][][] ores, wallOres;
+    private OreIndex ores, wallOres;
     /** Stores all damaged tile entities by team. */
     private Seq<Building>[] damagedTiles = new Seq[Team.all.length];
     /** All ores present on the map - can be wall or floor. */
     private Seq<Item> allPresentOres = new Seq<>();
-    /** All ores available on this map. */
-    private ObjectIntMap<Item> allOres = new ObjectIntMap<>(), allWallOres = new ObjectIntMap<>();
     /** Stores teams that are present here as tiles. */
     private Seq<Team> activeTeams = new Seq<>(Team.class);
     /** Maps teams to a map of flagged tiles by flag. */
@@ -55,6 +48,7 @@ public class BlockIndexer{
 
         Events.on(TilePreChangeEvent.class, event -> {
             removeIndex(event.tile);
+            updateOre(event.tile, event.tile.floor(), event.tile.overlay(), false);
         });
 
         Events.on(TileChangeEvent.class, event -> {
@@ -64,6 +58,11 @@ public class BlockIndexer{
         Events.on(TileFloorChangeEvent.class, event -> {
             removeFloorIndex(event.tile, event.previous);
             addFloorIndex(event.tile, event.floor);
+            updateOre(event.tile, event.previous, event.tile.overlay(), true);
+        });
+
+        Events.on(TileOverlayChangeEvent.class, event -> {
+            updateOre(event.tile, event.tile.floor(), event.previous, true);
         });
 
         Events.on(WorldLoadEvent.class, event -> {
@@ -74,12 +73,8 @@ public class BlockIndexer{
 
             clearFlags();
 
-            allOres.clear();
-            allWallOres.clear();
-            ores = new IntSeq[content.items().size][][];
-            wallOres = new IntSeq[content.items().size][][];
-            quadWidth = Mathf.ceil(world.width() / (float)quadrantSize);
-            quadHeight = Mathf.ceil(world.height() / (float)quadrantSize);
+            ores = new OreIndex(false);
+            wallOres = new OreIndex(true);
             blocksPresent = new boolean[content.blocks().size];
 
             //so WorldLoadEvent gets called twice sometimes... ugh
@@ -96,23 +91,8 @@ public class BlockIndexer{
 
                 addFloorIndex(tile, tile.floor());
 
-                Item drop;
-                int qx = tile.x / quadrantSize, qy = tile.y / quadrantSize;
-                if(tile.block() == Blocks.air){
-                    if((drop = tile.drop()) != null && ores.length > drop.id){
-                        //add position of quadrant to list
-                        if(ores[drop.id] == null) ores[drop.id] = new IntSeq[quadWidth][quadHeight];
-                        if(ores[drop.id][qx][qy] == null) ores[drop.id][qx][qy] = new IntSeq(false, 16);
-                        ores[drop.id][qx][qy].add(tile.pos());
-                        allOres.increment(drop);
-                    }
-                }else if((drop = tile.wallDrop()) != null && wallOres.length > drop.id){
-                    //add position of quadrant to list
-                    if(wallOres[drop.id] == null) wallOres[drop.id] = new IntSeq[quadWidth][quadHeight];
-                    if(wallOres[drop.id][qx][qy] == null) wallOres[drop.id][qx][qy] = new IntSeq(false, 16);
-                    wallOres[drop.id][qx][qy].add(tile.pos());
-                    allWallOres.increment(drop);
-                }
+                ores.add(tile);
+                wallOres.add(tile);
             }
 
             updatePresentOres();
@@ -227,41 +207,25 @@ public class BlockIndexer{
     public void addIndex(Tile base){
         process(base);
 
+        if(ores == null) return;
         base.getLinkedTiles(tile -> {
-            Item drop = tile.drop(), wallDrop = tile.wallDrop();
-            if(drop == null && wallDrop == null) return;
-            int qx = tile.x / quadrantSize, qy = tile.y / quadrantSize;
-            int pos = tile.pos();
-
-            if(tile.block() == Blocks.air){
-                if(drop != null && ores.length > drop.id){ //floor
-                    if(ores[drop.id] == null) ores[drop.id] = new IntSeq[quadWidth][quadHeight];
-                    if(ores[drop.id][qx][qy] == null) ores[drop.id][qx][qy] = new IntSeq(false, 16);
-                    if(ores[drop.id][qx][qy].addUnique(pos)){
-                        int old = allOres.increment(drop); //increment ore count only if not already counted
-                        if(old == 0) updatePresentOres();
-                    }
-                }
-                if(wallDrop != null && wallOres != null && wallOres[wallDrop.id] != null && wallOres[wallDrop.id][qx][qy] != null && wallOres[wallDrop.id][qx][qy].removeValue(pos)){ //wall
-                    int old = allWallOres.increment(wallDrop, -1);
-                    if(old == 1) updatePresentOres();
-                }
-            }else{
-                if(wallDrop != null && wallOres.length > wallDrop.id){ //wall
-                    if(wallOres[wallDrop.id] == null) wallOres[wallDrop.id] = new IntSeq[quadWidth][quadHeight];
-                    if(wallOres[wallDrop.id][qx][qy] == null) wallOres[wallDrop.id][qx][qy] = new IntSeq(false, 16);
-                    if(wallOres[wallDrop.id][qx][qy].addUnique(pos)){
-                        int old = allWallOres.increment(wallDrop); //increment ore count only if not already counted
-                        if(old == 0) updatePresentOres();
-                    }
-                }
-
-                if(drop != null && ores != null && drop.id < ores.length && ores[drop.id] != null && ores[drop.id][qx][qy] != null && ores[drop.id][qx][qy].removeValue(pos)){ //floor
-                    int old = allOres.increment(drop, -1);
-                    if(old == 1) updatePresentOres();
-                }
-            }
+            //A multiblock assigns its proxy tiles after their individual change events.
+            boolean floorChanged = tile.block() != Blocks.air && ores.remove(tile, tile.drop());
+            floorChanged |= ores.add(tile);
+            boolean wallChanged = wallOres.add(tile);
+            if(floorChanged || wallChanged) updatePresentOres();
         });
+    }
+
+    private void updateOre(Tile tile, Floor oldFloor, Floor oldOverlay, boolean reindex){
+        if(ores == null) return;
+        boolean floorChanged = ores.remove(tile, ores.item(tile, oldFloor, oldOverlay));
+        boolean wallChanged = wallOres.remove(tile, wallOres.item(tile, oldFloor, oldOverlay));
+        if(reindex){
+            floorChanged |= ores.add(tile);
+            wallChanged |= wallOres.add(tile);
+        }
+        if(floorChanged || wallChanged) updatePresentOres();
     }
 
     /** @return whether a certain block is anywhere on this map. */
@@ -283,12 +247,12 @@ public class BlockIndexer{
 
     /** @return whether this item is present on this map. */
     public boolean hasOre(Item item){
-        return allOres.get(item) > 0;
+        return ores != null && ores.has(item);
     }
 
     /** @return whether this item is present on this map as a wall ore. */
     public boolean hasWallOre(Item item){
-        return allWallOres.get(item) > 0;
+        return wallOres != null && wallOres.has(item);
     }
 
     /** Returns all damaged tiles by team. */
@@ -515,57 +479,22 @@ public class BlockIndexer{
         return closest;
     }
 
-    /** Find the closest ore block relative to a position. */
-    public Tile findClosestOre(float xp, float yp, Item item){
-        if(item.id < ores.length && ores[item.id] != null){
-            float minDst = 0f;
-            Tile closest = null;
-            for(int qx = 0; qx < quadWidth; qx++){
-                for(int qy = 0; qy < quadHeight; qy++){
-                    var arr = ores[item.id][qx][qy];
-                    if(arr != null && arr.size > 0){
-                        Tile tile = world.tile(arr.first());
-                        if(tile.block() == Blocks.air){
-                            float dst = Mathf.dst2(xp, yp, tile.worldx(), tile.worldy());
-                            if(closest == null || dst < minDst){
-                                closest = tile;
-                                minDst = dst;
-                            }
-                        }
-                    }
-                }
-            }
-            return closest;
-        }
-
-        return null;
+    /** Finds the closest exposed ore on the floor. */
+    public @Nullable Tile findClosestOre(float x, float y, Item item){
+        return ores == null ? null : ores.closest(x, y, item, tile -> true);
     }
 
-    /** Find the closest ore wall relative to a position. */
-    public Tile findClosestWallOre(float xp, float yp, Item item){
-        //(stolen from foo's client :))))
-        if(item.id < wallOres.length && wallOres[item.id] != null){
-            float minDst = 0f;
-            Tile closest = null;
-            for(int qx = 0; qx < quadWidth; qx++){
-                for(int qy = 0; qy < quadHeight; qy++){
-                    var arr = wallOres[item.id][qx][qy];
-                    if(arr != null && arr.size > 0){
-                        Tile tile = world.tile(arr.first());
-                        if(tile.block() != Blocks.air){
-                            float dst = Mathf.dst2(xp, yp, tile.worldx(), tile.worldy());
-                            if(closest == null || dst < minDst){
-                                closest = tile;
-                                minDst = dst;
-                            }
-                        }
-                    }
-                }
-            }
-            return closest;
-        }
+    /** Finds the closest exposed ore in a wall. */
+    public @Nullable Tile findClosestWallOre(float x, float y, Item item){
+        return wallOres == null ? null : wallOres.closest(x, y, item, tile -> true);
+    }
 
-        return null;
+    /** Finds the closest deposit the unit can mine and that fits the caller's route constraints. */
+    public @Nullable Tile findMiningOre(Unit unit, Item item, Boolf<Tile> valid){
+        if(ores == null || !unit.canMine(item)) return null;
+        Tile floor = unit.type.mineFloor ? ores.closest(unit.x, unit.y, item, valid) : null;
+        Tile wall = unit.type.mineWalls ? wallOres.closest(unit.x, unit.y, item, valid) : null;
+        return wall != null && (floor == null || wall.dst2(unit) < floor.dst2(unit)) ? wall : floor;
     }
 
     /** Find the closest ore block relative to a position. */

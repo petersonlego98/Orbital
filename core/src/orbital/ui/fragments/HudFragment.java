@@ -17,10 +17,13 @@ import arc.struct.*;
 import arc.util.*;
 import orbital.*;
 import orbital.annotations.Annotations.*;
+import orbital.ai.UnitCommand;
+import orbital.ai.types.CommandAI;
 import orbital.content.*;
 import orbital.core.GameState.*;
 import orbital.core.*;
 import orbital.ctype.*;
+import orbital.entities.Units;
 import orbital.entities.abilities.*;
 import orbital.entities.units.*;
 import orbital.game.EventType.*;
@@ -28,12 +31,14 @@ import orbital.game.*;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.input.*;
+import orbital.net.FriendsChat;
 import orbital.net.Packets.*;
 import orbital.type.*;
 import orbital.ui.*;
 import orbital.ui.dialogs.*;
 import orbital.world.*;
 import orbital.world.blocks.environment.*;
+import orbital.world.blocks.logic.LogicDisplay;
 import orbital.world.meta.*;
 
 import static orbital.Vars.*;
@@ -86,6 +91,29 @@ public class HudFragment{
     private @Nullable BuildCatalogDialog buildDialog;
     /** test-tools panel below the command tablet, kept to reserve its vertical space. */
     private @Nullable Table testFeaturesPanel;
+    /** whether the friends list panel under the HUD friends button is open (see docs/AMIGOS_HUD.md). */
+    private boolean friendsOpen;
+    /** friend whose chat thread is shown in the friends panel, if any (see docs/EOS_CONTACT_CHAT.md). */
+    private @Nullable Friends.Friend selectedFriend;
+    /** message being replied to in the friends chat (0 = none); its action row shows while hovered/tapped. */
+    private long replyTargetId;
+    private long hoveredMessageId = -1;
+    private int lastNotifyUnread;
+    private long lastNotifyAt;
+    /** live pieces of the open friends chat: only the message area is refreshed while a text field has focus. */
+    private @Nullable Table friendsMessages;
+    private @Nullable ScrollPane friendsMessagesPane;
+    private @Nullable TextField friendsChatField;
+    private @Nullable Friends.Friend friendsMessagesFriend;
+    private long friendsMessagesSig = Long.MIN_VALUE;
+    private long friendsLastMessageId;
+    private float friendsMessagesWidth;
+    /** frames left in which the conversation pane is pinned to its end (layout settles a frame after a rebuild). */
+    private int friendsScrollEnd;
+    private boolean emojiPickerOpen;
+    /** PUID the push-to-talk capture was started for from the friends panel, so a rebuild or a close can end it. */
+    private @Nullable String voiceCapturePuid;
+    private final FriendCapacity friendCapacity = new FriendCapacity();
     /** bottom module bar opened by tapping the unit in Novidades on the Android compact HUD. */
     private @Nullable Table compactModuleBarTable;
     private @Nullable Unit compactBarUnit;
@@ -100,7 +128,9 @@ public class HudFragment{
 
     /** @return whether the Android compact HUD replaces the classic HUD right now. */
     public static boolean compactHudActive(){
-        return android && !BattleRoyaleMode.active();
+        //x86 Android runs the desktop layout (see UiLayoutPreference): the compact widgets are
+        //portrait-tuned and overflow in landscape, while the classic HUD is the desktop one.
+        return android && !desktopUI && !BattleRoyaleMode.active();
     }
 
     /**
@@ -161,7 +191,7 @@ public class HudFragment{
         label.setFontScale(0.65f);
         box.add(label).center();
         //the clickable area keeps the button size plus the label row, with a little air on the sides
-        cont.add(box).size(size + 12f, size + 14f).center();
+        cont.add(box).size(size + 12f, size + 20f).center();
         return cell;
     }
 
@@ -445,8 +475,14 @@ public class HudFragment{
         //"waiting for players"
         classicLayer.fill(t -> {
             t.name = "waiting";
-            t.visible(() -> netServer.isWaitingForPlayers() && state.isPaused() && shown()).touchable = Touchable.disabled;
-            t.table(Styles.black6, top -> top.add("@waiting.players").style(Styles.outlineLabel).pad(18f));
+            //netServer only knows the wait on the host: a Battle Royale guest reads the state the host sent
+            t.visible(() -> (orbital.game.BattleRoyaleMode.startLocked() || netServer.isWaitingForPlayers() && state.isPaused()) && shown()).touchable = Touchable.disabled;
+            t.table(Styles.black6, top -> top.label(() -> {
+                if(!orbital.game.BattleRoyaleMode.startLocked()) return Core.bundle.get("waiting.players");
+                int left = orbital.game.BattleRoyaleMode.countdownSeconds();
+                return left > 0 ? Core.bundle.format("mode.battleRoyale.start.countdown", left)
+                    : Core.bundle.format("mode.battleRoyale.start.waiting", orbital.game.BattleRoyaleMode.missingPlayers());
+            }).style(Styles.outlineLabel).pad(18f));
         });
     }
 
@@ -489,7 +525,7 @@ public class HudFragment{
                 tools.button("@menu", Icon.menu, () -> ui.paused.runExitSave())
                     .name("main-menu")
                     .tooltip("@menu")
-                    .size(mobile ? 60f : 96f, mobile ? 36f : 44f)
+                    .size(mobile ? 60f : 116f, mobile ? 36f : 44f)
                     .visible(() -> !mobile && shown() && !TestNewFeaturesMode.active());
             }).top().right().padRight(6f);
 
@@ -701,6 +737,13 @@ public class HudFragment{
             wavesMain.row();
             addExpeditionTable(wavesMain.table().width(dsize * 5f + 4f).left().get());
 
+            wavesMain.row();
+
+            wavesMain.collapser(row -> row.button("@tablet.order.build", Icon.hammer, Styles.defaultt, this::openBuildCatalog)
+                .height(42f).left().name("classic-build"), () -> !BuildMenuPreference.oldMenuEnabled()
+                && !BattleRoyaleMode.active() && !state.isEditor()).left().row();
+            buildFriendsWidget(wavesMain.table().width(dsize * 5f + 4f).left().get());
+
             editorMain.name = "editor";
             buildEditorPalette(editorMain);
             editorMain.visible(() -> shown() && state.isEditor());
@@ -891,7 +934,7 @@ public class HudFragment{
                 }
             });
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> shown() && !state.isMenu() && !state.isEditor() && selectedHasTurretBar());
+            t.visible(() -> shown() && !state.isMenu() && !state.isEditor() && selectedUnit() != null);
             t.table(Styles.black6, bar -> {
                 bar.margin(3f);
                 Table content = new Table();
@@ -1148,6 +1191,8 @@ public class HudFragment{
                         .name("compact-ok");
                 }).left();
             }).top().left().padTop(6f);
+            t.row();
+            buildFriendsWidget(t.table().left().get());
         });
 
         //top-right: storage-core readouts, hidden in the editor where there is no core
@@ -1203,12 +1248,16 @@ public class HudFragment{
         //bottom-left: research
         parent.fill(t -> {
             t.name = "compact-research";
-            t.bottom().left().marginBottom(12f).marginLeft(10f);
+            t.bottom().left().marginBottom(18f).marginLeft(10f);
             t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
             addNamedButton(t, Icon.tree, "PESQ", Styles.cleari, 56f, () -> ui.research.show())
                 .name("compact-research").tooltip("@research")
                 .update(b -> b.setColor(ui.research != null && ui.research.isShown()
                     ? Pal.accent : Color.white));
+            //spacer row: the fill table's bottom margin alone left the label flush with (and
+            //clipped by) the screen edge on scaled Android UI
+            t.row();
+            t.add().height(14f);
         });
 
         //editor palette is opened by the build button instead of being drawn permanently
@@ -1236,7 +1285,6 @@ public class HudFragment{
                 panel.left().margin(6f);
                 Table header = new Table();
                 header.left();
-                //no title here: the strip stays compact and the module cells own the space
                 //same order as the classic panel: select the unit, press Move, tap a destination
                 Table moveBox = new Table();
                 moveBox.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMoveOrCommand)
@@ -1285,6 +1333,19 @@ public class HudFragment{
                     Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
                     return unit != null && unit.isAI() && unit.team == player.team() && unit != player.unit();
                 }).padLeft(8f);
+
+                //DEFENDER: sends every allied combat hull after the enemy units in the sector;
+                //only worth showing while there is something to defend against
+                Table defendBox = new Table();
+                defendBox.button(Icon.icons.get("shielded", Icon.commandAttack), Styles.clearNonei, HudFragment::defendAllies)
+                    .name("unit-defend-compact")
+                    .tooltip("@command.defend")
+                    .size(48f);
+                defendBox.row();
+                Label defendLabel = new Label("DEFENDER", Styles.outlineLabel);
+                defendLabel.setFontScale(0.55f);
+                defendBox.add(defendLabel).center();
+                header.add(defendBox).visible(() -> !net.active() && HintsFragment.hasHostileUnits()).padLeft(8f);
                 panel.add(header).left().row();
 
                 Table bar = new Table();
@@ -1314,7 +1375,7 @@ public class HudFragment{
             return;
         }
         ui.showInfoToast(Core.bundle.format("tablet.sent.mine",
-            all ? Core.bundle.get("tablet.mine.all") : ore.drop().localizedName), 2f);
+            all ? Core.bundle.get("tablet.mine.all") : item.localizedName), 2f);
     }
 
     private void toggleCompactBuild(){
@@ -1442,6 +1503,758 @@ public class HudFragment{
         buildEnemyBuildPlacer(parent);
     }
 
+    /** Status dot of a friend row: green while online, blue while offline. */
+    private static class FriendDot extends Element{
+        final boolean online;
+
+        FriendDot(boolean online){
+            this.online = online;
+        }
+
+        @Override
+        public void draw(){
+            Draw.color(online ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue);
+            Fill.circle(x + width / 2f, y + height / 2f, Math.min(width, height) / 2f);
+            Draw.color();
+        }
+    }
+
+    /**
+     * Friends HUD widget (both layouts, see docs/AMIGOS_HUD.md): a status button whose text is the
+     * online friend count (green with someone online, blue otherwise; plain "Friends" while the list
+     * is empty), opening a collapsible list in the same colours.
+     */
+    private void buildFriendsWidget(Table parent){
+        parent.top().left();
+
+        TextButton button = new TextButton("", Styles.defaultt);
+        button.clicked(() -> friendsOpen = !friendsOpen);
+        button.update(() -> {
+            //a closed panel never gets the touch-up that ends a push-to-talk capture
+            if(!friendsOpen) stopVoiceCapture();
+            if(player == null) return;
+            orbital.net.FriendsChat.flushOutbox();
+            var friends = Friends.load();
+            int online = Friends.onlineCount(friends, Friends.connectedNames(), Friends.lobbyPuids());
+            boolean anyOnline = online > 0;
+            int unread = orbital.net.FriendsChat.totalUnread();
+            boolean connected = anyOnline || net.active() ||
+                (orbital.net.EosBridge.isAvailable() && orbital.net.EosBridge.nativeConnectLoginStatus() == 2);
+            String label = !connected ? Core.bundle.get("friends.button.offline") :
+                friends.isEmpty() ? Core.bundle.get("friends.button.none") : Core.bundle.format("friends.button.count", online);
+            button.setText(unread > 0 ? label + " (" + unread + ")" : label);
+            button.getLabel().setColor(anyOnline ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue);
+
+            //incoming message while this conversation is not on screen: ping + toast (throttled)
+            if(unread > lastNotifyUnread){
+                boolean reading = friendsOpen && selectedFriend != null && selectedFriend.puid != null && selectedFriend.puid.equals(orbital.net.FriendsChat.lastSenderPuid);
+                if(!reading && System.currentTimeMillis() - lastNotifyAt > 1000){
+                    lastNotifyAt = System.currentTimeMillis();
+                    Sounds.uiNotify.play();
+                    String sender = orbital.net.FriendsChat.lastSenderPuid;
+                    for(Friends.Friend friend : friends){
+                        if(friend.puid != null && friend.puid.equals(sender)) sender = friend.name;
+                    }
+                    ui.showInfoToast(Core.bundle.format("friends.notify", sender), 4f);
+                }
+            }
+            lastNotifyUnread = unread;
+        });
+        parent.add(button).left().row();
+
+        Table panel = new Table(Styles.black6);
+        panel.margin(6f);
+        //the panel background must swallow touches, otherwise clicks leak through to world orders behind it
+        panel.touchable = Touchable.enabled;
+        panel.addListener(new arc.scene.event.InputListener(){
+            @Override
+            public boolean touchDown(arc.scene.event.InputEvent event, float x, float y, int pointer, arc.input.KeyCode button){
+                return true;
+            }
+        });
+        parent.add(panel).left().visible(() -> friendsOpen).row();
+
+        long[] sig = {Long.MIN_VALUE};
+        panel.update(() -> {
+            long signature = friendsSignature();
+            //never rebuild the whole panel under a focused text field: it would drop the text being typed
+            //(and clearing a focused field mid-touch crashes arc's scene focus handling). The message
+            //area is a separate table, so the conversation keeps updating while the user types.
+            boolean typing = Core.scene.getKeyboardFocus() instanceof TextField;
+            if(signature != sig[0] && !typing){
+                sig[0] = signature;
+                rebuildFriendsPanel(panel);
+            }else{
+                refreshFriendsMessages(false);
+            }
+        });
+    }
+
+    private int friendSlots(){
+        return player == null ? 0 : Friends.slotsFor(friendCapacity.level(player.team()));
+    }
+
+
+    /** Width of the friends panel in ui units: never wider than the screen, roomier on wide desktops. */
+    private float friendsPanelWidth(){
+        float screen = Core.graphics.getWidth() / Scl.scl(1f);
+        return Mathf.clamp(screen - 24f, 220f, friendsWide() ? 460f : 360f);
+    }
+
+    /** Wide screens keep every chat control on one row; narrow ones split them in two. */
+    private boolean friendsWide(){
+        return !mobile && Core.graphics.getWidth() / Scl.scl(1f) >= 900f;
+    }
+
+    /** Structure of the panel only: messages, reactions and the reply target refresh on their own. */
+    private long friendsSignature(){
+        var friends = Friends.load();
+        var connected = Friends.connectedNames();
+        String[] lobby = Friends.lobbyPuids();
+        StringBuilder sb = new StringBuilder();
+        for(Friends.Friend friend : friends){
+            sb.append(friend.puid).append(':').append(friend.name).append(friend.favorite ? '*' : '.')
+                .append(Friends.isOnline(friend, connected, lobby) ? '+' : '-').append(';');
+        }
+        String selected = selectedFriend == null ? "" : selectedFriend.name + "|" + Friends.candidatePuid(selectedFriend);
+        return (sb + "|" + friendSlots() + "|" + (int)friendsPanelWidth() + "|" + friendsWide() + "|" + Core.graphics.getHeight() + "|" + selected).hashCode();
+    }
+
+    private void startVoiceCapture(String puid){
+        if(Vars.voiceCapture == null || puid == null || puid.isEmpty()) return;
+        stopVoiceCapture();
+        voiceCapturePuid = puid;
+        Vars.voiceCapture.get(puid, true);
+    }
+
+    /** Ends a capture started from this panel; safe to call every frame. */
+    private void stopVoiceCapture(){
+        String puid = voiceCapturePuid;
+        if(puid == null) return;
+        voiceCapturePuid = null;
+        try{
+            if(Vars.voiceCapture != null) Vars.voiceCapture.get(puid, false);
+        }catch(Throwable ignored){
+            //voice is best-effort
+        }
+    }
+
+    /** True when push-to-talk to this friend cannot work right now. */
+    private boolean voiceBlocked(Friends.Friend friend){
+        return Vars.voiceCapture == null || friend.puid == null || friend.puid.isEmpty() || !orbital.net.EosBridge.isAvailable();
+    }
+
+    /** Short reason shown under the controls while Voice is disabled ("" when it works or the panel already says why). */
+    private String voiceHint(Friends.Friend friend){
+        //the "online chat unavailable" line at the top of the panel already covers a missing EOS bridge
+        if(!orbital.net.EosBridge.isAvailable()) return "";
+        if(friend.puid == null || friend.puid.isEmpty()) return Core.bundle.get("friends.voice.nopuid");
+        if(Vars.voiceCapture == null) return Core.bundle.get("friends.voice.nomic");
+        return "";
+    }
+
+    /** "<friend> speaking" while voice frames of a saved friend are arriving, "" otherwise. */
+    private String friendsSpeakingText(){
+        if(System.currentTimeMillis() - orbital.net.VoiceChat.lastVoiceMillis() > 700L) return "";
+        String puid = orbital.net.VoiceChat.lastSpeakerPuid();
+        if(puid == null || puid.isEmpty()) return "";
+        for(Friends.Friend friend : Friends.load()){
+            if(puid.equals(friend.puid)) return Core.bundle.format("friends.voice.speaking", Friends.displayText(friend.name));
+        }
+        return "";
+    }
+
+    /** Adds a row that only exists while its text is non-empty; re-evaluated every frame without rebuilding the panel. */
+    private void addFriendsLine(Table parent, Prov<String> text, Color color, float width){
+        Table line = new Table();
+        String[] shown = {""};
+        line.update(() -> {
+            String current = text.get();
+            if(current == null) current = "";
+            if(current.equals(shown[0])) return;
+            shown[0] = current;
+            line.clearChildren();
+            if(!current.isEmpty()) line.add(current).color(color).wrap().width(width).left();
+        });
+        parent.add(line).left().row();
+    }
+
+    /** Scroll wheel focus follows the cursor on desktop, so the wheel never keeps scrolling a pane the mouse left. */
+    private void updateFriendsPaneScroll(ScrollPane pane){
+        if(mobile) return;
+        Element hit = Core.scene.hit(Core.input.mouseX(), Core.input.mouseY(), true);
+        if(hit != null && hit.isDescendantOf(pane)){
+            pane.requestScroll();
+        }else if(pane.hasScroll()){
+            Core.scene.setScrollFocus(null);
+        }
+    }
+
+    /** True when the event came from a button inside the row, so the row's own click must not fire too. */
+    private static boolean fromButton(InputEvent event){
+        Element target = event.targetActor;
+        return target != null && (target instanceof Button || target.isDescendantOf(e -> e instanceof Button));
+    }
+
+    private void rebuildFriendsPanel(Table panel){
+        //a rebuild drops a pressed Voice button without its touch-up: end the capture first
+        stopVoiceCapture();
+        //keep what was being typed across a rebuild of the same conversation
+        String draftOwner = friendsMessagesFriend == null ? null : friendsMessagesFriend.name;
+        String draft = friendsChatField == null ? "" : friendsChatField.getText();
+
+        panel.clearChildren();
+        friendsMessages = null;
+        friendsMessagesPane = null;
+        friendsChatField = null;
+        friendsMessagesFriend = null;
+        friendsMessagesSig = Long.MIN_VALUE;
+
+        var friends = Friends.load();
+        Friends.updateLastSeen(friends);
+        var connected = Friends.connectedNames();
+        String[] lobby = Friends.lobbyPuids();
+        int online = Friends.onlineCount(friends, connected, lobby);
+        int slots = friendSlots();
+        Color theme = online > 0 ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue;
+        float width = friendsPanelWidth();
+        float screenHeight = Core.graphics.getHeight() / Scl.scl(1f);
+
+        panel.label(() -> Core.bundle.format("friends.header", friends.size, slots)).color(theme).width(width).left().row();
+        //without the EOS bridge nothing typed here can leave the device: say so instead of promising delivery
+        addFriendsLine(panel, () -> orbital.net.EosBridge.isAvailable() ? "" : Core.bundle.get("friends.online.unavailable"), Color.lightGray, width);
+        addFriendsLine(panel, this::friendsSpeakingText, LogicDisplay.scanGreen, width);
+        if(friends.isEmpty()){
+            panel.label(() -> Core.bundle.get("friends.empty")).color(Color.gray).left().row();
+        }
+
+        //the list reloads as new objects after a cloud merge: keep the selection by name
+        if(selectedFriend != null && !friends.contains(selectedFriend, true)){
+            String wanted = selectedFriend.name;
+            selectedFriend = friends.find(other -> other.name.equalsIgnoreCase(wanted));
+        }
+
+        //favorites first, each player demarcated in their own framed square
+        Table list = new Table();
+        list.top().left();
+        var displayFriends = new Seq<Friends.Friend>(friends);
+        displayFriends.sort((a, b) -> Boolean.compare(b.favorite, a.favorite));
+        for(Friends.Friend friend : displayFriends){
+            boolean isOnline = Friends.isOnline(friend, connected, lobby);
+            Color rowColor = isOnline ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue;
+
+            Table row = new Table(Tex.pane);
+            row.margin(4f);
+            //the whole framed square selects the friend, not only the name and the dot
+            row.touchable = Touchable.enabled;
+            row.add(new FriendDot(isOnline)).size(12f).padRight(6f);
+            Table nameCell = new Table();
+            addEmojiText(nameCell, friend.name, Color.white);
+            row.add(nameCell).left().padRight(6f);
+            row.add().growX();
+            row.label(() -> Core.bundle.get(isOnline ? "friends.online" : "friends.offline")).color(rowColor).padRight(4f);
+            var star = row.button(new TextureRegionDrawable(Icon.star), Styles.cleari, 24f, () -> {
+                friend.favorite = !friend.favorite;
+                Friends.save(Friends.load());
+            }).padRight(14f).get(); //wide gap: the remove button next to it must not be hit by accident
+            star.update(() -> {
+                if(friend.favorite){
+                    float blink = 0.55f + 0.45f * Mathf.absin(Time.globalTime, 6f, 1f);
+                    star.setColor(Tmp.c1.set(Color.valueOf("ffd700")).a(blink));
+                }else{
+                    star.setColor(Color.gray);
+                }
+            });
+            row.button(Icon.cancel, Styles.cleari, () -> ui.showConfirm("@confirm", Core.bundle.format("friends.remove.confirm", friend.name), () -> {
+                var updated = new Seq<Friends.Friend>(Friends.load());
+                updated.remove(other -> other.name.equalsIgnoreCase(friend.name));
+                if(selectedFriend != null && selectedFriend.name.equalsIgnoreCase(friend.name)) selectedFriend = null;
+                Friends.save(updated);
+            })).size(24f);
+            //a click (not a touch-down) selects, so dragging the list to scroll it selects nobody; selection
+            //alone changes the signature, so the panel rebuilds next frame, after the touch ended
+            row.addListener(new ClickListener(){
+                @Override
+                public void clicked(InputEvent event, float x, float y){
+                    if(fromButton(event) || selectedFriend == friend) return;
+                    selectedFriend = friend;
+                    replyTargetId = 0;
+                    hoveredMessageId = -1;
+                    emojiPickerOpen = false;
+                }
+            });
+
+            list.add(row).growX().row();
+        }
+
+        if(!friends.isEmpty()){
+            ScrollPane listPane = new ScrollPane(list, Styles.smallPane);
+            listPane.setScrollingDisabledX(true);
+            listPane.setFadeScrollBars(false);
+            listPane.setOverscroll(false, false);
+            listPane.update(() -> updateFriendsPaneScroll(listPane));
+            panel.add(listPane).width(width).maxHeight(Math.max(96f, screenHeight * 0.26f)).left().row();
+        }
+
+        if(selectedFriend != null && !friends.contains(selectedFriend, true)) selectedFriend = null;
+        if(selectedFriend != null){
+            String keep = draftOwner != null && draftOwner.equalsIgnoreCase(selectedFriend.name) ? draft : "";
+            buildFriendsChat(panel, selectedFriend, theme, width, screenHeight, keep);
+        }
+
+        Table addRow = new Table();
+        TextField field = new TextField();
+        field.setMessageText(Core.bundle.get("friends.add.placeholder"));
+        addRow.add(field).growX().height(36f).padRight(4f);
+        var addButton = addRow.button("@friends.add", Styles.defaultt, () -> {
+            String name = Strings.stripColors(field.getText().trim());
+            if(name.isEmpty() || player == null) return;
+            var current = Friends.load();
+            if(Friends.containsIgnoreCase(current, name)) return;
+            int cap = friendSlots();
+            if(!Friends.canAdd(current, cap)){
+                ui.showInfoToast(friendCapacity.hint(player.team(), current.size), 3f);
+                return;
+            }
+            current.add(new Friends.Friend(name));
+            Friends.save(current);
+            field.setText("");
+            Core.scene.setKeyboardFocus(null);
+        }).height(36f).get();
+        //evaluated every frame: completing an evolution unlocks the button without reopening the panel
+        addButton.update(() -> addButton.setDisabled(player == null || !Friends.canAdd(Friends.load(), friendSlots())));
+
+        panel.add(addRow).width(width).left().padTop(4f).row();
+        //a greyed-out Add button with no explanation looks broken: say what unlocks more slots
+        addFriendsLine(panel, () -> {
+            if(player == null) return "";
+            int cap = friendSlots();
+            var current = Friends.load();
+            return Friends.canAdd(current, cap) ? "" : friendCapacity.hint(player.team(), current.size);
+        }, Color.lightGray, width);
+    }
+
+    /** Emoji height in ui units matching one line of label text. */
+    private static float emojiSize(){
+        return Fonts.def.getLineHeight() / Scl.scl(1f);
+    }
+
+    private static void addEmojiImage(Table row, TextureRegion region){
+        float size = emojiSize();
+        row.add(new Image(region)).size(size * region.width / Math.max(1f, region.height), size).padLeft(1f).padRight(1f);
+    }
+
+    /**
+     * Adds mixed text/emoji content to a row: atlas pictograms for emoji codepoints, font text for the rest.
+     * An emoji the atlas cannot draw falls back to its shortcode instead of vanishing.
+     */
+    private void addEmojiText(Table row, String text, Color color){
+        for(Object seg : EmojiAtlas.segment(text)){
+            if(seg instanceof Integer cp){
+                var region = EmojiAtlas.region(cp);
+                if(region != null){
+                    addEmojiImage(row, region);
+                }else{
+                    row.add(Friends.emojiFallback(cp)).color(color);
+                }
+            }else{
+                String part = (String)seg;
+                row.label(() -> Friends.displayText(part)).color(color);
+            }
+        }
+    }
+
+    /**
+     * Like {@link #addEmojiText} but wrapped to a width (ui units), one row of {@code target} per line.
+     * Text without atlas emoji is a single wrapped label; mixed content is flowed word by word.
+     */
+    private void addEmojiTextWrapped(Table target, String text, Color color, float width){
+        Seq<Object> segments = EmojiAtlas.segment(text);
+        if(!segments.contains(seg -> seg instanceof Integer)){
+            target.add(Friends.displayText(text)).color(color).wrap().width(width).left().row();
+            return;
+        }
+
+        //tokens: words (keeping their trailing space) and emoji regions
+        Seq<Object> tokens = new Seq<>();
+        for(Object seg : segments){
+            String words;
+            if(seg instanceof Integer cp){
+                var region = EmojiAtlas.region(cp);
+                if(region != null){
+                    tokens.add(region);
+                    continue;
+                }
+                words = Friends.emojiFallback(cp);
+            }else{
+                words = Friends.displayText((String)seg);
+            }
+            for(String word : words.split("(?<= )")){
+                //a word with no spaces at all still has to break somewhere
+                while(word.length() > 24){
+                    int cut = Character.isHighSurrogate(word.charAt(23)) ? 25 : 24;
+                    cut = Math.min(cut, word.length());
+                    tokens.add(word.substring(0, cut));
+                    word = word.substring(cut);
+                }
+                if(!word.isEmpty()) tokens.add(word);
+            }
+        }
+
+        GlyphLayout layout = new GlyphLayout();
+        float budget = Scl.scl(width), used = 0f, size = emojiSize();
+        StringBuilder run = new StringBuilder();
+        Table line = new Table();
+        line.left();
+        for(Object token : tokens){
+            float tokenWidth;
+            if(token instanceof TextureRegion region){
+                tokenWidth = Scl.scl(size * region.width / Math.max(1f, region.height) + 2f);
+            }else{
+                layout.setText(Fonts.def, (String)token);
+                tokenWidth = layout.width;
+            }
+            if(used > 0f && used + tokenWidth > budget){
+                if(run.length() > 0) line.add(run.toString()).color(color);
+                run.setLength(0);
+                target.add(line).left().row();
+                line = new Table();
+                line.left();
+                used = 0f;
+            }
+            if(token instanceof TextureRegion region){
+                if(run.length() > 0) line.add(run.toString()).color(color);
+                run.setLength(0);
+                addEmojiImage(line, region);
+            }else{
+                run.append((String)token);
+            }
+            used += tokenWidth;
+        }
+        if(run.length() > 0) line.add(run.toString()).color(color);
+        target.add(line).left().row();
+    }
+
+    /** Drops unpaired surrogates left behind by deleting half of an emoji in a text field. */
+    private static String stripLoneSurrogates(String text){
+        StringBuilder sb = new StringBuilder(text.length());
+        for(int i = 0; i < text.length(); i++){
+            char c = text.charAt(i);
+            if(Character.isHighSurrogate(c)){
+                if(i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))){
+                    sb.append(c).append(text.charAt(++i));
+                }
+            }else if(!Character.isLowSurrogate(c)){
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Actions of the tapped message: reply to it, or toggle one of the four reactions. */
+    private Table buildMessageActions(Friends.Friend friend, FriendsChat.Message message){
+        Table actions = new Table();
+        actions.button("@friends.reply", Styles.defaultt, () -> {
+            //the reply preview and the message area pick this up on their own; the text field stays alive
+            replyTargetId = message.id;
+            hoveredMessageId = -1;
+        }).height(28f).padRight(4f);
+
+        for(int i = 0; i < FriendsChat.reactionCodePoints.length; i++){
+            int emojiIndex = i;
+            Runnable toggle = () -> {
+                boolean on = (message.myMask & (1 << emojiIndex)) == 0;
+                FriendsChat.react(Friends.convKey(friend), message.id, emojiIndex, on);
+            };
+            var region = EmojiAtlas.region(FriendsChat.reactionCodePoints[i]);
+            if(region != null){
+                actions.button(new TextureRegionDrawable(region), Styles.cleari, 28f, toggle).padRight(2f);
+            }else{
+                //no atlas: the reaction is still usable through its shortcode
+                actions.button(Friends.emojiFallback(FriendsChat.reactionCodePoints[i]), Styles.defaultt, toggle).height(28f).padRight(2f);
+            }
+        }
+        return actions;
+    }
+
+    private @Nullable FriendsChat.Message findMessage(Seq<FriendsChat.Message> lines, long id){
+        for(FriendsChat.Message message : lines){
+            if(message.id == id) return message;
+        }
+        return null;
+    }
+
+    private String messageExcerpt(@Nullable FriendsChat.Message message){
+        if(message == null) return "";
+        String text = Friends.displayText(message.text.replace("[", "("));
+        return text.length() > 40 ? text.substring(0, 40) + "..." : text;
+    }
+
+    /** Chat thread of the selected friend: log, text input, send button and push-to-talk voice. */
+    private void buildFriendsChat(Table panel, Friends.Friend friend, Color theme, float width, float screenHeight, String draft){
+        Table chatHeader = new Table();
+        chatHeader.label(() -> Core.bundle.get("friends.chat.with").replace("{0}", "")).color(theme);
+        addEmojiText(chatHeader, friend.name, theme);
+        panel.add(chatHeader).left().padTop(6f).row();
+        panel.label(() -> {
+            if(Friends.isOnline(friend, Friends.connectedNames(), Friends.lobbyPuids())) return Core.bundle.get("friends.chat.onlineNow");
+            if(friend.lastSeenMillis <= 0) return Core.bundle.get("friends.offline");
+            long diffMin = Math.max(0, (System.currentTimeMillis() - friend.lastSeenMillis) / 60000);
+            if(diffMin < 60) return Core.bundle.format("friends.chat.seen.min", diffMin);
+            if(diffMin < 1440) return Core.bundle.format("friends.chat.seen.hour", diffMin / 60);
+            return Core.bundle.format("friends.chat.seen.day", diffMin / 1440);
+        }).color(theme).left().row();
+
+        //a PUID seen under this friend's name is only a candidate: names are not proof of identity, the user confirms
+        String candidate = Friends.candidatePuid(friend);
+        if(!candidate.isEmpty()){
+            Table linkRow = new Table();
+            String shortPuid = candidate.length() > 12 ? candidate.substring(0, 12) + "..." : candidate;
+            linkRow.label(() -> Core.bundle.get("friends.link.found", "EOS ID seen: {0}").replace("{0}", shortPuid)).color(Color.lightGray).padRight(4f);
+            linkRow.button(Core.bundle.get("friends.link", "Link"), Styles.defaultt, () -> ui.showConfirm(Core.bundle.get("friends.link", "Link"),
+                Core.bundle.get("friends.link.confirm", "Link {0} to EOS ID {1}? Only confirm if this really is your friend.").replace("{0}", friend.name).replace("{1}", candidate),
+                () -> {
+                    if(!Friends.confirmPuid(friend, candidate)){
+                        ui.showInfoToast(Core.bundle.get("friends.link.refused", "This EOS ID is already linked to another friend, or this friend was removed."), 4f);
+                    }
+                })
+            ).height(28f);
+            panel.add(linkRow).left().row();
+        }
+
+        //the whole stored history in its own scroll pane; this table is the only part refreshed while typing
+        Table messages = new Table();
+        messages.top().left();
+        ScrollPane messagesPane = new ScrollPane(messages, Styles.smallPane);
+        messagesPane.setScrollingDisabledX(true);
+        messagesPane.setFadeScrollBars(false);
+        messagesPane.setOverscroll(false, false);
+        messagesPane.update(() -> {
+            updateFriendsPaneScroll(messagesPane);
+            if(friendsScrollEnd > 0){
+                friendsScrollEnd--;
+                messagesPane.setScrollPercentY(1f);
+                messagesPane.updateVisualScroll();
+            }
+        });
+        panel.add(messagesPane).width(width).maxHeight(Math.max(120f, screenHeight * 0.34f)).left().row();
+        friendsMessages = messages;
+        friendsMessagesPane = messagesPane;
+        friendsMessagesFriend = friend;
+        friendsMessagesWidth = width - 18f; //room for the scroll bar
+        refreshFriendsMessages(true);
+
+        //reply preview: follows replyTargetId by itself, so replying never rebuilds the panel under the text field
+        Table replyPreview = new Table();
+        long[] shownReply = {0};
+        replyPreview.update(() -> {
+            if(shownReply[0] == replyTargetId) return;
+            shownReply[0] = replyTargetId;
+            replyPreview.clearChildren();
+            if(replyTargetId == 0) return;
+            var quoted = findMessage(FriendsChat.history(Friends.convKey(friend)), replyTargetId);
+            replyPreview.add(Core.bundle.format("friends.replying", messageExcerpt(quoted))).color(theme).wrap().width(width - 28f).left();
+            replyPreview.button(Icon.cancel, Styles.cleari, () -> replyTargetId = 0).size(20f).padLeft(4f);
+        });
+        panel.add(replyPreview).left().row();
+
+        Table chatRow = new Table();
+        TextField chatField = new TextField();
+        chatField.setMessageText(Core.bundle.get("friends.chat.placeholder"));
+        chatField.setMaxLength(FriendsChat.maxMessageChars);
+        //the bitmap font has no emoji glyphs: with the default filter every typed or inserted emoji was silently erased
+        chatField.setOnlyFontChars(false);
+        if(draft != null && !draft.isEmpty()) chatField.setText(draft);
+        friendsChatField = chatField;
+
+        //the field draws emoji as blanks, so what is being typed is previewed with the atlas pictograms above it
+        Table draftPreview = new Table();
+        String[] shownDraft = {""};
+        draftPreview.update(() -> {
+            String text = chatField.getText();
+            if(text.equals(shownDraft[0])) return;
+            shownDraft[0] = text;
+            draftPreview.clearChildren();
+            if(!EmojiAtlas.segment(text).contains(seg -> seg instanceof Integer)) return;
+            addEmojiTextWrapped(draftPreview, text.replace("[", "("), Color.lightGray, width);
+        });
+        panel.add(draftPreview).left().row();
+
+        //emoji picker: a small grid that inserts the codepoint at the cursor; toggled by the button beside the field
+        Table picker = new Table();
+        boolean[] shownPicker = {false};
+        picker.update(() -> {
+            if(shownPicker[0] == emojiPickerOpen) return;
+            shownPicker[0] = emojiPickerOpen;
+            picker.clearChildren();
+            if(!emojiPickerOpen) return;
+            ScrollPane grid = ChatEmojiPicker.create(chatField, width);
+            grid.update(() -> updateFriendsPaneScroll(grid));
+            picker.add(grid).width(width).maxHeight(Math.max(36f, screenHeight * 0.18f));
+        });
+        panel.add(picker).left().row();
+
+        chatRow.add(chatField).growX().height(36f).padRight(4f);
+        var smiley = EmojiAtlas.region(0x1F600);
+        if(smiley != null){
+            chatRow.button(new TextureRegionDrawable(smiley), Styles.cleari, 24f, () -> emojiPickerOpen = !emojiPickerOpen).size(36f).padRight(4f);
+        }else{
+            chatRow.button(":)", Styles.defaultt, () -> emojiPickerOpen = !emojiPickerOpen).size(36f).padRight(4f);
+        }
+        Runnable send = () -> {
+            String text = stripLoneSurrogates(chatField.getText()).trim();
+            if(text.isEmpty() || player == null) return;
+
+            //private text only travels P2P to the friend's PUID; it never falls back to the public server chat
+            boolean sent = false;
+            if(friend.puid != null && !friend.puid.isEmpty()) sent = FriendsChat.send(friend.puid, text, replyTargetId);
+            if(sent){
+                replyTargetId = 0;
+                chatField.setText("");
+                Core.scene.setKeyboardFocus(null);
+            }else{
+                //offline or no confirmed PUID yet: queue it locally (pending) - the outbox flush delivers it over P2P later
+                FriendsChat.queueMessage(Friends.convKey(friend), text, replyTargetId);
+                replyTargetId = 0;
+                chatField.setText("");
+                Core.scene.setKeyboardFocus(null);
+                //without the EOS bridge there is no delivery to promise: the message only stays on this device
+                ui.showInfoToast(Core.bundle.get(orbital.net.EosBridge.isAvailable() ? "friends.chat.queued" : "friends.chat.queued.local"), 3f);
+            }
+        };
+        chatRow.button("@friends.send", Styles.defaultt, send).height(36f);
+        chatField.keyDown(KeyCode.enter, send);
+
+        //narrow screens: the field, emoji and Send keep the first row, Voice/Mute/Export move to a second one
+        boolean wide = friendsWide();
+        Table controls = wide ? chatRow : new Table();
+        float controlPad = wide ? 4f : 0f;
+
+        //push-to-talk: hold to stream microphone frames to the friend's PUID over EOS P2P (see docs/EOS_CONTACT_CHAT.md)
+        //without the EOS bridge (e.g. desktop builds) frames would be dropped silently, so the button stays disabled.
+        //Availability is re-evaluated every frame: the PUID gets linked and EOS logs in while the panel is open
+        var voiceCell = controls.button("@friends.voice", Styles.defaultt, () -> {}).height(36f).padLeft(controlPad);
+        if(!wide) voiceCell.growX();
+        var voice = voiceCell.get();
+        voice.addListener(new arc.scene.event.InputListener(){
+            @Override
+            public boolean touchDown(arc.scene.event.InputEvent event, float x, float y, int pointer, arc.input.KeyCode button){
+                if(!voiceBlocked(friend)) startVoiceCapture(friend.puid);
+                return true;
+            }
+
+            @Override
+            public void touchUp(arc.scene.event.InputEvent event, float x, float y, int pointer, arc.input.KeyCode button){
+                stopVoiceCapture();
+            }
+        });
+        voice.update(() -> {
+            boolean blocked = voiceBlocked(friend);
+            voice.setDisabled(blocked);
+            if(blocked) stopVoiceCapture();
+            //painted while the microphone is actually recording, not merely while the button is held
+            boolean recording = orbital.net.VoiceChat.capturing();
+            voice.setText(Core.bundle.get(recording ? "friends.voice.recording" : "friends.voice"));
+            voice.getLabel().setColor(recording ? Color.scarlet : Color.white);
+        });
+        var muteCell = controls.button("", Styles.defaultt, () -> orbital.net.VoiceChat.setMuted(!orbital.net.VoiceChat.isMuted())).height(36f).padLeft(4f);
+        if(!wide) muteCell.growX();
+        var mute = muteCell.get();
+        mute.update(() -> mute.setText(orbital.net.VoiceChat.isMuted() ? Core.bundle.get("friends.voice.unmute", "Unmute") : Core.bundle.get("friends.voice.mute", "Mute")));
+        controls.button("@friends.export", Styles.defaultt, () -> {
+            var file = orbital.net.FriendsChat.export(Friends.convKey(friend), friend.name);
+            if(file != null){
+                ui.showInfoToast(Core.bundle.format("friends.export.done", file.path()), 4f);
+            }else{
+                ui.showInfoToast(Core.bundle.get("friends.export.fail"), 4f);
+            }
+        }).height(36f).padLeft(4f);
+
+        panel.add(chatRow).width(width).left().padTop(4f).row();
+        if(!wide) panel.add(controls).width(width).left().padTop(4f).row();
+        //why Voice is greyed out (no linked EOS ID / no microphone on this platform)
+        addFriendsLine(panel, () -> voiceHint(friend), Color.lightGray, width);
+    }
+
+    /**
+     * Rebuilds only the message area of the open conversation (all stored history, newest last).
+     * Runs every frame from the panel and is a no-op until a message, a reaction or the tapped
+     * message changes, so the text field next to it is never torn down while the user types.
+     */
+    private void refreshFriendsMessages(boolean force){
+        Table messages = friendsMessages;
+        Friends.Friend friend = friendsMessagesFriend;
+        if(messages == null || friend == null) return;
+
+        String key = Friends.convKey(friend);
+        long signature = FriendsChat.messageCount * 31L + hoveredMessageId * 131L + key.hashCode() * 17L;
+        if(!force && signature == friendsMessagesSig) return;
+        friendsMessagesSig = signature;
+
+        //the conversation is on screen: whatever arrived counts as read
+        FriendsChat.markRead(key);
+        var chatLines = FriendsChat.history(key);
+        float width = friendsMessagesWidth;
+        boolean atEnd = friendsMessagesPane != null && friendsMessagesPane.isBottomEdge();
+        messages.clearChildren();
+
+        if(chatLines.isEmpty()){
+            messages.add(Core.bundle.get("friends.chat.empty")).color(Color.lightGray).left().row();
+        }
+        for(int i = 0; i < chatLines.size; i++){
+            var message = chatLines.get(i);
+            Table lineRow = new Table();
+            lineRow.left();
+            lineRow.touchable = Touchable.enabled;
+
+            if(message.replyTo != 0){
+                lineRow.add("<- " + messageExcerpt(findMessage(chatLines, message.replyTo))).color(Color.gray).wrap().width(width).left().row();
+            }
+
+            Table textRow = new Table();
+            textRow.left();
+            addEmojiTextWrapped(textRow, message.text.replace("[", "("), message.mine ? Color.white : Color.lightGray, width);
+            lineRow.add(textRow).left().row();
+            //"sent" = handed to EOS, waiting for the friend's ACK; "pending" = not handed over yet
+            if(message.pending) lineRow.add(message.sent ? Core.bundle.get("friends.chat.sent", "(sent)") : Core.bundle.get("friends.chat.pending")).color(Color.gray).left().row();
+
+            Table badgeRow = new Table();
+            boolean anyReactions = false;
+            for(int r = 0; r < FriendsChat.reactionCodePoints.length; r++){
+                if(message.reactionCounts[r] <= 0) continue;
+                anyReactions = true;
+                var region = EmojiAtlas.region(FriendsChat.reactionCodePoints[r]);
+                if(region != null){
+                    badgeRow.add(new Image(region)).size(16f).padRight(2f);
+                }else{
+                    //no atlas picture: the badge still says which reaction it counts
+                    badgeRow.add(Friends.emojiFallback(FriendsChat.reactionCodePoints[r])).color(Color.lightGray).padRight(2f);
+                }
+                boolean mine = (message.myMask & (1 << r)) != 0;
+                badgeRow.add("x" + message.reactionCounts[r]).color(mine ? LogicDisplay.scanGreen : Color.lightGray).padRight(6f);
+            }
+            if(anyReactions) lineRow.add(badgeRow).left().row();
+
+            //reply/reaction buttons exist only under the tapped message, so the other lines stay compact
+            if(hoveredMessageId == message.id) lineRow.add(buildMessageActions(friend, message)).left().row();
+
+            lineRow.addListener(new ClickListener(){
+                @Override
+                public void clicked(InputEvent event, float x, float y){
+                    if(fromButton(event)) return;
+                    hoveredMessageId = hoveredMessageId == message.id ? -1 : message.id;
+                }
+            });
+
+            messages.add(lineRow).growX().left().padBottom(2f).row();
+        }
+
+        //follow new messages only while reading the bottom of the conversation
+        long lastId = chatLines.isEmpty() ? 0 : chatLines.peek().id;
+        if(force || (atEnd && lastId != friendsLastMessageId)) friendsScrollEnd = 3;
+        friendsLastMessageId = lastId;
+    }
+
     /** Rebuilds the right-hand hud stack: the command tablet on top, the unit panel below it. */
     private void rebuildHudStack(Table stack){
         Table list = new Table();
@@ -1454,7 +2267,7 @@ public class HudFragment{
 
         if(TestNewFeaturesMode.active()){
             testFeaturesContentSignature = Long.MIN_VALUE;
-            Table panel = new Table(Styles.black6);
+            Table panel = new Table(OrbitalTheme.windowBackdrop());
             panel.margin(8f).top().left();
             testFeaturesPanel = panel;
 
@@ -1535,19 +2348,37 @@ public class HudFragment{
         content.button("@mode.testfeatures.catalog.player", Icon.hammer, () -> openCatalog(false, true))
             .width(width).height(40f).left()
             .update(b -> b.setChecked(EnemyBuildTool.playerBuildToolArmed())).row();
+        //exclusive to this mode: fly and shoot with the selected unit, boss included.
+        //kept at the top of the panel: the bottom rows already overflow small portrait screens
+        content.button("@mode.testfeatures.control", Icon.commandRally, () -> {
+                if(!TestNewFeaturesMode.takeControl(controlTarget())){
+                    ui.showInfoToast(Core.bundle.get("mode.testfeatures.control.invalid"), 3f);
+                }
+            })
+            .width(width).height(40f).left()
+            .disabled(b -> controlTarget() == null).row();
+        //hold-fire toggle for the controlled unit, boss included; the inputs read it every frame
+        content.button("@mode.testfeatures.shoot", Icon.commandAttack, Styles.cleart,
+                () -> TestNewFeaturesMode.testShoot = !TestNewFeaturesMode.testShoot)
+            .checked(b -> TestNewFeaturesMode.testShoot)
+            .width(width).height(40f).left()
+            .disabled(b -> {
+                Unit unit = player.unit();
+                return unit == null || unit.dead || unit.type.weapons.isEmpty();
+            }).row();
 
         //performance overlay: same readouts as the debug profiler, scoped to this session and
         //disabled from here without touching the global "show performance" setting
         content.button("@mode.testfeatures.overlay", Icon.chartBar, Styles.cleart,
             () -> TestFeaturePrefs.setPerfOverlay(!TestFeaturePrefs.perfOverlayEnabled()))
             .checked(b -> TestFeaturePrefs.perfOverlayEnabled())
-            .width(width).height(32f).left().padTop(4f).row();
+            .width(width).left().padTop(4f).row();
         //keep every player building running: power, production and turrets stay active even
         //when the local supply chain would otherwise idle them
         content.button("@mode.testfeatures.alwaysactive", Icon.power, Styles.cleart,
             () -> TestFeaturePrefs.setAlwaysActive(!TestFeaturePrefs.alwaysActiveEnabled()))
             .checked(b -> TestFeaturePrefs.alwaysActiveEnabled())
-            .width(width).height(32f).left().row();
+            .width(width).left().row();
 
         //build multiplier: one click queues this many structures in the facing direction
         Table mult = new Table();
@@ -1558,7 +2389,7 @@ public class HudFragment{
             final int value = n;
             mult.button(String.valueOf(n), Styles.flatToggleMenut, () -> TestFeaturePrefs.setBuildMultiplier(value))
                 .checked(b -> TestFeaturePrefs.buildMultiplier() == value)
-                .size(mobile ? 34f : 30f).pad(1f);
+                .size(30f).pad(1f);
             if(n == 5) mult.row();
         }
 
@@ -1580,7 +2411,6 @@ public class HudFragment{
                 Unit unit = selectedUnit();
                 return unit == null || unit.type.turretSlots.isEmpty();
             });
-
         //enemy-building tools are opt-in in settings; the test panel stays clean by default
         if(EnemyBuildTool.enemyBuildMenuEnabled()) buildEnemyBuildings(content);
     }
@@ -1832,6 +2662,22 @@ public class HudFragment{
         Draw.reset();
     }
 
+    /**
+     * @return the unit the test-mode control button should take over: a selected unit other than
+     * the player's own hull if one is selected (the player unit sits first in the selection, so
+     * plain {@link #selectedUnit()} would always target it), otherwise null.
+     */
+    private @Nullable Unit controlTarget(){
+        for(Unit unit : control.input.selectedUnits){
+            if(unit != null && !unit.dead && unit != player.unit()) return unit;
+        }
+        //touch selection keeps the player hull first in the list, so fall back to the nearest
+        //other ship (the boss spawned beside the player is the usual target)
+        if(player.unit() == null) return null;
+        return Units.closest(player.team(), player.x, player.y, 800f,
+            unit -> !unit.dead && unit != player.unit() && !unit.type.internal);
+    }
+
     /** @return the first selected unit, or the unit currently controlled by the player. */
     private @Nullable Unit selectedUnit(){
         if(!control.input.selectedUnits.isEmpty()) return control.input.selectedUnits.first();
@@ -1840,9 +2686,7 @@ public class HudFragment{
     }
 
     /** @return true if the selected unit has a dorsal bar worth showing. */
-    private boolean selectedHasTurretBar(){
-        Unit unit = selectedUnit();
-        if(unit == null) return false;
+    private boolean hasTurretBar(Unit unit){
         if(!unit.type.turretSlots.isEmpty()) return true;
         if(unit.supportMounts != null && unit.supportMounts.length > 0) return true;
 
@@ -1891,7 +2735,7 @@ public class HudFragment{
     public float moduleBarHeight(){
         if(BattleRoyaleMode.active()) return 0f;
         if(turretBarBody == null || !shown() || state.isMenu() || state.isEditor()
-        || !selectedHasTurretBar()) return 0f;
+        || selectedUnit() == null) return 0f;
         return turretBarBody.getHeight();
     }
 
@@ -1969,6 +2813,12 @@ public class HudFragment{
         //the bars are read, never clicked, so they take the room of five module cells; the width
         //is set on the cell itself, exactly as a label's is, so the bars growX to fill it
         float supplyWidth = 5f * (cellSize + cellPad * 2f);
+        bars.label(() -> unit.type.localizedName).style(Styles.outlineLabel).wrap()
+            .width(supplyWidth).left().padBottom(4f).name("hud-unit-name").row();
+        if(!compactHudActive() && !hasTurretBar(unit)){
+            table.add(bars).left();
+            return;
+        }
         //the extra bottom padding is the air between the bars and the modules below
         bars.add(supplyCell(unit)).width(supplyWidth).left().padBottom(cellPad + 8f).row();
 
@@ -2033,6 +2883,13 @@ public class HudFragment{
             modules.add(actionCell(unit, Icon.hammer, "MODS", Core.bundle.get("turret.loadout.title")))
                 .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("turret.loadout.title"))
                 .name("turret-menu");
+
+            //DEFENDER only appears while enemy units threaten the sector; the cell updates its
+            //own visibility because enemies arriving does not change the mount signature
+            Table defendCell = actionCell(Icon.icons.get("shielded", Icon.commandAttack), "DEFENDER", Core.bundle.get("command.defend"), HudFragment::defendAllies);
+            modules.add(defendCell).visible(() -> !net.active() && HintsFragment.hasHostileUnits())
+                .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("command.defend"))
+                .name("unit-defend");
         }
 
         //bars above, modules below, both left-aligned in the same column
@@ -2113,16 +2970,44 @@ public class HudFragment{
     }
 
     private Table actionCell(Unit unit, Drawable icon, String name, String tooltip){
+        return actionCell(icon, name, tooltip, () -> openTurretDialog(unit));
+    }
+
+    private Table actionCell(Drawable icon, String name, String tooltip, Runnable action){
         Table cell = new Table();
         cell.background(Styles.black3);
         Table box = new Table();
-        box.button(icon, Styles.clearNonei, () -> openTurretDialog(unit)).size(40f).tooltip(tooltip);
+        box.button(icon, Styles.clearNonei, action).size(40f).tooltip(tooltip);
         box.row();
         Label label = new Label(name, Styles.outlineLabel);
         label.setFontScale(0.6f);
         box.add(label).center();
         cell.add(box);
         return cell;
+    }
+
+    /**
+     * Orders every allied combat hull to defend: hunt enemy units on its own (the DEFENDER button
+     * of the unit bar). Allied weapons aim and fire automatically under the defend command, so
+     * only AI-run hulls are sent - the hull under the pilot's hand keeps following the pilot.
+     */
+    public static void defendAllies(){
+        IntSeq ids = new IntSeq();
+        for(Unit unit : Groups.unit){
+            if(unit.dead || !unit.isValid() || unit.team != player.team() || unit == player.unit()) continue;
+            if(!unit.type.canAttack) continue;
+            //the command RPC only reaches CommandAI hulls; give the others one before ordering
+            if(!(unit.controller() instanceof CommandAI)) unit.controller(new CommandAI());
+            ids.add(unit.id);
+        }
+
+        if(ids.isEmpty()){
+            ui.showInfoToast("@tablet.none", 2f);
+            return;
+        }
+
+        InputHandler.setUnitCommandChunked(ids, UnitCommand.defendCommand);
+        ui.showInfoToast("@tablet.sent.defend", 2f);
     }
 
     /** height of each of the three stacked supply bars: tall enough for the outline font */

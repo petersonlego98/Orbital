@@ -5,6 +5,12 @@ import arc.func.*;
 import arc.util.*;
 import arc.util.Http.*;
 import arc.util.serialization.*;
+import orbital.Vars;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Identity bridge between Google Play Games and Epic Online Services.
@@ -22,15 +28,35 @@ public final class EosIdentityBridge{
     public static final int CREDENTIAL_GOOGLE_ID_TOKEN = 12;
 
     private static final String TAG = "[EOS-Auth]";
-    private static final int puidAttempts = 40;
+    /** EOS_CONNECT_USERLOGININFO_DISPLAYNAME_MAX_LENGTH; enforced in UTF-8 bytes, which is never more chars. */
+    public static final int displayNameMaxLength = 32;
+    //polled every 0.25 s; a first login also creates the Product User, which takes a second round trip
+    private static final int loginAttempts = 80;
+    /** Token exchange retries after a network/server failure, each with a fresh auth code. */
+    private static final int maxExchangeRetries = 4;
+
+    /** A Play Games login waiting for the EOS platform. */
+    private static final class PendingLogin{
+        final String authCode, displayName;
+        final @Nullable Cons<String> onSuccess;
+        final @Nullable Cons<Throwable> onError;
+
+        PendingLogin(String authCode, String displayName, @Nullable Cons<String> onSuccess, @Nullable Cons<Throwable> onError){
+            this.authCode = authCode;
+            this.displayName = displayName;
+            this.onSuccess = onSuccess;
+            this.onError = onError;
+        }
+    }
 
     //Play Games can hand us the auth code before the first frame, while the EOS platform is
     //only created by EosNetProvider on that first frame. The code is single-use, so keep it
-    //until the SDK is ready instead of failing permanently.
-    private static String pendingAuthCode;
-    private static String pendingDisplayName;
-    private static @Nullable Cons<String> pendingSuccess;
-    private static @Nullable Cons<Throwable> pendingError;
+    //until the SDK is ready instead of failing permanently. The code arrives on the Android
+    //main thread and is drained on the game thread: publish it as one object.
+    private static final AtomicReference<PendingLogin> pending = new AtomicReference<>();
+    /** True once the platform could not be created (stub library, failed create, not configured). */
+    private static volatile boolean platformUnavailable;
+    private static final AtomicInteger exchangeRetries = new AtomicInteger();
 
     // Epic Developer Portal credentials — filled at runtime, never hardcoded here.
     public static String productId = "";
@@ -67,6 +93,11 @@ public final class EosIdentityBridge{
     /** @return the reason the last Play Games to EOS login failed, for diagnostics in the UI. */
     public static @Nullable String lastLoginError(){
         return lastLoginError;
+    }
+
+    /** Records a login failure that happened before the token exchange, e.g. a Play Games auth code error. */
+    public static void reportLoginError(@Nullable String message){
+        lastLoginError = message;
     }
 
     /** Discards the cached token, e.g. when the player signs out. */
@@ -107,10 +138,8 @@ public final class EosIdentityBridge{
 
     /** @return true when every EOS platform value has been supplied. */
     public static boolean configured(){
-        //the client secret is optional for a game client: only trusted servers need
-        //it, and it must never ship inside the app.
         return !productId.isEmpty() && !sandboxId.isEmpty() && !deploymentId.isEmpty()
-            && !clientId.isEmpty();
+            && !clientId.isEmpty() && !clientSecret.isEmpty();
     }
 
     /** Initializes the EOS platform. Safe to call even when nothing is configured. */
@@ -137,20 +166,20 @@ public final class EosIdentityBridge{
             return;
         }
         if(!EosBridge.isAvailable()){
-            if(EosBridge.isLibraryLoaded()){
+            if(EosBridge.isLibraryLoaded() && configured() && !platformUnavailable){
                 //The platform is created later on the game thread. Queue the one-time code so a
                 //fast Play Games callback does not lose the login.
                 Log.info("@ EOS platform not ready yet; queuing Play Games auth code", TAG);
-                pendingAuthCode = authCode;
-                pendingDisplayName = displayName;
-                pendingSuccess = onSuccess;
-                pendingError = onError;
+                PendingLogin replaced = pending.getAndSet(new PendingLogin(authCode, displayName, onSuccess, onError));
+                if(replaced != null && replaced.onError != null){
+                    replaced.onError.get(new IllegalStateException("Superseded by a newer Play Games auth code"));
+                }
                 return;
             }
-            //No EOS SDK in this build: the platform is never created, so the queue would hold the
-            //single-use code forever. The cloud account only needs the token, and the Connect
-            //login below is skipped.
-            Log.info("@ EOS SDK not bundled; exchanging the auth code for the cloud account", TAG);
+            //No usable EOS platform (SDK not bundled, stub library, failed create): the queue would
+            //hold the single-use code forever. The cloud account only needs the token, and the
+            //Connect login below is skipped.
+            Log.info("@ EOS platform unavailable; exchanging the auth code for the cloud account only", TAG);
         }
 
         Jval payload = Jval.newObject();
@@ -159,7 +188,10 @@ public final class EosIdentityBridge{
         Http.post(tokenExchangeUrl, payload.toString())
             .header("Content-Type", "application/json")
             .timeout(8000)
-            .error(err -> fail(onError, err.getMessage()))
+            .error(err -> {
+                fail(onError, err.getMessage());
+                scheduleExchangeRetry(err);
+            })
             .submit(res -> {
                 String idToken = "";
                 try{
@@ -174,53 +206,113 @@ public final class EosIdentityBridge{
                 }
 
                 //CloudSync can authenticate with the same token, independently of EOS login.
+                exchangeRetries.set(0);
                 rememberIdToken(idToken);
-
-                if(!EosBridge.isLibraryLoaded()) return;
 
                 //the EOS SDK is single threaded: the login must run on the game thread,
                 //same as the tick that drives it.
                 final String token = idToken;
+                final String name = sanitizeDisplayName(displayName);
                 Core.app.post(() -> {
-                    EosBridge.nativeConnectLogin(displayName, token, CREDENTIAL_GOOGLE_ID_TOKEN);
-                    //the native login callback is asynchronous; poll until Java sees a PUID
-                    waitForPuid(onSuccess, onError, 0);
+                    if(!EosBridge.isAvailable()) return;
+                    EosBridge.nativeConnectLogin(name, token, CREDENTIAL_GOOGLE_ID_TOKEN);
+                    //the native login callback is asynchronous; wait for this attempt to finish
+                    waitForLogin(onSuccess, onError, 0);
                 });
             });
     }
 
     /**
-     * Retries a queued Play Games login once the EOS platform exists.
-     * Called from the game thread by {@code EosNetProvider.pollFrame()} after the SDK tick is up.
+     * Retries a queued Play Games login once the EOS platform exists, or sends it to the
+     * cloud-only exchange once the platform is known to be unavailable.
+     * Called from the game thread by {@code EosNetProvider.pollFrame()} on every frame.
      */
     public static void flushPending(){
-        if(pendingAuthCode == null || !EosBridge.isAvailable()) return;
+        if(pending.get() == null || (!EosBridge.isAvailable() && !platformUnavailable)) return;
 
-        String code = pendingAuthCode;
-        String name = pendingDisplayName;
-        Cons<String> success = pendingSuccess;
-        Cons<Throwable> error = pendingError;
-        pendingAuthCode = null;
-        pendingDisplayName = null;
-        pendingSuccess = null;
-        pendingError = null;
-
-        signInWithGoogle(name, code, success, error);
+        PendingLogin login = pending.getAndSet(null);
+        if(login != null){
+            signInWithGoogle(login.displayName, login.authCode, login.onSuccess, login.onError);
+        }
     }
 
-    private static void waitForPuid(@Nullable Cons<String> onSuccess, @Nullable Cons<Throwable> onError, int attempt){
-        String puid = EosBridge.nativeGetLocalPuid();
-        if(puid != null && !puid.isEmpty()){
+    /** Called by {@code EosNetProvider} after each platform init attempt. */
+    public static void setPlatformUnavailable(boolean unavailable){
+        platformUnavailable = unavailable;
+    }
+
+    /**
+     * Asks Play Games for a fresh auth code, which comes back through {@link #signInWithGoogle}.
+     * Used when the EOS Connect session is about to expire or was lost: Connect tokens expire,
+     * and the Google ID token behind them cannot be reused.
+     */
+    public static void requestRelogin(){
+        Log.info("@ EOS Connect session needs a new login", TAG);
+        exchangeRetries.set(0);
+        if(Vars.platform != null) Vars.platform.requestCloudAuth();
+    }
+
+    /** Network errors, timeouts, 408/429 and 5xx are worth another try; other 4xx are not. */
+    private static void scheduleExchangeRetry(Throwable err){
+        if(err instanceof HttpStatusException status && status.status != null){
+            int code = status.status.code;
+            if(code != 408 && code != 429 && code < 500) return;
+        }
+        int attempt = exchangeRetries.incrementAndGet();
+        if(attempt > maxExchangeRetries || Core.app == null || Vars.platform == null) return;
+
+        //the code was single-use: each retry asks Play Games for a new one (silent while signed in)
+        float delay = Math.min(60f, 5f * (1 << (attempt - 1))) + ThreadLocalRandom.current().nextFloat() * 2f;
+        Log.info("@ Retrying the token exchange in @s (attempt @/@)", TAG, (int)delay, attempt, maxExchangeRetries);
+        Timer.schedule(() -> Vars.platform.requestCloudAuth(), delay);
+    }
+
+    /**
+     * EOS caps the Connect display name at {@link #displayNameMaxLength} and the game name may
+     * be longer or carry color markup: strip the markup and control characters, then cut it
+     * without splitting a UTF-8 code point.
+     */
+    public static String sanitizeDisplayName(@Nullable String name){
+        String clean = name == null ? "" : Strings.stripColors(name).trim();
+        StringBuilder out = new StringBuilder();
+        int bytes = 0;
+        for(int i = 0; i < clean.length(); ){
+            int cp = clean.codePointAt(i);
+            i += Character.charCount(cp);
+            if(Character.isISOControl(cp)) continue;
+            int size = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8).length;
+            if(bytes + size > displayNameMaxLength) break;
+            out.appendCodePoint(cp);
+            bytes += size;
+        }
+        String result = out.toString().trim();
+        return result.isEmpty() ? "Orbital" : result;
+    }
+
+    private static void waitForLogin(@Nullable Cons<String> onSuccess, @Nullable Cons<Throwable> onError, int attempt){
+        if(!EosBridge.isAvailable()){
+            fail(onError, "EOS platform went away during login");
+            return;
+        }
+        //the status belongs to this attempt; the PUID of an earlier session may still be cached
+        int status = EosBridge.nativeConnectLoginStatus();
+        if(status == 2){
+            String puid = EosBridge.nativeGetLocalPuid();
             Log.info("@ EOS Connect login complete: @", TAG, puid);
             lastLoginError = null;
             if(onSuccess != null) onSuccess.get(puid);
             return;
         }
-        if(attempt >= puidAttempts){
+        if(status == 3){
+            String error = EosBridge.nativeConnectLoginError();
+            fail(onError, "EOS Connect login failed: " + (error == null || error.isEmpty() ? "unknown error" : error));
+            return;
+        }
+        if(attempt >= loginAttempts){
             fail(onError, "EOS Connect login timed out");
             return;
         }
-        Timer.schedule(() -> waitForPuid(onSuccess, onError, attempt + 1), 0.25f);
+        Timer.schedule(() -> waitForLogin(onSuccess, onError, attempt + 1), 0.25f);
     }
 
     private static void fail(@Nullable Cons<Throwable> onError, String message){

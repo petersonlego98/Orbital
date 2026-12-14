@@ -37,11 +37,9 @@ public final class LootInput{
             return true;
         }
 
-        if(drop.install(unit)){
-            BattleRoyaleLoot.remove(drop);
-            Fx.pickup.at(drop.x, drop.y);
-            toast(Core.bundle.format("module.drop.installed", drop.name()));
-        }else{
+        //the host owns the loot: a client never installs or removes a drop locally, it asks the
+        //host and mirrors the answer (see BattleRoyaleLoot.pickup)
+        if(!drop.canInstall(unit) || !BattleRoyaleLoot.pickup(unit, drop)){
             toast(Core.bundle.format("module.drop.invalid", drop.name(), drop.reason(unit)));
         }
         return true;

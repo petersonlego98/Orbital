@@ -725,6 +725,7 @@ public class Control implements ApplicationListener, Loadable{
             var core = state.rules.defaultTeam.core();
             if(!net.client() && core != null && state.isCampaign()){
                 core.items.each((i, a) -> i.unlock());
+                if(timer.get(1, 15f)) CampaignConstruction.refresh();
             }
 
             if(backgroundPaused && settings.getBool("backgroundpause") && !net.active() && !state.rules.pauseDisabled){

@@ -18,8 +18,8 @@ public class QuatiaSectorLabelsTest{
             "the Quatia check must gate the globe labels");
         assertTrue(source.contains("private void drawSectorNumber(Sector sec)"),
             "the number label must live in one helper");
-        assertTrue(source.contains("hovered.planet == Planets.qatia ? \"#\" + hovered.id : hovered.name()"),
-            "the hover label must use the number on Quatia");
+        assertTrue(source.contains("hovered != null && state.planet.hasGrid() && state.planet != Planets.qatia"),
+            "Quatia must keep the sector number visible without a second number on hover");
         assertTrue(source.contains("sector.planet == Planets.qatia ? \"#\" + sector.id : sector.name()"),
             "sector panels must use the number on Quatia");
         assertTrue(source.contains("sec.planet == Planets.qatia ? \"#\" + sec.id :"),
@@ -32,8 +32,8 @@ public class QuatiaSectorLabelsTest{
             "the base list must show only open sectors");
         assertTrue(source.contains("hovered.planet == Planets.qatia && !SquadSectorRegistry.quatiaOpen(hovered)"),
             "locked sectors must not be hoverable");
-        assertTrue(source.contains("planet.sectors.select(SquadSectorRegistry::quatiaOpen).first()"),
-            "entering Quatia must pick the open sector and keep it centred");
+        assertTrue(source.contains("planet.sectors.find(SquadSectorRegistry::quatiaOpen)"),
+            "entering Quatia must focus an open sector when one is available");
         assertTrue(source.contains("private void addResourceIcons(Table table, Seq<UnlockableContent> resp)"),
             "sector resources must wrap instead of running off the screen");
         assertTrue(source.contains(".tooltip(\"@sector.changeicon\").visible(() -> sector.planet != Planets.qatia)"),

@@ -171,7 +171,7 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
             Seq<Block> categoryBlocks = blocks.select(block -> block.category == category && matches(block.localizedName, block.name));
             if(categoryBlocks.isEmpty()) continue;
 
-            list.add(Core.bundle.get("category." + category.name() + ".name", category.name()))
+            list.add(Core.bundle.get("category." + category.name(), category.name()))
                 .style(Styles.outlineLabel).left().padTop(8f).padBottom(2f).colspan(columns).row();
 
             int index = 0;
@@ -275,7 +275,7 @@ public class TestFeaturesCatalogDialog extends BaseDialog{
     }
 
     /** Largest cell the catalogue grid may grow to, in ui units. */
-    public static final float maxCell = 104f;
+    public static final float maxCell = 150f;
 
     /** @return the width the vertical scrollbar of a pane takes, in raw pixels. */
     private static float scrollBarWidth(){

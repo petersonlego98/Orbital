@@ -32,6 +32,8 @@ import orbital.ui.FileChooser.*;
 import orbital.ui.dialogs.*;
 import steamworks.*;
 
+import javax.sound.sampled.*;
+
 import java.io.*;
 
 import static orbital.Vars.*;
@@ -130,6 +132,20 @@ public class DesktopLauncher extends ClientLauncher{
                     VulkanBackend.pixelReportRequested(arg));
                 return;
             }
+
+            //EOS identity config from system properties (desktop activation: -Dorbital.service.eos=true -Dorbital.eos.productId=...)
+            orbital.net.EosIdentityBridge.productId = System.getProperty("orbital.eos.productId", "");
+            orbital.net.EosIdentityBridge.sandboxId = System.getProperty("orbital.eos.sandboxId", "");
+            orbital.net.EosIdentityBridge.deploymentId = System.getProperty("orbital.eos.deploymentId", "");
+            orbital.net.EosIdentityBridge.clientId = System.getProperty("orbital.eos.clientId", "");
+            orbital.net.EosIdentityBridge.clientSecret = System.getProperty("orbital.eos.clientSecret", "");
+            orbital.net.EosIdentityBridge.tokenExchangeUrl = System.getProperty("orbital.eos.tokenExchangeUrl", "");
+            orbital.net.EosIdentityBridge.googleWebClientId = System.getProperty("orbital.gpgs.webClientId", "");
+
+            //push-to-talk voice capture through the default or the pinned microphone (see VoiceChat)
+            Vars.voiceCapture = (puid, start) -> {
+                if(start) DesktopVoice.start(puid); else DesktopVoice.stop();
+            };
 
             new SdlApplication(new DesktopLauncher(arg), new SdlConfig(){{
                 title = "Orbital";
@@ -625,5 +641,153 @@ public class DesktopLauncher extends ClientLauncher{
 
     private static void message(String message){
         SDL.SDL_ShowSimpleMessageBox(SDL.SDL_MESSAGEBOX_ERROR, "oh no", message);
+    }
+
+    /** Desktop microphone capture for push-to-talk voice frames (see VoiceChat). */
+    private static class DesktopVoice{
+        /** The line of the active capture; each capture thread runs only while this is still its own line. */
+        static volatile TargetDataLine line;
+        static Thread thread;
+        static String target = "";
+
+        static AudioFormat format(){
+            return new AudioFormat(orbital.net.VoiceChat.sampleRate, 16, 1, true, false);
+        }
+
+        /** Capture mixers that can record in the voice format, as {id, name}; the mixer name is the id. */
+        static Seq<String[]> microphones(){
+            Seq<String[]> out = new Seq<>();
+            try{
+                DataLine.Info info = new DataLine.Info(TargetDataLine.class, format());
+                for(Mixer.Info mixerInfo : AudioSystem.getMixerInfo()){
+                    try{
+                        String name = mixerInfo.getName();
+                        if(name == null || name.isEmpty() || !AudioSystem.getMixer(mixerInfo).isLineSupported(info)) continue;
+                        if(!out.contains(pair -> pair[0].equals(name))) out.add(new String[]{name, name});
+                    }catch(Throwable ignored){
+                        //a broken driver must not hide the other devices
+                    }
+                }
+            }catch(Throwable t){
+                Log.warn("[voice] could not list microphones: @", t.toString());
+            }
+            return out;
+        }
+
+        /** The line of the microphone pinned in the settings, or the system default when none is pinned or it is missing (warned once). */
+        static TargetDataLine openLine(DataLine.Info info) throws LineUnavailableException{
+            String id = orbital.net.VoiceChat.micId();
+            if(!id.isEmpty()){
+                for(Mixer.Info mixerInfo : AudioSystem.getMixerInfo()){
+                    if(!id.equals(mixerInfo.getName())) continue;
+                    try{
+                        Mixer mixer = AudioSystem.getMixer(mixerInfo);
+                        if(mixer.isLineSupported(info)){
+                            TargetDataLine pinned = (TargetDataLine)mixer.getLine(info);
+                            orbital.net.VoiceChat.micFound();
+                            return pinned;
+                        }
+                    }catch(Throwable ignored){
+                    }
+                }
+                orbital.net.VoiceChat.micMissing();
+            }
+            return (TargetDataLine)AudioSystem.getLine(info);
+        }
+
+        static void start(String puid){
+            try{
+                stop();
+                AudioFormat format = format();
+                final TargetDataLine mine = openLine(new DataLine.Info(TargetDataLine.class, format));
+                mine.open(format);
+                target = puid;
+                line = mine;
+                mine.start();
+                orbital.net.VoiceChat.setCapturing(true);
+                thread = new Thread(() -> {
+                    byte[] frame = new byte[orbital.net.VoiceChat.frameBytes];
+                    java.util.concurrent.atomic.AtomicInteger queued = new java.util.concurrent.atomic.AtomicInteger();
+                    //a shared "running" flag would let an old thread see a newer capture's "true" and keep reading its closed line
+                    while(line == mine){
+                        int read = mine.read(frame, 0, frame.length);
+                        if(read <= 0){
+                            if(!mine.isOpen()) break;
+                            //a stalled line returns at once: do not spin on it
+                            Threads.sleep(5);
+                            continue;
+                        }
+                        //the EOS SDK is single threaded: the game thread sends, this one only captures
+                        if(queued.get() < 10){
+                            byte[] pcm = java.util.Arrays.copyOf(frame, read);
+                            String to = target;
+                            queued.incrementAndGet();
+                            Core.app.post(() -> {
+                                queued.decrementAndGet();
+                                orbital.net.VoiceChat.sendFrame(to, pcm);
+                            });
+                        }
+                    }
+                    //the line died on its own (device unplugged): the capture is over
+                    if(line == mine){
+                        line = null;
+                        orbital.net.VoiceChat.setCapturing(false);
+                        try{ mine.close(); }catch(Throwable ignored){}
+                    }
+                });
+                thread.setDaemon(true);
+                thread.start();
+            }catch(Throwable t){
+                Log.warn("[voice] desktop microphone unavailable: @", t.getMessage());
+                orbital.net.VoiceChat.notice(Core.bundle.get("voice.mic.failed"));
+            }
+        }
+
+        static void stop(){
+            TargetDataLine current = line;
+            line = null;
+            orbital.net.VoiceChat.setCapturing(false);
+            if(current != null){
+                try{ current.stop(); }catch(Throwable ignored){}
+                try{ current.close(); }catch(Throwable ignored){}
+            }
+        }
+
+        /** Streaming output for incoming voice through the default output device; null when it cannot be opened. */
+        static orbital.net.VoiceChat.Playback openPlayback(){
+            try{
+                AudioFormat format = format();
+                final SourceDataLine out = (SourceDataLine)AudioSystem.getLine(new DataLine.Info(SourceDataLine.class, format));
+                //160 ms of device buffer: room for the lead-in plus scheduling jitter without adding latency by itself
+                out.open(format, orbital.net.VoiceChat.frameBytes * 8);
+                out.start();
+                return new orbital.net.VoiceChat.Playback(){
+                    @Override
+                    public void write(byte[] pcm, int offset, int length){
+                        if(!out.isOpen()) throw new IllegalStateException("voice output closed");
+                        out.write(pcm, offset, length);
+                    }
+
+                    @Override
+                    public void close(){
+                        try{ out.stop(); }catch(Throwable ignored){}
+                        out.close();
+                    }
+                };
+            }catch(Throwable t){
+                Log.warn("[voice] streaming playback unavailable: @", t.getMessage());
+                return null;
+            }
+        }
+    }
+
+    @Override
+    public Seq<String[]> microphones(){
+        return DesktopVoice.microphones();
+    }
+
+    @Override
+    public orbital.net.VoiceChat.Playback voicePlayback(){
+        return DesktopVoice.openPlayback();
     }
 }

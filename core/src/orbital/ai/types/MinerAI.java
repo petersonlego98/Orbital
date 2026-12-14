@@ -1,96 +1,41 @@
 package orbital.ai.types;
 
+import arc.func.*;
+import arc.math.geom.*;
 import orbital.ai.*;
 import orbital.entities.units.*;
-import orbital.gen.*;
 import orbital.type.*;
-import orbital.world.*;
-
-import static orbital.Vars.*;
 
 public class MinerAI extends AIController{
-    public boolean mining = true;
-    public Item targetItem;
-    public Tile ore;
+    private final MiningCycle cycle = new MiningCycle();
+    private final Vec2 movement = new Vec2();
+    private final Boolf<Item> allowed = this::accepts;
 
     @Override
     public void stanceChanged(){
-        if(targetItem != null && unit.controller() instanceof CommandAI ai && !ai.hasStance(UnitStance.mineAuto) && !ai.hasStance(ItemUnitStance.getByItem(targetItem))){
-            mining = false;
-            targetItem = null;
-        }
+        cycle.retarget();
+        if(unit != null) unit.mineTile = null;
     }
 
     @Override
     public void updateMovement(){
-        Building core = unit.closestCore();
-
-        if(!unit.canMine() || core == null) return;
-
-        if(!unit.validMine(unit.mineTile)){
-            unit.mineTile(null);
-        }
-
-        CommandAI ai = unit.controller() instanceof CommandAI a ? a : null;
-
-        if(mining){
-            if(timer.get(timerTarget2, 60 * 4) || targetItem == null){
-                if(ai != null && !ai.hasStance(UnitStance.mineAuto)){
-                    targetItem = content.items().min(i -> ((unit.type.mineFloor && indexer.hasOre(i)) || (unit.type.mineWalls && indexer.hasWallOre(i))) && unit.canMine(i) && ai.hasStance(ItemUnitStance.getByItem(i)), i -> core.items.get(i));
-                }else{
-                    targetItem = unit.type.mineItems.min(i -> ((unit.type.mineFloor && indexer.hasOre(i)) || (unit.type.mineWalls && indexer.hasWallOre(i))) && unit.canMine(i), i -> core.items.get(i));
-                }
-            }
-
-            //core full of the target item, do nothing
-            if(targetItem != null && core.acceptStack(targetItem, 1, unit) == 0){
-                unit.clearItem();
-                unit.mineTile = null;
-                return;
-            }
-
-            //if inventory is full, drop it off.
-            if(unit.stack.amount >= unit.type.itemCapacity || (targetItem != null && !unit.acceptsItem(targetItem))){
-                mining = false;
-            }else{
-                if(timer.get(timerTarget3, 60) && targetItem != null){
-                    ore = null;
-                    if(unit.type.mineFloor) ore = indexer.findClosestOre(core.x, core.y, targetItem);
-                    if(ore == null && unit.type.mineWalls) ore = indexer.findClosestWallOre(core.x, core.y, targetItem);
-                }
-
-                if(ore != null){
-                    //the drill module's reach must apply to targeting too, not just validMine()
-                    float range = unit.type.mineRange + unit.miningRangeBonus();
-                    moveTo(ore, range / 2f, 20f);
-
-                    if(unit.within(ore, range) && unit.validMine(ore)){
-                        unit.mineTile = ore;
-                    }
-                }
-            }
-        }else{
+        if(!unit.canMine()){
             unit.mineTile = null;
-
-            if(unit.stack.amount == 0){
-                mining = true;
-                return;
-            }
-
-            if(unit.within(core, unit.type.range)){
-                if(core.acceptStack(unit.stack.item, unit.stack.amount, unit) > 0){
-                    Call.transferItemTo(unit, unit.stack.item, unit.stack.amount, unit.x, unit.y, core);
-                }
-
-                unit.clearItem();
-                mining = true;
-            }
-
-            circle(core, unit.type.range / 1.8f);
+            return;
         }
 
-        if(!unit.type.flying){
-            unit.updateBoosting(unit.type.boostWhenMining || unit.floorOn().isDuct || unit.floorOn().damageTaken > 0f || unit.floorOn().isDeep());
+        cycle.update(unit, allowed, movement);
+        unit.movePref(movement);
+        if(unit.type.canBoost){
+            unit.updateBoosting(unit.type.boostWhenMining || !movement.isZero()
+                || unit.floorOn().isDuct || unit.floorOn().damageTaken > 0f || unit.floorOn().isDeep());
         }
+    }
+
+    private boolean accepts(Item item){
+        if(unit.controller() instanceof CommandAI ai && !ai.hasStance(UnitStance.mineAuto)){
+            return ai.hasStance(ItemUnitStance.getByItem(item));
+        }
+        return unit.type.mineItems.contains(item);
     }
 }

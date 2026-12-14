@@ -7,6 +7,7 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
+import orbital.core.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -49,6 +50,7 @@ public class AboutDialog extends BaseDialog{
 
         //Seção 1: Sobre o jogo
         section(in, "about.section.game", w);
+        in.add(Version.combined()).color(OrbitalTheme.silver).left().padBottom(6f).row();
         body(in, "about.game.text", w);
 
         //Seção 2: História e Origem do Projeto

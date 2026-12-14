@@ -86,8 +86,8 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Instalar pacotes do Android SDK (plataforma 36, build-tools 36 e NDK do projeto)
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - name: Instalar pacotes do Android SDK (plataforma 36, build-tools 36, NDK e CMake do projeto)
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -228,7 +228,7 @@ jobs:
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
-          if [[ ! "$GRADLE_TASK" =~ ^[A-Za-z0-9][A-Za-z0-9:._-]*$ ]]; then
+          if [[ ! "$GRADLE_TASK" =~ ^:?[A-Za-z0-9][A-Za-z0-9:._-]*$ ]]; then
             echo "::error::Nome de tarefa Gradle inválido."
             exit 1
           fi
@@ -244,6 +244,23 @@ jobs:
               exit 1
             fi
             GRADLE_ARGS+=("-PversionCodeOverride=$VERSION_CODE")
+            # Projetos que não consomem a propriedade (ex.: Orbital) recebem o override
+            # pelo mesmo init script temporário usado no build local do AAB Publisher.
+            INIT_SCRIPT="$(mktemp -d)/version-override.init.gradle"
+            cat > "$INIT_SCRIPT" <<'EOF'
+          gradle.rootProject { root ->
+              root.allprojects { p ->
+                  p.afterEvaluate {
+                      def android = p.extensions.findByName("android")
+                      if (android == null) { return }
+                      if (p.hasProperty("localVersionCodeOverride")) {
+                          android.defaultConfig.versionCode = String.valueOf(p.property("localVersionCodeOverride")).toInteger()
+                      }
+                  }
+              }
+          }
+          EOF
+            GRADLE_ARGS+=("-PlocalVersionCodeOverride=$VERSION_CODE" "-I" "$INIT_SCRIPT")
           fi
 
           chmod +x ./gradlew

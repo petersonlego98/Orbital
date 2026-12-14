@@ -388,6 +388,84 @@ public class ApplicationTests{
         assertTrue(world.tile(2, 1).build.liquids.current() == Liquids.water);
     }
 
+    /** @return a water tile with room for a pump, a conduit and a tank to its right. */
+    Tile findWaterTile(){
+        for(Tile tile : world.tiles){
+            if(tile.floor().liquidDrop == Liquids.water && tile.x > 2 && tile.x < world.width() - 8 && tile.y > 2 && tile.y < world.height() - 4){
+                return tile;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void pumpNeedsLiquidOutlet(){
+        world.loadMap(testMap);
+        state.set(State.playing);
+        state.rules.limitMapArea = false;
+
+        Tile water = findWaterTile();
+        assertNotNull(water, "test map must have a lake");
+
+        //sitting on the liquid body is fine, but without a pipe or tank connected it stays dry
+        water.setBlock(Blocks.mechanicalPump, Team.sharded);
+        updateBlocks(120);
+        assertTrue(water.build.liquids.currentAmount() < 0.001f, "pump without an outlet must not produce liquid");
+
+        world.tile(water.x + 1, water.y).setBlock(Blocks.conduit, Team.sharded, 0);
+        world.tile(water.x + 2, water.y).setBlock(Blocks.liquidTank, Team.sharded);
+        updateBlocks(300);
+        assertTrue(world.tile(water.x + 2, water.y).build.liquids.currentAmount() > 0, "pump with a tank connected must deliver liquid");
+    }
+
+    @Test
+    void extractorOnWaterNeedsLiquidOutlet(){
+        world.loadMap(testMap);
+        state.set(State.playing);
+        state.rules.limitMapArea = false;
+
+        Tile water = findWaterTile();
+        assertNotNull(water, "test map must have a lake");
+        assertTrue(Blocks.waterExtractor.canPlaceOn(water, Team.sharded, 0), "extractor must accept placement on the liquid body");
+
+        water.setBlock(Blocks.waterExtractor, Team.sharded);
+        //cheat mode supplies power/items/liquids consumers, isolating the outlet gate under test
+        state.rules.teams.get(Team.sharded).cheat = true;
+        updateBlocks(120);
+        assertTrue(water.build.liquids.currentAmount() < 0.001f, "extractor without an outlet must not produce liquid");
+
+        world.tile(water.x + 2, water.y).setBlock(Blocks.conduit, Team.sharded, 0);
+        world.tile(water.x + 3, water.y).setBlock(Blocks.liquidTank, Team.sharded);
+        updateBlocks(300);
+        assertTrue(world.tile(water.x + 3, water.y).build.liquids.currentAmount() > 0, "extractor with a tank connected must deliver liquid");
+    }
+
+    @Test
+    void buildingsCannotBePlacedOnOre(){
+        world.loadMap(testMap);
+        state.set(State.playing);
+        state.rules.limitMapArea = false;
+
+        Tile ore = null, plain = null;
+        for(Tile tile : world.tiles){
+            if(ore == null && tile.overlay() instanceof orbital.world.blocks.environment.OreBlock
+                && tile.x > 2 && tile.x < world.width() - 4 && tile.y > 2 && tile.y < world.height() - 4) ore = tile;
+            if(plain == null && tile.overlay() == Blocks.air && tile.floor().liquidDrop == null && tile.block() == Blocks.air
+                && tile.x > 2 && tile.x < world.width() - 4 && tile.y > 2 && tile.y < world.height() - 4) plain = tile;
+            if(ore != null && plain != null) break;
+        }
+        assertNotNull(ore, "test map must have ore deposits");
+        assertNotNull(plain, "test map must have plain ground");
+
+        //no skipping visibility/core-radius here: only the ore rule is under test
+        assertFalse(Build.validPlaceIgnoreUnits(Blocks.conveyor, Team.sharded, ore.x, ore.y, 0, false, false),
+            "a building must not be placed over an ore deposit");
+        assertTrue(Build.validPlaceIgnoreUnits(Blocks.mechanicalDrill, Team.sharded, ore.x, ore.y, 0, false, false),
+            "drills are the exception: they mine the deposit they sit on");
+        assertTrue(Build.validPlaceIgnoreUnits(Blocks.conveyor, Team.sharded, plain.x, plain.y, 0, false, false),
+            "plain ground must still accept buildings");
+    }
+
     @Test
     void liquidJunctionOutput(){
         world.loadMap(testMap);

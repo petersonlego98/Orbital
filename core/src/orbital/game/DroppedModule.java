@@ -134,6 +134,7 @@ public final class DroppedModule{
     /** @return true when this module can be mounted on the unit right now. */
     public boolean canInstall(Unit unit){
         if(unit == null || unit.dead || unit.type == null) return false;
+        if(BattleRoyaleMode.miningDisabled() && BattleRoyaleMode.excludedKind(kind)) return false;
 
         if(block != null){
             SupportModuleCategory category = SupportModuleCategory.of(block);
@@ -149,6 +150,7 @@ public final class DroppedModule{
     /** Installs the module on a unit. @return true when the mount succeeded. */
     public boolean install(Unit unit){
         if(unit == null || unit.dead) return false;
+        if(BattleRoyaleMode.miningDisabled() && BattleRoyaleMode.excludedKind(kind)) return false;
 
         if(block != null){
             SupportModuleCategory category = SupportModuleCategory.of(block);
@@ -176,6 +178,9 @@ public final class DroppedModule{
             return Core.bundle.get("module.drop.reason.ammo");
         }
         if(category != null && unit.hasSupportCategory(category)){
+            return Core.bundle.get("module.drop.reason.category");
+        }
+        if(definition != null && unit.mountedGroup(WeaponModules.groupFor(definition)) != null){
             return Core.bundle.get("module.drop.reason.category");
         }
         return Core.bundle.get("module.drop.reason.slot");

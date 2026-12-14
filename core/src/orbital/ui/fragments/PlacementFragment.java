@@ -45,7 +45,7 @@ public class PlacementFragment{
     boolean[] categoryEmpty = new boolean[Category.all.length];
     ObjectMap<Category,Block> selectedBlocks = new ObjectMap<>();
     ObjectFloatMap<Category> scrollPositions = new ObjectFloatMap<>();
-    @Nullable Block menuHoverBlock;
+    @Nullable Block menuHoverBlock, lockedPreview;
     @Nullable Displayable hover;
     @Nullable Building lastFlowBuild, nextFlowBuild;
     @Nullable Object lastDisplayState;
@@ -80,6 +80,7 @@ public class PlacementFragment{
     public PlacementFragment(){
         Events.on(WorldLoadEvent.class, event -> {
             Core.app.post(() -> {
+                lockedPreview = menuHoverBlock = null;
                 currentCategory = Category.production;
                 control.input.block = null;
                 rebuild();
@@ -93,7 +94,7 @@ public class PlacementFragment{
         });
 
         Events.on(UnlockEvent.class, event -> {
-            if(event.content instanceof Block){
+            if(event.content instanceof Block && !state.isCampaign()){
                 rebuild();
             }
         });
@@ -216,7 +217,7 @@ public class PlacementFragment{
                     }
                 }else if(blockSelectEnd || Time.timeSinceMillis(blockSelectSeqMillis) > 400){ //1st number of combo, select category
                     //select only visible categories
-                    if(!getUnlockedByCategory(Category.all[i]).isEmpty()){
+                    if(!getByCategory(Category.all[i]).isEmpty()){
                         currentCategory = Category.all[i];
                         if(input.block != null){
                             input.block = getSelectedBlock(currentCategory);
@@ -269,8 +270,8 @@ public class PlacementFragment{
             }else{
                 var build = world.buildWorld(Core.input.mouseWorld().x, Core.input.mouseWorld().y);
                 Block hovering = build == null ? null : build instanceof ConstructBuild c ? c.current : build.block;
-                Block displayBlock = menuHoverBlock != null ? menuHoverBlock : input.block != null ? input.block : hovering;
-                if(displayBlock != null && displayBlock.unlockedNow()){
+                Block displayBlock = menuHoverBlock != null ? menuHoverBlock : lockedPreview != null ? lockedPreview : input.block != null ? input.block : hovering;
+                if(displayBlock != null && (displayBlock.unlockedNow() || CampaignConstruction.listed(displayBlock))){
                     ui.content.show(displayBlock);
                     Events.fire(new BlockInfoEvent());
                 }
@@ -288,7 +289,7 @@ public class PlacementFragment{
 
     /** @return whether this block is a first construction the player can pay for right now. */
     private boolean showNewBlock(Block block){
-        if(state.stats.placedBlockCount.get(block, 0) > 0) return false;
+        if(CampaignConstruction.locked(block) || state.stats.placedBlockCount.get(block, 0) > 0) return false;
         Building core = player.core();
         return core != null && (state.rules.isInfiniteResources(player.team()) || state.rules.infiniteResources
             || GlobalInventory.canPay(core.items, block.requirements, state.rules.buildCostMultiplier, player.team()));
@@ -308,6 +309,7 @@ public class PlacementFragment{
 
                 //rebuilds the category table with the correct recipes
                 Runnable rebuildCategory = () -> {
+                    lockedPreview = menuHoverBlock = null;
                     blockTable.clear();
                     blockTable.top().margin(5);
 
@@ -316,8 +318,7 @@ public class PlacementFragment{
                     ButtonGroup<ImageButton> group = new ButtonGroup<>();
                     group.setMinCheckCount(0);
 
-                    for(Block block : getUnlockedByCategory(currentCategory)){
-                        if(!unlocked(block)) continue;
+                    for(Block block : getByCategory(currentCategory)){
                         if(index++ % rowWidth == 0){
                             blockTable.row();
                         }
@@ -325,14 +326,18 @@ public class PlacementFragment{
                         Stack stack = new Stack();
                         ImageButton button = new ImageButton(new TextureRegionDrawable(block.uiIcon), Styles.selecti);
                         button.clicked(() -> {
-                            if(unlocked(block)){
-                                if((Core.input.keyDown(KeyCode.shiftLeft) || Core.input.keyDown(KeyCode.controlLeft)) && Fonts.getUnicode(block.name) != 0){
-                                    Core.app.setClipboardText((char)Fonts.getUnicode(block.name) + "");
-                                    ui.showInfoFade("@copied");
-                                }else{
-                                    control.input.block = control.input.block == block ? null : block;
-                                    selectedBlocks.put(currentCategory, control.input.block);
-                                }
+                            if(!unlocked(block)){
+                                lockedPreview = lockedPreview == block ? null : block;
+                                control.input.block = null;
+                                return;
+                            }
+                            lockedPreview = null;
+                            if((Core.input.keyDown(KeyCode.shiftLeft) || Core.input.keyDown(KeyCode.controlLeft)) && Fonts.getUnicode(block.name) != 0){
+                                Core.app.setClipboardText((char)Fonts.getUnicode(block.name) + "");
+                                ui.showInfoFade("@copied");
+                            }else{
+                                control.input.block = control.input.block == block ? null : block;
+                                selectedBlocks.put(currentCategory, control.input.block);
                             }
                         });
                         button.resizeImage(iconMed);
@@ -342,6 +347,7 @@ public class PlacementFragment{
                             : Styles.newBadge(() -> showNewBlock(block));
                         badge.setAlignment(Align.topRight);
                         stack.add(badge);
+                        stack.add(ConstructionLock.overlay(block, 18f));
                         group.add(button);
                         blockTable.add(stack).size(46f).name("block-" + block.name);
 
@@ -352,7 +358,7 @@ public class PlacementFragment{
                             button.forEach(elem -> elem.setColor(color));
                             button.setChecked(control.input.block == block);
 
-                            if(!block.isPlaceable()){
+                            if(!block.isPlaceable() || CampaignConstruction.locked(block)){
                                 button.forEach(elem -> elem.setColor(Color.darkGray));
                             }
                         });
@@ -386,7 +392,8 @@ public class PlacementFragment{
 
                         //find current hovered thing
                         Displayable hovered = hover;
-                        Block displayBlock = menuHoverBlock != null ? menuHoverBlock : control.input.block;
+                        if(lockedPreview != null && (!CampaignConstruction.locked(lockedPreview) || control.input.block != null)) lockedPreview = null;
+                        Block displayBlock = menuHoverBlock != null ? menuHoverBlock : lockedPreview != null ? lockedPreview : control.input.block;
                         Object displayState = displayBlock != null ? displayBlock : hovered;
                         boolean isHovered = displayBlock == null; //use hovered thing if displayblock is null
 
@@ -420,10 +427,10 @@ public class PlacementFragment{
                                 String keyComboFinal = keyCombo;
                                 header.left();
                                 header.add(new Image(displayBlock.uiIcon)).scaling(Scaling.fit).size(8 * 4);
-                                header.labelWrap(() -> !unlocked(displayBlock) ? Core.bundle.get("block.unknown") : displayBlock.localizedName + keyComboFinal)
+                                header.labelWrap(() -> displayBlock.localizedName + (unlocked(displayBlock) ? keyComboFinal : ""))
                                 .left().width(190f).padLeft(5);
                                 header.add().growX();
-                                if(unlocked(displayBlock)){
+                                if(CampaignConstruction.listed(displayBlock)){
                                     header.button("?", Styles.flatBordert, () -> {
                                         ui.content.show(displayBlock);
                                         Events.fire(new BlockInfoEvent());
@@ -445,7 +452,7 @@ public class PlacementFragment{
                                             int stackamount = Math.round(stack.amount * state.rules.buildCostMultiplier);
                                             if(core == null || state.rules.isInfiniteResources(player.team())) return "*/" + stackamount;
 
-                                            int amount = core.items.get(stack.item);
+                                            int amount = CampaignConstruction.available(stack.item);
                                             String color = (amount < stackamount / 2f ? "[scarlet]" : amount < stackamount ? "[accent]" : "[white]");
 
                                             return color + UI.formatAmount(amount) + "[white]/" + stackamount;
@@ -743,7 +750,7 @@ public class PlacementFragment{
 
                         //update category empty values
                         for(Category cat : Category.all){
-                            Seq<Block> blocks = getUnlockedByCategory(cat);
+                            Seq<Block> blocks = getByCategory(cat);
                             categoryEmpty[cat.ordinal()] = blocks.isEmpty();
                         }
 
@@ -802,29 +809,26 @@ public class PlacementFragment{
     }
 
     Seq<Block> getByCategory(Category cat){
-        return returnArray.selectFrom(content.blocks(), block -> block.category == cat && block.isVisible()
-            && (block.environmentBuildable() || TestNewFeaturesMode.active()));
+        return returnArray.selectFrom(content.blocks(), block -> block.category == cat && CampaignConstruction.listed(block))
+            .sort((a, b) -> Boolean.compare(!a.isPlaceable(), !b.isPlaceable()));
     }
 
     Seq<Block> getUnlockedByCategory(Category cat){
-        return returnArray2.selectFrom(content.blocks(), block -> block.category == cat && block.isVisible() && unlocked(block)).sort((b1, b2) -> Boolean.compare(!b1.isPlaceable(), !b2.isPlaceable()));
+        return returnArray2.selectFrom(getByCategory(cat), this::unlocked);
     }
 
     Block getSelectedBlock(Category cat){
-        return selectedBlocks.get(cat, () -> getByCategory(cat).find(this::unlocked));
+        Block selected = selectedBlocks.get(cat);
+        return selected != null && unlocked(selected) ? selected : getByCategory(cat).find(this::unlocked);
     }
 
     boolean unlocked(Block block){
-        //test mode is a sandbox for content: show every placeable block of both planets,
-        //ignoring research unlocks and the planet environment filter
-        if(TestNewFeaturesMode.active()) return TestNewFeaturesMode.blockAvailable(block);
-        return block.unlockedNowHost() && block.placeablePlayer && block.environmentBuildable() &&
-            block.supportsEnv(state.rules.env);
+        return CampaignConstruction.selectable(block);
     }
 
     boolean hasInfoBox(){
         hover = hovered();
-        return control.input.block != null || menuHoverBlock != null || hover != null;
+        return control.input.block != null || lockedPreview != null || menuHoverBlock != null || hover != null;
     }
 
     /** @return the thing being hovered over. */

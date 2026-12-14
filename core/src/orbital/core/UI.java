@@ -588,6 +588,10 @@ public class UI implements ApplicationListener, Loadable{
 
     public void showText(String titleText, String text, int align){
         new Dialog(titleText){{
+            //the default window style is translucent; over the bright menu key art the long
+            //informational messages were unreadable. Give the content an opaque backdrop.
+            cont.background(OrbitalTheme.windowBackdrop());
+            cont.margin(14f);
             cont.row();
             cont.image().width(400f).pad(2).colspan(2).height(4f).color(Pal.accent);
             cont.row();
@@ -600,6 +604,7 @@ public class UI implements ApplicationListener, Loadable{
 
     public void showInfoText(String titleText, String text){
         new Dialog(titleText){{
+            cont.background(OrbitalTheme.windowBackdrop());
             cont.margin(15).add(text).width(400f).wrap().left().get().setAlignment(Align.left, Align.left);
             buttons.button("@ok", this::hide).size(110, 50).pad(4);
             closeOnBack();

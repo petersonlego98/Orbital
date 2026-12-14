@@ -78,7 +78,9 @@ public class SolidPump extends Pump{
 
     @Override
     protected boolean canPump(Tile tile){
-        return tile != null && !tile.floor().isLiquid;
+        //extractors may sit anywhere on the liquid body as well as on solid ground;
+        //the floor attribute (water/oil) still decides how well they produce
+        return tile != null;
     }
 
     @Override
@@ -115,7 +117,7 @@ public class SolidPump extends Pump{
 
         @Override
         public boolean shouldConsume(){
-            return liquids.get(result) < liquidCapacity - 0.01f;
+            return hasLiquidOutlet(result) && liquids.get(result) < liquidCapacity - 0.01f;
         }
 
         @Override
@@ -123,7 +125,7 @@ public class SolidPump extends Pump{
             liquidDrop = result;
             float fraction = Math.max(validTiles + boost + (attribute == null ? 0 : attribute.env()), 0);
 
-            if(efficiency > 0 && typeLiquid() < liquidCapacity - 0.001f){
+            if(efficiency > 0 && hasLiquidOutlet(result) && typeLiquid() < liquidCapacity - 0.001f){
                 float maxPump = Math.min(liquidCapacity - typeLiquid(), pumpAmount * delta() * fraction * efficiency);
                 liquids.add(result, maxPump);
                 lastPump = maxPump / Time.delta;

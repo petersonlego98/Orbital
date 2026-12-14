@@ -10,6 +10,8 @@ import orbital.*;
 /**
  * Lightweight client for persistent player state sync (Cloudflare Workers + Supabase fallback).
  *
+ * <p><b>Currently switched off</b> by {@link #enabled}; see that field for how to turn it back on.</p>
+ *
  * <p>Designed to stay within free-tier request quotas:
  * <ul>
  *   <li><b>Remote Config:</b> reads a static JSON to allow disabling Cloudflare ({@code forceFallback})
@@ -25,8 +27,28 @@ import orbital.*;
  */
 public class CloudSyncService{
     private static final String TAG = "[CloudSync]";
+
+    /**
+     * Master switch of the profile sync on Cloudflare Workers / Supabase ({@code /bootstrap} and
+     * {@code /sync}). OFF for now by decision of the project owner: the friend list is kept in the
+     * app's own file and in Play Games Saved Games instead (see docs/AMIGOS_HUD.md). While it is
+     * off this class sends no request at all, whatever the {@code orbital.service.cloudflare} and
+     * {@code orbital.service.supabase} build flags say.
+     *
+     * <p>To turn it back on, change the default below to {@code true} (or start a desktop build
+     * with {@code -Dorbital.cloudsync.enabled=true}); nothing else was removed.</p>
+     *
+     * <p>This switch does NOT touch the token exchange Worker used by the EOS login
+     * ({@code EosIdentityBridge.tokenExchangeUrl}, build key {@code orbital.eos.tokenExchangeUrl},
+     * gated by {@code ServiceFlags.eos()}): online play and the online Battle Royale depend on it.</p>
+     */
+    public static boolean enabled = Boolean.parseBoolean(System.getProperty("orbital.cloudsync.enabled", "false"));
     private static final String KEY_LAST_BOOTSTRAP = "cloud-last-bootstrap";
     private static final String KEY_CACHED_STATE = "cloud-cached-state";
+    /** Token subject the cached state belongs to: another account never inherits it. */
+    private static final String KEY_CACHED_SUB = "cloud-cached-sub";
+    /** Persisted dirty flag, so a change made before the app was killed is still sent. */
+    private static final String KEY_DIRTY = "cloud-dirty";
 
     /**
      * Static JSON URL (e.g. GitHub Pages / GitHub Raw) for remote failover control. The Android
@@ -54,6 +76,12 @@ public class CloudSyncService{
     public boolean requireAuth = false;
     /** Called on HTTP 401 so the platform can request a fresh auth code. */
     public @Nullable Runnable onUnauthorized;
+    /**
+     * Builds the current player state. When set, {@link #syncIfNeeded()} sends a freshly built
+     * payload instead of the one cached at the last save, so a change that only marked the state
+     * dirty (e.g. removing a friend) is not sent stale.
+     */
+    public @Nullable Prov<Jval> stateProvider;
 
     private long lastUnauthorized = 0;
 
@@ -61,7 +89,12 @@ public class CloudSyncService{
     private boolean forceFallback = false;
     private boolean usingFallback = false;
     private boolean dirty = false;
-    private boolean syncing = false;
+    /** Bumped by every change, so a sync only clears the flag of the state it actually sent. */
+    private int dirtyGeneration;
+    private volatile boolean syncing = false;
+    /** A sync was rejected with 401: send it again once, when the renewed token arrives. */
+    private boolean retryAfterAuth;
+    private boolean retriedAfterAuth;
 
     private Jval cachedState;
 
@@ -73,8 +106,35 @@ public class CloudSyncService{
 
     /** Supplies the Google ID token and its {@code sub} claim. The token is kept in memory only. */
     public void setAuth(String token, String subject){
+        String previousToken = authToken;
         this.authToken = token == null ? "" : token;
         this.playerId = subject == null ? "" : subject;
+        if(!playerId.isEmpty()) bindCacheTo(playerId);
+
+        if(retryAfterAuth && !authToken.isEmpty() && !authToken.equals(previousToken)){
+            retryAfterAuth = false;
+            retriedAfterAuth = true;
+            Core.app.post(this::syncIfNeeded);
+        }
+    }
+
+    /** Drops the cached state and the bootstrap cooldown when they belong to another account. */
+    private void bindCacheTo(String subject){
+        String owner = Core.settings.getString(KEY_CACHED_SUB, "");
+        if(owner.equals(subject)) return;
+        //a cache written before the owner was recorded is adopted: nothing tells it apart
+        if(!owner.isEmpty()){
+            Log.info("@ Cloud account changed, discarding the state cached for the previous one", TAG);
+            cachedState = null;
+            Core.settings.put(KEY_CACHED_STATE, "");
+            Core.settings.put(KEY_LAST_BOOTSTRAP, 0L);
+            dirty = false;
+            dirtyGeneration++;
+            Core.settings.put(KEY_DIRTY, false);
+            retryAfterAuth = false;
+            retriedAfterAuth = false;
+        }
+        Core.settings.put(KEY_CACHED_SUB, subject);
     }
 
     /** @return true when both the bearer token and the authenticated subject are present. */
@@ -85,10 +145,12 @@ public class CloudSyncService{
     /** Marks local state as modified so the next {@link #syncIfNeeded()} will push changes. */
     public void markDirty(){
         dirty = true;
+        dirtyGeneration++;
+        if(Core.settings != null) Core.settings.put(KEY_DIRTY, true);
     }
 
     public boolean isDirty(){
-        return dirty;
+        return dirty || (Core.settings != null && Core.settings.getBool(KEY_DIRTY, false));
     }
 
     public boolean isUsingFallback(){
@@ -123,6 +185,10 @@ public class CloudSyncService{
      * unless within {@link #bootstrapCooldownMs}.
      */
     public void bootstrap(String playerId, Cons<Jval> onSuccess, Cons<Throwable> onError){
+        if(!enabled){
+            if(onError != null) onError.get(new IllegalStateException("CloudSync is switched off (CloudSyncService.enabled)"));
+            return;
+        }
         if(!isConfigured() && (remoteConfigUrl == null || remoteConfigUrl.isEmpty())){
             if(onError != null) onError.get(new IllegalStateException("CloudSyncService URLs are not configured"));
             return;
@@ -173,6 +239,12 @@ public class CloudSyncService{
         Jval cached = getCachedState();
 
         if(cached != null && now - last < bootstrapCooldownMs){
+            if(isDirty()){
+                //the cache holds local changes not sent yet, not server data: merging it back
+                //would only resurrect what the player just removed
+                Log.info("@ Within cooldown (@ms) with unsent local changes, skipping bootstrap", TAG, now - last);
+                return;
+            }
             Log.info("@ Within cooldown (@ms), returning cached state", TAG, now - last);
             if(onSuccess != null) Core.app.post(() -> onSuccess.get(cached));
             return;
@@ -182,15 +254,28 @@ public class CloudSyncService{
         //do not leak that subject into URLs, logs or proxy histories.
         String endpoint = "/bootstrap";
         requestWithFailover(false, endpoint, null, res -> {
+            Jval state;
             try{
-                Jval state = Jval.read(res.getResultAsString());
-                this.cachedState = state;
-                Core.settings.put(KEY_CACHED_STATE, state.toString());
-                Core.settings.put(KEY_LAST_BOOTSTRAP, Time.millis());
-                if(onSuccess != null) Core.app.post(() -> onSuccess.get(state));
+                state = Jval.read(res.getResultAsString());
             }catch(Throwable e){
                 if(onError != null) Core.app.post(() -> onError.get(e));
+                return;
             }
+            //a 200 with "null", an array or a bare string is not a profile: caching it would
+            //replace the last good state and start the cooldown on nothing
+            if(state == null || !state.isObject()){
+                if(onError != null) Core.app.post(() -> onError.get(new IllegalStateException("bootstrap response is not a JSON object")));
+                return;
+            }
+            Core.app.post(() -> {
+                //unsent local changes win over the server copy: keep them as the payload to send
+                if(!isDirty()){
+                    this.cachedState = state;
+                    Core.settings.put(KEY_CACHED_STATE, state.toString());
+                }
+                Core.settings.put(KEY_LAST_BOOTSTRAP, Time.millis());
+                if(onSuccess != null) onSuccess.get(state);
+            });
         }, err -> {
             if(onError != null) Core.app.post(() -> onError.get(err));
         });
@@ -201,8 +286,16 @@ public class CloudSyncService{
      * Safe to call from {@code ClientLauncher.pause()}.
      */
     public void syncIfNeeded(){
-        if(!dirty || syncing || !isConfigured()) return;
+        if(!enabled || !isDirty() || syncing || !isConfigured()) return;
         if(requireAuth && !hasAuth()) return;
+        if(stateProvider != null){
+            //build the payload now: the cache is only refreshed on a save
+            Jval fresh = stateProvider.get();
+            if(fresh != null){
+                cachedState = fresh;
+                Core.settings.put(KEY_CACHED_STATE, fresh.toString());
+            }
+        }
         Jval state = getCachedState();
         if(state == null) return;
 
@@ -211,18 +304,49 @@ public class CloudSyncService{
         if(playerId.isEmpty()) return;
 
         syncing = true;
+        int generation = dirtyGeneration;
         Jval payload = Jval.newObject();
         payload.put("playerId", playerId);
         payload.put("state", state);
 
         requestWithFailover(true, "/sync", payload.toString(), res -> {
-            dirty = false;
             syncing = false;
+            //HTTP 200 alone proves nothing (an error page or a proxy answers 200 too): the state
+            //only counts as stored when the backend says so, otherwise it stays dirty for a retry
+            if(!syncAccepted(res.getResultAsString())){
+                Log.warn("@ Sync answer has no ok:true, keeping the change for a later retry", TAG);
+                return;
+            }
             Log.info("@ Sync completed (fallback=@)", TAG, isUsingFallback());
+            Core.app.post(() -> {
+                retriedAfterAuth = false;
+                //a change made while the request was in flight is still unsent
+                if(generation == dirtyGeneration){
+                    dirty = false;
+                    Core.settings.put(KEY_DIRTY, false);
+                }
+            });
         }, err -> {
             syncing = false;
             Log.warn("@ Sync failed (will retry later): @", TAG, err.getMessage());
+            if(err instanceof HttpStatusException statusEx && statusEx.status.code == 401){
+                //expired token: the renewed one (requested on 401) triggers a single retry
+                Core.app.post(() -> {
+                    if(!retriedAfterAuth) retryAfterAuth = true;
+                });
+            }
         });
+    }
+
+    /** @return whether a {@code /sync} response body is a JSON object carrying {@code "ok": true}. */
+    public static boolean syncAccepted(String body){
+        if(body == null || body.isEmpty()) return false;
+        try{
+            Jval answer = Jval.read(body);
+            return answer != null && answer.isObject() && answer.getBool("ok", false);
+        }catch(Throwable e){
+            return false;
+        }
     }
 
     private void requestWithFailover(boolean post, String path, String body, Cons<HttpResponse> onOk, Cons<Throwable> onErr){

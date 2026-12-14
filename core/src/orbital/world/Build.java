@@ -14,6 +14,7 @@ import orbital.game.Teams.*;
 import orbital.gen.*;
 import orbital.world.blocks.*;
 import orbital.world.blocks.ConstructBlock.*;
+import orbital.world.blocks.environment.OreBlock;
 import orbital.world.blocks.storage.CoreBlock.*;
 
 import static orbital.Vars.*;
@@ -228,6 +229,14 @@ public class Build{
         //floors have different checks
         if(type.isFloor()){
             return type.isOverlay() ? tile.overlay() != type : tile.floor() != type;
+        }
+
+        //constructions may not cover ore deposits; drills (canPlaceOnOre) are the exception.
+        //the map editor is exempt, like the visibility checks above
+        if(!state.rules.editor && !type.canPlaceOnOre){
+            for(Tile linked : tile.getLinkedTilesAs(type, Block.tempTiles)){
+                if(linked.overlay() instanceof OreBlock) return false;
+            }
         }
 
         //campaign darkness check

@@ -89,7 +89,6 @@ public class ResearchDialog extends BaseDialog{
         //upgrades keep running while the player is looking at the screen
         shouldPause = false;
 
-        contentWidth = Core.scene.getWidth() / Scl.scl(1f) - 60f;
         paneStyle = new ScrollPane.ScrollPaneStyle(Styles.smallPane);
         paneStyle.vScroll = Styles.none;
         paneStyle.vScrollKnob = Styles.none;
@@ -99,11 +98,17 @@ public class ResearchDialog extends BaseDialog{
         buildList();
 
         //the top bar already has Back and Close; the generic bottom "Voltar" is redundant
-        keyDown(Binding.research.value.key, () -> {
-            if(selected != null) buildList();
-            else hide();
+        keyDown(key -> {
+            if(key == Binding.research.value.key || key == KeyCode.back || key == KeyCode.escape){
+                if(selected != null) buildList();
+                else hide();
+            }
         });
-        shown(() -> rebuild());
+        shown(this::buildList);
+        onResize(() -> {
+            if(selected == null) buildList();
+            else buildDetail(selected);
+        });
         update(() -> {
             if(!isShown()) return;
             if(selected != null){
@@ -126,6 +131,7 @@ public class ResearchDialog extends BaseDialog{
 
     /** Rebuilds the category list; called when the dialog opens or the detail screen goes back. */
     private void buildList(){
+        contentWidth = ResearchLayout.contentWidth();
         selected = null;
         cont.clear();
         cont.background(TurretLoadoutDialog.tinted(Tex.pane, panel));
@@ -137,7 +143,7 @@ public class ResearchDialog extends BaseDialog{
             title.left();
             title.add("@research.modules.title").style(Styles.outlineLabel).color(cyan).left();
             title.add().growX();
-            title.button(Icon.cancel, Styles.clearNonei, this::hide).size(40f).tooltip("@research.detail.close");
+            title.button(Icon.cancel, Styles.defaulti, this::hide).size(44f).tooltip("@research.detail.close");
             pane.add(title).growX().padBottom(8f).row();
 
             upgrades = new Table();
@@ -249,13 +255,12 @@ public class ResearchDialog extends BaseDialog{
 
             Table grid = new Table();
             grid.left();
-            int columns = 4;
-            float cardWidth = Math.max(60f, Math.min(150f, (contentWidth - (columns - 1) * 4f) / columns));
-            float cardHeight = mobile ? 112f : 112f;
+            int columns = ResearchLayout.columns(contentWidth);
+            float cardWidth = ResearchLayout.cardWidth(contentWidth, columns);
             int index = 0;
             for(Entry entry : entries){
                 if(entry.category != category) continue;
-                grid.add(moduleCard(entry, category.color)).size(cardWidth, cardHeight).pad(4f).left();
+                grid.add(moduleCard(entry, category.color)).size(cardWidth, 112f).pad(ResearchLayout.cardPad).left();
                 if(++index % columns == 0) grid.row();
             }
             if(index % columns != 0) grid.row();
@@ -283,10 +288,11 @@ public class ResearchDialog extends BaseDialog{
         Label levelLabel = new Label(() -> Integer.toString(ModuleLevels.level(entry.key)));
         levelLabel.setFontScale(0.9f);
         badge.add(levelLabel).color(Color.valueOf("16242bff")).center();
-        if(ModuleLevels.level(entry.key) == 1) card.add(Styles.newBadge()).right().top().padRight(4f);
+        boolean showBadge = ModuleLevels.level(entry.key) == 1;
+        if(showBadge) card.add(Styles.newBadge()).right().top().padRight(4f);
         card.add(badge).size(22f).right().top().row();
 
-        card.add(resourceMeter(entry)).colspan(2).height(22f).growX().padTop(6f).row();
+        card.add(resourceMeter(entry)).colspan(showBadge ? 3 : 2).height(22f).growX().padTop(6f).row();
 
         //an invisible layer above the whole card catches every tap, including the gaps
         card.touchable = Touchable.childrenOnly;
@@ -328,6 +334,7 @@ public class ResearchDialog extends BaseDialog{
 
     /** Replaces the list with the module detail view. Top bar and upgrade footer are fixed. */
     private void buildDetail(Entry entry){
+        contentWidth = ResearchLayout.contentWidth();
         selected = entry;
         detailWasUpgrading = ModuleLevels.upgrading(entry.key);
         cont.clear();
@@ -394,7 +401,6 @@ public class ResearchDialog extends BaseDialog{
 
         Table footer = new Table();
         footer.margin(4f);
-        //one framed button holding the resource bar, required items and the upgrade action
         Table upgrade = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), entry.category.color));
         upgrade.left();
         upgrade.defaults().left();
@@ -402,34 +408,23 @@ public class ResearchDialog extends BaseDialog{
         upgrade.add(resourceMeter(entry)).growX().height(18f).row();
         addRequirements(upgrade, entry);
 
-        Label action = new Label(() ->
-            Core.bundle.get("research.modules.upgrade") + "\n"
-            + Core.bundle.format("research.detail.time", UI.formatTime(ModuleLevels.duration(entry.key) * 60f)));
-        action.setStyle(Styles.outlineLabel);
-        action.setAlignment(Align.center);
-        upgrade.add(action).center().growX().padTop(4f).row();
-
-        upgrade.update(() -> action.setColor(
-            ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel
-            || ModuleLevels.upgrading(entry.key)
-            || ModuleLevels.affordability(cost(entry)) < 1f ? Color.gray : Color.white));
-
-        Stack button = new Stack();
-        button.add(upgrade);
-        Element hit = new Element();
-        hit.touchable = Touchable.enabled;
-        hit.addListener(new ElementGestureListener(){
-            @Override
-            public void tap(InputEvent event, float x, float y, int count, KeyCode key){
-                if(ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel || ModuleLevels.upgrading(entry.key)) return;
-                if(ModuleLevels.pay(cost(entry))){
-                    ModuleLevels.start(entry.key);
-                    buildDetail(entry);
-                }
+        ItemSeq required = cost(entry);
+        boolean needsCore = required.total > 0;
+        upgrade.button("@research.modules.upgrade", Icon.upOpen, () -> {
+            if(ModuleLevels.level(entry.key) < ModuleLevels.maxLevel && !ModuleLevels.upgrading(entry.key) && ModuleLevels.pay(required)){
+                ModuleLevels.start(entry.key);
+                buildDetail(entry);
             }
-        });
-        button.add(hit);
-        footer.add(button).growX().padTop(6f);
+        }).height(50f).growX().padTop(6f).disabled(b ->
+            ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel || ModuleLevels.upgrading(entry.key)
+            || (needsCore && ModuleLevels.affordability(required) < 1f)).row();
+        upgrade.label(() -> {
+            if(needsCore && (!state.isGame() || player == null || player.core() == null)){
+                return Core.bundle.get("research.detail.entersector");
+            }
+            return Core.bundle.format("research.detail.time", UI.formatTime(ModuleLevels.duration(entry.key) * 60f));
+        }).color(Color.lightGray).wrap().growX().padTop(4f).row();
+        footer.add(upgrade).growX().padTop(6f);
         cont.add(footer).growX();
     }
 

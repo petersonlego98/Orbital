@@ -170,6 +170,8 @@ public class Net{
     private boolean multiplayerLoginAllowed(){
         if(platform == null || !platform.requireMultiplayerLogin()) return true;
         if(service != null && service.enabled()) return true;
+        //offer the login again (e.g. after a sign-out detected on resume); the player retries afterwards
+        if(service != null && service.canSignIn()) service.signIn(null);
         if(ui != null) ui.showInfo("@multiplayer.login.required");
         return false;
     }
@@ -252,6 +254,10 @@ public class Net{
      */
     public Iterable<NetConnection> getConnections(){
         return (Iterable<NetConnection>)provider.getConnections();
+    }
+
+    public boolean isEosClient(){
+        return client() && provider instanceof EosNetProvider eos && eos.hasRemoteServer();
     }
 
     /** Send an object to all connected clients, or to the server if this is a client.*/

@@ -68,6 +68,9 @@ public class NetServer implements ApplicationListener{
                 }
                 return (float)count + Mathf.random(-0.1f, 0.1f); //if several have the same playercount pick random
             });
+            //the battle-royale arena has no cores, so no team is active when the host's PlayEvent
+            //assigns it one: the host flies the first slot (guests get theirs from BattleRoyaleTeamAssigner)
+            if(re == null && orbital.game.BattleRoyaleMode.rulesName.equals(state.rules.modeName)) return state.rules.defaultTeam;
             return re == null ? null : re.team;
         }
 
@@ -182,6 +185,8 @@ public class NetServer implements ApplicationListener{
 
             if(con.address.startsWith("steam:")){
                 packet.uuid = con.address.substring("steam:".length());
+            }else if(con instanceof EosNetProvider.EosConnection eos){
+                packet.uuid = EosPlayerIdentity.uuid(eos.puid);
             }
 
             Events.fire(new ConnectPacketEvent(con, packet));
@@ -224,7 +229,9 @@ public class NetServer implements ApplicationListener{
                 return;
             }
 
-            if(admins.getPlayerLimit() > 0 && Groups.player.size() >= admins.getPlayerLimit() && !netServer.admins.isAdmin(uuid, packet.usid)){
+            int configuredLimit = admins.getPlayerLimit();
+            if(EosLobbies.matchIsFull()
+                || (configuredLimit > 0 && Groups.player.size() >= configuredLimit && !admins.isAdmin(uuid, packet.usid))){
                 con.kick(KickReason.playerLimit);
                 return;
             }
@@ -342,7 +349,8 @@ public class NetServer implements ApplicationListener{
             if(orbital.game.BattleRoyaleMode.rulesName.equals(state.rules.modeName)){
                 matchTeam = orbital.net.online.BattleRoyaleTeamAssigner.assign(player);
                 if(matchTeam == null){
-                    con.kick("Battle Royale is full (8 players).");
+                    //no kick duration: a full match is not misbehaviour, and a slot may free up
+                    con.kick("Battle Royale is full (" + orbital.game.BattleRoyaleMode.teams().length + " players).", 0);
                     return;
                 }
             }else{
@@ -670,6 +678,7 @@ public class NetServer implements ApplicationListener{
 
         player.remove();
         player.con.hasDisconnected = true;
+        if(player.con instanceof EosNetProvider.EosConnection) EosLobbyRoster.broadcast();
     }
 
     //these functions are for debugging only, and will be removed!
@@ -881,7 +890,7 @@ public class NetServer implements ApplicationListener{
         if(!player.dead()){
             unit.controlWeapons(shooting, shooting);
             unit.aim(pointerX, pointerY, true);
-            unit.mineTile = mining;
+            unit.mineTile = BattleRoyaleMode.miningDisabled() ? null : mining;
 
             long elapsed = Math.min(Time.timeSinceMillis(con.lastReceivedClientTime), 1500);
             float maxSpeed = unit.speed();
@@ -1056,6 +1065,7 @@ public class NetServer implements ApplicationListener{
         }
 
         Events.fire(new PlayerJoin(player));
+        if(player.con instanceof EosNetProvider.EosConnection) EosLobbyRoster.broadcast();
 
         //plugins may have kicked the player immediately in PlayerJoinEvent, so don't respawn if that happens
         if(!player.con.kicked){
@@ -1083,13 +1093,18 @@ public class NetServer implements ApplicationListener{
         return false;
     }
 
+
     @Override
     public void update(){
         if(!headless && !closing && net.server() && state.isMenu()){
             closing = true;
             ui.loadfrag.show("@server.closing");
             Time.runTask(5f, () -> {
-                net.closeServer();
+                //a map may have finished loading in the meantime: only close a server still left in the menu
+                if(net.server() && state.isMenu()){
+                    net.closeServer();
+                    orbital.net.online.BattleRoyaleTeamAssigner.reset();
+                }
                 ui.loadfrag.hide();
                 closing = false;
             });

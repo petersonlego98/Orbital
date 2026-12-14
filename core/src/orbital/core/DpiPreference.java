@@ -84,6 +84,19 @@ public final class DpiPreference{
         return Math.max(100, Math.min(200, percent));
     }
 
+    /**
+     * Caps a UI-scale percentage so the logical (scaled) screen stays at least
+     * {@code minLogicalWidth} units wide. The density-tracking recommendation keeps controls at a
+     * constant physical size, which shrinks the logical viewport on dense phones; layouts built
+     * with fixed logical sizes (the Android compact HUD) then overflow off-screen.
+     */
+    public static int capScaleForLogicalWidth(int percent, float widthPx, float density, float minLogicalWidth){
+        if(widthPx <= 0f || density <= 0f || minLogicalWidth <= 0f) return percent;
+        float arcBase = Math.max(1f, Math.round(density / 1.5f / 0.5d) * 0.5f);
+        int capped = Math.round(widthPx / minLogicalWidth / arcBase * 100f);
+        return Math.max(minScale, Math.min(percent, capped));
+    }
+
     /** Remembers a manual UI scale so disabling automatic DPI can restore it. */
     public static void setManualScale(int scale){
         if(settings != null && scale >= minScale && scale <= maxScale){

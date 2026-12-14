@@ -126,4 +126,55 @@ public final class EosBridge{
 
     /** @return how many players the lobby accepts (the size chosen by the host). */
     public static native int nativeLobbyMaxMembers();
+
+    // ── Connect login state ─────────────────────────────────────────────────
+
+    /**
+     * @return 0 idle, 1 pending, 2 logged in, 3 failed. A first login of an external account
+     * creates its Product User automatically (EOS_InvalidUser + continuance token) and stays pending meanwhile.
+     */
+    public static native int nativeConnectLoginStatus();
+
+    /** @return the EOS_EResult name of the last failed Connect login/create-user, or an empty string. */
+    public static native String nativeConnectLoginError();
+
+    /**
+     * @return true once (then resets) when the Connect auth is about to expire or the session was lost.
+     * Java must log in again with a fresh external token (new Play Games auth code).
+     */
+    public static native boolean nativeConsumeReloginRequest();
+
+    // ── P2P connection events and accept policy ─────────────────────────────
+
+    /** Reason value from {@link #nativePollClosedPeer} for an interrupted (possibly recoverable) connection. */
+    public static final int PEER_EVENT_INTERRUPTED = 100;
+
+    /**
+     * Polls one closed/interrupted P2P connection event, on any socket.
+     * @param out array of at least 2 elements: out[0] = remote PUID, out[1] = socket name
+     * @return -1 when the queue is empty; {@link #PEER_EVENT_INTERRUPTED} for an interruption;
+     * otherwise the EOS_EConnectionClosedReason (1 = closed by the local user, which also fires for our own closes).
+     */
+    public static native int nativePollClosedPeer(String[] out);
+
+    /** While true, incoming connection requests on the game socket are accepted from any peer. */
+    public static native void nativeSetHosting(boolean hosting);
+
+    /** The host PUID this client is joining (empty to clear); its game-socket requests are accepted. */
+    public static native void nativeSetRemoteHost(String puid);
+
+    /** Replaces the PUIDs whose chat/voice socket requests are accepted (friends, lobby members). */
+    public static native void nativeSetAllowedPeers(String[] puids);
+
+    // ── Platform lifecycle ──────────────────────────────────────────────────
+
+    /**
+     * Forwards the app state to the SDK (EOS_EApplicationStatus: 0 background constrained,
+     * 1 background unconstrained, 2 background suspended, 3 foreground). Call it on the thread
+     * that ticks the SDK, and before the next tick when returning to foreground.
+     */
+    public static native boolean nativeSetApplicationStatus(int status);
+
+    /** Forwards the network state to the SDK (EOS_ENetworkStatus: 0 disabled, 1 offline, 2 online). */
+    public static native boolean nativeSetNetworkStatus(int status);
 }

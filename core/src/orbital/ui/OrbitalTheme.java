@@ -61,7 +61,7 @@ public class OrbitalTheme{
         return d.tint(new Color(color.r, color.g, color.b, alpha));
     }
 
-    /** Translucent navy panel used behind the menu button columns and the attribution banner. */
+    /** Translucent navy panel used behind the attribution banner. */
     public static Drawable panel(){ return solid(spaceBlue, 0.78f); }
 
     /**
@@ -80,14 +80,11 @@ public class OrbitalTheme{
                     return;
                 }
                 Draw.reset();
-                float scale = Math.max(width / art.width, height / art.height);
-                Draw.color(1f, 1f, 1f, 1f);
-                Draw.rect(art, x + width / 2f, y + height / 2f, art.width * scale, art.height * scale);
+                OrbitalMenuArt.draw(art, x, y, width, height, space);
                 //nebula wash along the bottom edge, then the veil that keeps panels legible
                 gradient(x, y, width, height * 0.4f, nebula, 0f, 0.18f);
                 Draw.color(spaceBlue.r, spaceBlue.g, spaceBlue.b, veil);
-                //cover-scaled art overflows the rect: veil the whole screen so edges match
-                Fill.rect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
+                Fill.crect(x, y, width, height);
                 Draw.reset();
             }
             @Override
@@ -175,7 +172,6 @@ public class OrbitalTheme{
             fontColor = silver;
             overFontColor = Color.white;
             disabledFontColor = Color.gray;
-            up = solid(spaceBlue, 0.35f);
             over = solid(nebula, 0.75f);
             down = solid(cyanDeep, 0.85f);
             checked = solid(cyanDeep, 0.70f);
@@ -198,27 +194,24 @@ public class OrbitalTheme{
 
     /** Opening menu backdrop. */
     public static void renderBackdrop(){
-        renderKeyArt(0.44f, 0.56f, true);
+        renderKeyArt(0.44f, 0.56f, null);
     }
 
     /** Loading screen backdrop: darker and calmer so the progress bar stays the focus. */
     public static void renderLoadingBackdrop(){
-        renderKeyArt(0.66f, 0f, true);
+        renderKeyArt(0.66f, 0f, poster());
     }
 
-    private static void renderKeyArt(float veil, float leftShade, boolean animated){
+    private static void renderKeyArt(float veil, float leftShade, TextureRegion art){
         float w = Core.graphics.getWidth(), h = Core.graphics.getHeight();
         time += Time.delta;
 
         Draw.reset();
-        Draw.color(space);
-        Fill.crect(0f, 0f, w, h);
-
-        TextureRegion art = poster();
-        if(art != null){
-            //cover-scale the square poster, keeping the wordmark and the ship in frame
+        if(art == null){
+            Draw.color(space);
+            Fill.crect(0f, 0f, w, h);
+        }else{
             float scale = Math.max(w / art.width, h / art.height);
-            Draw.color(1f, 1f, 1f, 1f);
             Draw.rect(art, w / 2f, h / 2f, art.width * scale, art.height * scale);
         }
 
@@ -232,11 +225,7 @@ public class OrbitalTheme{
         Draw.color(spaceBlue.r, spaceBlue.g, spaceBlue.b, veil);
         Fill.crect(0f, 0f, w, h);
 
-        if(animated){
-            //the poster already contains the cyan orbital rings; extra line strokes over it
-            //read as stray hairlines, so only the starfield is added here
-            drawStarfield(w, h);
-        }
+        drawStarfield(w, h);
 
         //left side darkening behind the button column: adjacent quads with SHARED endpoint
         //alphas, so the quadratic falloff stays smooth without doubling any boundary pixel

@@ -85,6 +85,8 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      * copy per tier that the pilot can switch on and off together.
      */
     public transient GroupedWeaponMount[] groupedMounts = {};
+    /** Hull type {@link #mounts} was last built for; see {@link #needsWeaponSetup}. */
+    transient @Nullable UnitType weaponsType;
 
     @ReadOnly transient boolean isRotate;
     @NoSerialize float aimX, aimY;
@@ -96,7 +98,24 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         }
     }
 
+    /**
+     * Battle royale only: whether a mount array that differs from the type's weapon list must be
+     * rebuilt. Runtime modules are not part of the unit sync, and every client sync calls
+     * setType(sameType): rebuilding there wiped every turret and weapon module the client had
+     * mounted from a pickup. Outside the mode the old length check is kept unchanged.
+     *
+     * @return true when {@link #setupWeapons} must run for this type
+     */
+    public boolean needsWeaponSetup(UnitType def){
+        if(mounts.length == def.weapons.size){
+            weaponsType = def;
+            return false;
+        }
+        return !(orbital.game.BattleRoyaleMode.active() && weaponsType == def);
+    }
+
     void setupWeapons(UnitType def){
+        weaponsType = def;
         mounts = new WeaponMount[def.weapons.size];
         for(int i = 0; i < mounts.length; i++){
             mounts[i] = def.weapons.get(i).mountType.get(def.weapons.get(i));
@@ -202,7 +221,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
             if(category == null || type == null) continue;
             //a category already taken cannot gain a second module, so its liquids are not on
             //offer - picking one would leave a pool no installed module can draw from
-            if(hasSupportCategory(category) || type.hasNativeSupport(category)) continue;
+            if(hasSupportCategory(category) || orbital.game.BattleRoyaleMode.nativeSupport(type, category)) continue;
             if(!type.hasAnchorFor(category, block.size)) continue;
             for(Liquid liquid : ModuleSupplies.supportLiquids(block)){
                 if(!options.contains(liquid, true)) options.add(liquid);
@@ -612,7 +631,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         SupportModuleCategory category = SupportModuleCategory.of(block);
         if(category == null || hasSupportCategory(category)) return false;
         //a hull with a built-in equivalent already provides this effect as a fixed module
-        if(type.hasNativeSupport(category)) return false;
+        if(orbital.game.BattleRoyaleMode.nativeSupport(type, category)) return false;
 
         SupportAnchor anchor = type.supportAnchors.get(anchorIndex);
         if(!anchor.accepts(block)) return false;
@@ -628,7 +647,16 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      * Exactly one block per category is allowed; different categories may coexist if anchors are free.
      */
     public @Nullable SupportMount mountSupport(Block block){
-        int index = findSupportAnchor(block);
+        return mountSupportOn(block, findSupportAnchor(block));
+    }
+
+    /** Mounts a support block on one specific anchor, or nothing when that anchor does not take it. */
+    public @Nullable SupportMount mountSupportAt(Block block, int index){
+        if(!canMountSupportAt(block, index)) return null;
+        return mountSupportOn(block, index);
+    }
+
+    private @Nullable SupportMount mountSupportOn(Block block, int index){
         if(index < 0 || type == null) return null;
 
         SupportAnchor anchor = type.supportAnchors.get(index);
@@ -751,6 +779,10 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
             if(slotOccupied(i)) continue;
             if(overlapsTurretMounts(slot.offsetX, slot.offsetY, drawn)) continue;
             if(overlapsSupportMounts(slot.offsetX, slot.offsetY, drawn)) continue;
+            //battle royale: a weapon picked after a wall plate went on top of the plate, because
+            //only weapon mounts marked a slot taken; the plate then failed to rebuild on clients
+            if(orbital.game.BattleRoyaleMode.active()
+                && (wallSlotOccupied(i) || overlapsWallMounts(slot.offsetX, slot.offsetY, drawn))) continue;
             return i;
         }
         return -1;
@@ -852,11 +884,26 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //not the definition's own footprint - decides whether it fits. Checking the definition
         //here advertised 1x1 modules on hulls that cannot host their 2x2 group.
         WeaponModules.Group group = WeaponModules.groupFor(module);
-        if(group != null) return canMountGroup(group);
+        if(group != null) return mountedGroup(group) == null && canMountGroup(group);
         if(!type.hasSlotFor(module.size) || !type.fitsSilhouette(module.size)) return false;
         if(mountedTurrets() >= type.turretSlots.size) return false;
         if(loadoutCost() + module.cost > type.dorsalBudget()) return false;
         return findSlot(module.size, module.regionPx()) >= 0;
+    }
+
+    /**
+     * @return the combined module of this shot group already on the hull, or null. A dropped
+     * tier of a group the hull carries is refused: the mounted group already offers every tier
+     * in its menu, and a second group with the same shot key shares the first one's bar cell and
+     * tier menu, so its tiers could never be switched. The rule reads only which groups are
+     * mounted - part of the replicated loadout - so host and client always agree on it.
+     */
+    public @Nullable GroupedWeaponMount mountedGroup(WeaponModules.Group group){
+        if(group == null) return null;
+        for(GroupedWeaponMount mounted : groupedMounts){
+            if(mounted.group.key.equals(group.key)) return mounted;
+        }
+        return null;
     }
 
     /**
@@ -880,8 +927,10 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //a legacy per-tier module is converted to its combined module, with only that tier on
         WeaponModules.Group group = WeaponModules.groupFor(module);
         if(group != null){
-            GroupedWeaponMount combined = mountGroupAt(group, slotIndex, module.tier);
-            return combined == null ? null : combined.tiers[module.tier - 1].weapon;
+            //a hull outside the tier table has tier 0, and groups file it as tier 1
+            int tier = Math.max(1, Math.min(5, module.tier));
+            GroupedWeaponMount combined = mountGroupAt(group, slotIndex, tier);
+            return combined == null ? null : combined.tiers[tier - 1].weapon;
         }
         if(!canMountWeaponModuleAt(module, slotIndex)) return null;
 
@@ -1413,10 +1462,13 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //a tier switched off in a combined module keeps tracking but never fires
         String key = mount.weapon.groupKey;
         if(key == null) return;
+        int tier = mount.weapon.groupTier;
+        if(tier < 1 || tier > 5) return;
+        //the group that owns this very mount: two groups may share a shot key, and judging a
+        //tier by the first one's switches silenced a freshly picked tier while it was on
         for(GroupedWeaponMount group : groupedMounts){
-            if(!group.group.key.equals(key)) continue;
-            int tier = mount.weapon.groupTier;
-            if(tier >= 1 && tier <= 5 && !group.active[tier - 1]) mount.shoot = false;
+            if(group.tiers[tier - 1] != mount) continue;
+            if(!group.active[tier - 1]) mount.shoot = false;
             return;
         }
     }

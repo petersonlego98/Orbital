@@ -547,7 +547,7 @@ public abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, T
         this.armor = type.armor;
         this.hitSize = type.hitSize;
 
-        if(mounts().length != type.weapons.size) setupWeapons(type);
+        if(needsWeaponSetup(type)) setupWeapons(type);
         if(abilities.length != type.abilities.size || (abilities.length > 0 && abilities[0] instanceof EmptyDataAbility)){
             var old = abilities;
             abilities = new Ability[type.abilities.size];

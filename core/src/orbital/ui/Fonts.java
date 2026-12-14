@@ -35,6 +35,12 @@ public class Fonts{
     private static ObjectMap<String, TextureRegion> largeIcons = new ObjectMap<>();
 
     public static Font def, outline, icon, iconLarge, tech, logic, monospace;
+    /** System colour emoji font when present (Android NotoColorEmoji / Windows Segoe UI Emoji); missing glyphs fall back to it. */
+    public static @Nullable Font emoji;
+    /** Pixel strike the system emoji font was generated at. */
+    private static int emojiStrike = 128;
+    /** Fonts that were loaded before the emoji font was available and still need the fallback. */
+    private static final Seq<Font> pendingEmojiFallback = new Seq<>();
 
     public static int getUnicode(String content){
         return unicodeIcons.get(content, 0);
@@ -61,11 +67,150 @@ public class Fonts{
         return 1;
     }
 
+    /** Loads the platform emoji font if the system ships one, so Gboard emoji render in game labels instead of boxes. */
+    private static void loadEmojiFont(){
+        String[] paths = {
+            "/system/fonts/NotoColorEmoji.ttf",
+            "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+            "C:/Windows/Fonts/seguiemj.ttf"
+        };
+        for(String path : paths){
+            Fi file = Core.files.absolute(path);
+            if(!file.exists()) continue;
+            //colour emoji fonts ship fixed bitmap strikes, so try the sizes they actually contain
+            for(int strike : new int[]{128, 96, 64, 48, 32, 24, 18}){
+                FreeTypeFontGenerator generator = null;
+                try{
+                    generator = new FreeTypeFontGenerator(file);
+                    FreeTypeFontParameter param = new FreeTypeFontParameter();
+                    param.size = strike;
+                    param.incremental = true;
+                    param.characters = "\0";
+                    param.packer = UI.packer;
+                    emoji = generator.generateFont(param);
+                    emojiStrike = strike;
+                    //normalize the strike down to the UI font size so fallback glyphs sit on the same baseline scale
+                    float norm = emojiScale();
+                    emoji.getData().scaleX = norm;
+                    emoji.getData().scaleY = norm;
+                    Log.info("[fonts] emoji fallback loaded from @ at strike @", path, strike);
+                    attachPendingEmojiFallbacks();
+                    return;
+                }catch(Throwable e){
+                    if(generator != null) generator.dispose();
+                    emoji = null;
+                }
+            }
+            Log.warn("[fonts] emoji font @ failed at every strike size", path);
+        }
+    }
+
+    /** Scale that maps the system emoji font strike down to the current UI font size. */
+    private static float emojiScale(){
+        return (18f * Scl.scl(1f)) / emojiStrike;
+    }
+
+    /**
+     * Attaches the system emoji font to {@code font} as a <i>fallback</i>.
+     *
+     * <p>Arc resolves an <i>override</i> font before the font's own glyphs, so a system emoji font
+     * installed as an override also took over the space character - and the emoji font only ships a
+     * fixed pixel strike, which makes its space advance about a full em wide. Every space in the
+     * interface became a huge gap, words drifted apart and long titles were truncated. A fallback
+     * is only consulted for characters the font itself does not have, so the space keeps its
+     * normal width.</p>
+     */
+    private static void attachEmojiFallback(Font font){
+        if(font == null) return;
+        if(emoji == null){
+            pendingEmojiFallback.add(font);
+            return;
+        }
+        font.getData().addFallback(new ScaledEmojiFallback(emoji.getData(), emojiFallbackScale(font)));
+    }
+
+    /** Attaches the emoji fallback to the fonts that were loaded before the emoji font existed. */
+    private static void attachPendingEmojiFallbacks(){
+        if(emoji == null || pendingEmojiFallback.isEmpty()) return;
+        for(Font font : pendingEmojiFallback){
+            font.getData().addFallback(new ScaledEmojiFallback(emoji.getData(), emojiFallbackScale(font)));
+        }
+        pendingEmojiFallback.clear();
+    }
+
+    /**
+     * Scale that makes the emoji font's space advance match the target font's space advance.
+     * The nominal strike size is not reliable here: FreeType bitmap strikes may generate glyphs
+     * at a different pixel size than the one requested, and a wrong scale makes every space in
+     * the interface gigantic (words drift apart and wrapped lines break after a few words).
+     */
+    private static float emojiFallbackScale(Font target){
+        try{
+            Font.Glyph targetSpace = target.getData().getGlyph(' ');
+            Font.Glyph emojiSpace = emoji.getData().getGlyph(' ');
+            if(targetSpace != null && emojiSpace != null && emojiSpace.xadvance > 0 && targetSpace.xadvance > 0){
+                return targetSpace.xadvance / (float)emojiSpace.xadvance;
+            }
+        }catch(Throwable ignored){
+        }
+        return emojiScale();
+    }
+
+    /**
+     * Serves emoji glyphs of another font scaled down to the UI font size.
+     *
+     * <p>Arc copies fallback glyphs into the target font by reference and never rescales them, so a
+     * glyph generated at the 128px emoji strike would be drawn at that raw size. This wrapper hands
+     * out scaled copies instead; the bitmap itself is scaled down by the renderer, which draws the
+     * glyph region into the scaled size.</p>
+     */
+    static class ScaledEmojiFallback extends Font.FontData{
+        private final Font.FontData source;
+        private final float scale;
+
+        ScaledEmojiFallback(Font.FontData source, float scale){
+            this.source = source;
+            this.scale = scale;
+            this.missingGlyph = source.missingGlyph;
+        }
+
+        @Override
+        public Font.Glyph getGlyph(char ch){
+            Font.Glyph glyph = source.getGlyph(ch);
+            if(glyph == null || glyph == source.missingGlyph) return missingGlyph;
+            return scaled(glyph);
+        }
+
+        private Font.Glyph scaled(Font.Glyph glyph){
+            Font.Glyph copy = new Font.Glyph();
+            copy.id = glyph.id;
+            copy.srcX = glyph.srcX;
+            copy.srcY = glyph.srcY;
+            copy.u = glyph.u;
+            copy.v = glyph.v;
+            copy.u2 = glyph.u2;
+            copy.v2 = glyph.v2;
+            copy.page = glyph.page;
+            copy.fixedWidth = glyph.fixedWidth;
+            copy.kerning = glyph.kerning;
+            copy.width = Math.max(1, Math.round(glyph.width * scale));
+            copy.height = Math.max(1, Math.round(glyph.height * scale));
+            copy.xoffset = Math.round(glyph.xoffset * scale);
+            copy.yoffset = Math.round(glyph.yoffset * scale);
+            copy.xadvance = Math.round(glyph.xadvance * scale);
+            return copy;
+        }
+    }
+
     public static void loadFonts(){
         largeIcons.clear();
+        loadEmojiFont();
         FreeTypeFontParameter param = fontParameter();
 
-        Core.assets.load("default", Font.class, new FreeTypeFontLoaderParameter(mainFont, param)).loaded = f -> Fonts.def = f;
+        Core.assets.load("default", Font.class, new FreeTypeFontLoaderParameter(mainFont, param)).loaded = f -> {
+            Fonts.def = f;
+            attachEmojiFallback(f);
+        };
 
         Core.assets.load("monospace", Font.class, new FreeTypeFontLoaderParameter("fonts/monospace.woff", new FreeTypeFontParameter(){{
             size = 16;
@@ -268,7 +413,10 @@ public class Fonts{
             size = 18;
         }};
 
-        Core.assets.load("outline", Font.class, new FreeTypeFontLoaderParameter(mainFont, param)).loaded = t -> Fonts.outline = t;
+        Core.assets.load("outline", Font.class, new FreeTypeFontLoaderParameter(mainFont, param)).loaded = t -> {
+            Fonts.outline = t;
+            attachEmojiFallback(t);
+        };
 
         Core.assets.load("tech", Font.class, new FreeTypeFontLoaderParameter("fonts/tech.ttf", new FreeTypeFontParameter(){{
             size = 18;

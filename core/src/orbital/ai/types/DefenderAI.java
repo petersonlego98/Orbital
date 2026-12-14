@@ -22,13 +22,17 @@ public class DefenderAI extends AIController{
     @Override
     public void updateTargeting(){
         if(retarget()) target = findTarget(unit.x, unit.y, unit.range(), true, true);
+        //without this the mounts never get a target or a shoot order: defending units would
+        //fly at the enemy and never fire (same call the base class and RepairAI make)
+        if(unit.hasWeapons()) updateWeapons();
     }
     
     @Override
     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
 
-        //Sort by max health and closer target.
-        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.type != unit.type && u.targetable(unit.team) && u.playerControllable(),
+        //Sort by max health and closer target. Same-type enemies count too: an allied Flare
+        //defending the core must be able to engage an enemy Flare.
+        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.targetable(unit.team) && u.playerControllable(),
             (u, tx, ty) -> -u.maxHealth + Mathf.dst2(u.x, u.y, tx, ty) / 6400f);
         if(result != null) return result;
 

@@ -335,7 +335,7 @@ class AdvancedGraphicsSettingsTest{
             "a plain mobile tap must not cancel mining");
         assertTrue(!read(Paths.get("../../core/src/orbital/input/DesktopInput.java")).contains("tryStopMine(selected)"),
             "a plain desktop click must not cancel mining");
-        assertTrue(read(Paths.get("../../core/src/orbital/input/TestFeaturesMoveControl.java")).contains("unit.mineTile = null"),
+        assertTrue(read(Paths.get("../../core/src/orbital/input/TestFeaturesMoveControl.java")).contains("LocalMiningOrder.cancel(unit)"),
             "dispatching a move route must replace the mining order");
 
         //closing the module bar with a double-tap must not fall through to tryStopMine()
@@ -443,6 +443,21 @@ class AdvancedGraphicsSettingsTest{
                 assertTrue(localeKeys.contains("sector." + preset + ".name"), "missing sector name " + preset + " in bundle" + locale);
             }
         }
+
+        //terminus final boss: enlarged broodmother with its own sprite and preset-only spawn
+        String unitTypes = read(Paths.get("../../core/src/orbital/content/UnitTypes.java"));
+        assertTrue(unitTypes.contains("terminusBroodmother") && unitTypes.contains("\"terminus-broodmother\""), "Krios needs the terminus broodmother boss type");
+        assertTrue(unitTypes.contains("EmberNovaAbility"), "the broodmother needs its ember nova mechanic");
+        assertTrue(presets.contains("terminusBroodmother"), "the broodmother must spawn from the terminus preset");
+        assertTrue(java.nio.file.Files.isRegularFile(Paths.get("../../core/assets-raw/sprites/units/terminus-broodmother.png")), "the broodmother needs its own sprite");
+        assertTrue(keysFor("").contains("unit.terminus-broodmother.name"), "missing broodmother name in bundle");
+        assertTrue(java.nio.file.Files.isRegularFile(Paths.get("../../core/assets/music/broodmother.ogg")), "missing broodmother boss loop");
+        assertTrue(java.nio.file.Files.isRegularFile(Paths.get("../../core/assets/music/kriosEmber.ogg")), "missing krios ember loop");
+        assertTrue(java.nio.file.Files.isRegularFile(Paths.get("../../core/assets/music/coldIronMaw.ogg")), "missing cold iron maw loop");
+        assertTrue(read(Paths.get("../../core/src/orbital/audio/SoundControl.java")).contains("Musics.coldIronMaw"), "the cold iron maw loop must join the dark rotation");
+        String soundControl = read(Paths.get("../../core/src/orbital/audio/SoundControl.java"));
+        assertTrue(soundControl.contains("Musics.broodmother"), "the broodmother loop must join the boss music");
+        assertTrue(planets.contains("Musics.kriosEmber"), "krios-0 must carry the ember ambient loop");
 
         assertTrue(planets.contains("corona = true"), "the dying dwarf needs a corona halo to read as a star");
         String renderer = read(Paths.get("../../core/src/orbital/graphics/g3d/PlanetRenderer.java"));

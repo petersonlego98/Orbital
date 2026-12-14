@@ -13,6 +13,7 @@ import arc.struct.*;
 import arc.util.*;
 import orbital.content.Blocks;
 import orbital.game.ExpeditionClock;
+import orbital.game.CampaignConstruction;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -91,9 +92,6 @@ public class ConstructionInfoDialog extends BaseDialog{
             pane.add(header).width(contentWidth).padBottom(8f).row();
 
             for(Category cat : Category.all){
-                //turret and defense are module-only in this fork
-                if(cat == Category.turret || cat == Category.defense) continue;
-
                 Seq<Block> blocks = content.blocks().select(b -> b.category == cat && BuildCatalogDialog.isBuildable(b));
                 if(blocks.isEmpty()) continue;
 
@@ -123,6 +121,7 @@ public class ConstructionInfoDialog extends BaseDialog{
 
         card.add(block.localizedName == null ? block.name : block.localizedName)
             .left().growX().wrap();
+        card.image(Icon.lockSmall).size(18f).color(Pal.accent).visible(() -> CampaignConstruction.locked(block));
         card.add(block.size + "x" + block.size).right().color(Color.lightGray).padLeft(6f);
 
         //an invisible layer above the whole card catches every tap, including the gaps
@@ -208,10 +207,11 @@ public class ConstructionInfoDialog extends BaseDialog{
         footer.margin(4f);
         addRequirements(footer);
         footer.button("@building.info.place", Icon.hammer, Styles.defaultt, () -> {
+            if(!CampaignConstruction.selectable(selected)) return;
             control.input.block = selected;
             hide();
             if(afterPick != null) afterPick.run();
-        }).growX().height(54f).padTop(6f);
+        }).disabled(b -> !CampaignConstruction.selectable(selected)).growX().height(54f).padTop(6f);
         cont.add(footer).growX();
     }
 
@@ -226,9 +226,7 @@ public class ConstructionInfoDialog extends BaseDialog{
             return;
         }
         for(ItemStack stack : selected.requirements){
-            int amount = Math.round(stack.amount * state.rules.buildCostMultiplier);
-            Label name = new Label(stack.item.emoji() + " " + stack.item.localizedName
-                + " x" + ResearchDialog.full(amount));
+            Label name = new Label(() -> ConstructionCost.line(stack));
             name.setFontScale(0.85f);
             name.setAlignment(Align.left);
             name.setWrap(true);

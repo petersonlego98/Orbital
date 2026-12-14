@@ -9,8 +9,6 @@ import arc.scene.actions.*;
 import arc.scene.event.*;
 import arc.scene.style.*;
 import arc.scene.ui.*;
-import arc.scene.ui.ImageButton.*;
-import arc.scene.ui.TextButton.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
@@ -19,30 +17,28 @@ import orbital.game.EventType.*;
 import orbital.game.TestNewFeaturesMode;
 import orbital.game.BattleRoyaleMode;
 import orbital.gen.*;
-import orbital.graphics.*;
 import orbital.ui.*;
 import orbital.ui.dialogs.BattleRoyalePreSetupDialog;
 
 import static orbital.Vars.*;
-import static orbital.gen.Tex.*;
 
 public class MenuFragment{
     private Table container, submenu;
     private Button currentMenu;
-    private MenuRenderer renderer;
     private Seq<MenuButton> customButtons = new Seq<>();
     public Seq<MenuButton> desktopButtons = null;
     private boolean serviceButtonsAdded;
 
     public void build(Group parent){
-        renderer = new MenuRenderer();
-
         Group group = new WidgetGroup();
         group.setFillParent(true);
         group.visible(() -> !ui.editor.isShown());
         parent.addChild(group);
 
         parent = group;
+
+        //first visits: "tap here" on Batalha Real, later on Mapa Estelar (see MenuTutorial)
+        MenuTutorial.install();
 
         //platform overlays are shared by both the desktop and touch menu layouts
         if(!serviceButtonsAdded){
@@ -55,15 +51,7 @@ public class MenuFragment{
             }
         }
 
-        //The key art replaces the procedural terrain as the menu backdrop. The old renderer is
-        //kept as a fallback so headless/early-startup runs without the loose textures still work.
-        parent.fill((x, y, w, h) -> {
-            if(OrbitalTheme.available()){
-                OrbitalTheme.renderBackdrop();
-            }else{
-                renderer.render();
-            }
-        });
+        parent.fill((x, y, w, h) -> OrbitalTheme.renderBackdrop());
 
         parent.fill(c -> {
             c.pane(Styles.noBarPane, cont -> {
@@ -83,40 +71,19 @@ public class MenuFragment{
             }).grow();
         });
 
-        parent.fill(c -> c.bottom().right().button(Icon.discord, new ImageButtonStyle(){{
-            up = discordBanner;
-        }}, ui.discord::show).visible(() -> !ui.consolefrag.shown()).marginTop(9f).marginLeft(10f).tooltip("@discord").size(84, 45).name("discord"));
+        parent.fill(c -> c.bottom().right().marginBottom(16f).marginRight(16f)
+            .button(Icon.discord, Styles.emptyi, 30f, ui.discord::show)
+            .visible(() -> !ui.consolefrag.shown()).tooltip("@discord").size(56f).name("discord"));
 
         //info icon
         if(mobile){
-            //left/right gutter areas
-            parent.fill((x, y, w, h) -> {
-                x = 0f;
-                y = 0f;
-                w = Core.graphics.getWidth();
-                h = Core.graphics.getHeight();
-                if(Core.scene.marginLeft > 0){
-                    paneRight.draw(x, y, Core.scene.marginLeft, h);
-                }
-
-                if(Core.scene.marginRight > 0){
-                    paneLeft.draw(x + w - Core.scene.marginRight, y, Core.scene.marginRight, h);
-                }
-
-                if(Core.scene.marginBottom > 0){
-                    Tex.paneTop.draw(Core.scene.marginLeft, 0, Core.graphics.getWidth() - Core.scene.marginRight - Core.scene.marginLeft, Core.scene.marginBottom);
-                }
-            });
-
             parent.fill(c -> {
-                c.bottom().left();
-                c.button(Icon.terminal, () -> ui.consolefrag.toggleMobile()).visible(() -> !ui.consolefrag.shown() && Core.settings.getBool("console")).pad(4f).size(60f).left().row();
+                c.bottom().left().marginBottom(16f).marginLeft(16f);
+                c.button(Icon.terminal, Styles.emptyi, 30f, ui.consolefrag::toggleMobile)
+                    .visible(() -> !ui.consolefrag.shown() && Core.settings.getBool("console")).size(56f).row();
 
-                c.button("", new TextButtonStyle(){{
-                    font = Fonts.def;
-                    fontColor = Color.white;
-                    up = infoBanner;
-                }}, ui.about::show).size(84, 45).visible(() -> !ui.consolefrag.shown()).name("info");
+                c.button(Icon.info, Styles.emptyi, 30f, ui.about::show)
+                    .size(56f).visible(() -> !ui.consolefrag.shown()).name("info");
             });
         }else if(becontrol.active()){
             parent.fill(c -> c.bottom().right().button("@be.check", Icon.refresh, () -> {
@@ -132,72 +99,17 @@ public class MenuFragment{
             }));
         }
 
-        //amber for development builds, cold silver for release builds - both from the key art
-        String versionText = ((Version.build == -1) ? "[#ff8a24]" : "[#cfd8f2cc]") + Version.combined();
         parent.fill((x, y, w, h) -> {
-            TextureRegion logo = menuLogo();
-            float width = Core.graphics.getWidth(), height = Core.graphics.getHeight() - Core.scene.marginTop;
-            float logow = logoWidth();
-            float logoh = logoHeight();
-
-            float fx = (int)(width / 2f);
-            float fy = (int)(height - 6 - logoh) + logoh / 2 - (Core.graphics.isPortrait() ? Scl.scl(30f) : 0f);
-            if(Core.settings.getBool("macnotch") ){
-                fy -= Scl.scl(macNotchHeight);
+            float center = (Core.graphics.getWidth() + Core.scene.marginLeft - Core.scene.marginRight) / 2f;
+            float top = Core.graphics.getHeight() - Core.scene.marginTop - Scl.scl(12f);
+            if(Core.settings.getBool("macnotch")){
+                top -= Scl.scl(macNotchHeight);
             }
 
+            float logoHeight = logoHeight();
             Draw.color();
-            Draw.rect(logo, fx, fy, logow, logoh);
-
-            Fonts.outline.setColor(OrbitalTheme.silver);
-            Fonts.outline.draw(versionText, fx, fy - logoh/2f - Scl.scl(7f), Align.center);
+            Draw.rect(menuLogo(), center, top - logoHeight / 2f, logoWidth(), logoHeight);
         }).touchable = Touchable.disabled;
-
-        //Atribuição resumida no menu principal, logo abaixo do logo/versão.
-        //
-        //Em telas móveis o painel é omitido: o menu tem pouco espaço vertical e painel e
-        //botões acabavam se sobrepondo conforme a escala de UI cresce. A atribuição
-        //continua disponível no botão de informação (canto inferior esquerdo), que abre o
-        //diálogo "Sobre" com o mesmo texto e os links dos repositórios.
-        if(!mobile){
-            parent.fill(t -> {
-                t.top();
-                t.touchable = Touchable.childrenOnly;
-                float logoh = logoHeight();
-                float topOffset = logoh + Scl.scl(Core.graphics.isPortrait() ? 58f : 38f);
-                float maxWidth = Math.min(Core.graphics.getWidth() - Scl.scl(24f), Scl.scl(620f));
-
-                t.table(OrbitalTheme.panel(), banner -> {
-                    banner.margin(8f);
-
-                    //Labels are created and sized up front so their wrapped height is known before the table lays out the rows.
-                    Label title = new Label(Core.bundle.get("menu.attribution.title"), Styles.outlineLabel);
-                    title.setFontScale(0.9f);
-                    title.setWrap(true);
-                    title.setAlignment(Align.center);
-                    title.setColor(OrbitalTheme.silver);
-                    title.setWidth(maxWidth);
-
-                    Label disclaimer = new Label(Core.bundle.get("menu.attribution.disclaimer"), Styles.outlineLabel);
-                    disclaimer.setFontScale(0.75f);
-                    disclaimer.setWrap(true);
-                    disclaimer.setAlignment(Align.center);
-                    disclaimer.setColor(OrbitalTheme.ice);
-                    disclaimer.setWidth(maxWidth);
-
-                    banner.add(title).width(maxWidth).center().row();
-                    banner.add(disclaimer).width(maxWidth).center().padTop(7f).row();
-                    banner.button(Core.bundle.get("menu.attribution.link"), Icon.link, Styles.cleart, () -> {
-                        Core.app.openURI(Links.originalRepo);
-                    }).fontScale(0.75f).height(30f).padTop(6f);
-                }).width(maxWidth).padTop(topOffset).row();
-
-                //Absorbing row: it takes the space left below the banner, so the banner stays
-                //anchored right under the logo instead of drifting to the middle of the screen
-                //as the UI scale grows.
-                t.add().growY();
-            });
-        }
     }
 
     /** The wordmark cut from the key art, falling back to the atlas logo when the texture is missing. */
@@ -206,10 +118,11 @@ public class MenuFragment{
         return themed != null ? themed : Core.atlas.find("logo");
     }
 
-    /** Logo width in screen units, capped so the mark leaves room for the version and attribution on short windows. */
+    /** Logo width in screen units, capped so the menu fits on short windows. */
     private float logoWidth(){
         TextureRegion logo = menuLogo();
-        float width = Math.min(logo.width * Scl.scl(1) * logo.scale, Core.graphics.getWidth() - Scl.scl(20));
+        float availableWidth = Core.graphics.getWidth() - Core.scene.marginLeft - Core.scene.marginRight - Scl.scl(20f);
+        float width = Math.min(logo.width * Scl.scl(1f) * logo.scale, Math.max(0f, availableWidth));
         //the wordmark is a wide banner, so it needs a taller cap than the old compact logo
         float maxHeight = (Core.graphics.getHeight() - Core.scene.marginTop) * (OrbitalTheme.wordmark() != null ? 0.17f : 0.13f);
         if(maxHeight > 0f){
@@ -234,14 +147,21 @@ public class MenuFragment{
         //Petrônio and Minerais are database entries, not game modes: they are reached from
         //the info corner, so the main menu keeps only what can actually be played or opened.
         MobileButton
-            starmap = new MobileButton(Icon.planet, "@starmap", () -> checkPlay(ui.planet::show)),
+            starmap = new MobileButton(Icon.planet, "@starmap", () -> {
+                MenuTutorial.pressed(MenuTutorial.starmapName);
+                checkPlay(ui.planet::show);
+            }),
             expedition = new MobileButton(Icon.terrain, "Expedição", () -> checkPlay(ui.expedition::show)),
             testFeatures = new MobileButton(Icon.terrain, "Novidades", () -> checkPlay(TestNewFeaturesMode::start)),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
-            battle = new MobileButton(Icon.units, "@mode.battleRoyale.name",
-            () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())),
+            battle = new MobileButton(Icon.units, "@mode.battleRoyale.name", () -> {
+                MenuTutorial.pressed(MenuTutorial.battleName);
+                checkPlay(() -> new BattleRoyalePreSetupDialog().show());
+            }),
             exit = new MobileButton(Icon.exit, "@quit", () -> Core.app.exit()),
             about = new MobileButton(Icon.info, "@about.button", ui.about::show);
+        starmap.name = MenuTutorial.starmapName;
+        battle.name = MenuTutorial.battleName;
 
         //Four corners of an X, centred in the space left below the wordmark. The logo keeps
         //the top of the screen, and the expanding rows above/below keep this block centred.
@@ -274,32 +194,33 @@ public class MenuFragment{
 
     private void buildDesktop(){
         container.clear();
+        currentMenu = null;
         //same as buildMobile: keep the content in units so it tracks the pane's viewport
         container.setSize(Core.graphics.getWidth() / Scl.scl(1f), Core.graphics.getHeight() / Scl.scl(1f));
 
         //"Configurações" used to wrap into "Configu-rações" at 230f. A little extra width keeps
         //every translated menu label on a single line without changing the button layout.
         float width = 252f;
-        Drawable background = OrbitalTheme.panel();
 
         container.left();
-        container.add().width(Core.graphics.getWidth()/10f);
-        container.table(background, t -> {
-            t.defaults().width(width).height(70f);
+        container.add().width(Core.graphics.getWidth() / (10f * Scl.scl(1f)));
+        float[] btnH = {70f};
+        container.table(t -> {
+            t.defaults().width(width);
             t.name = "buttons";
 
             if(desktopButtons == null){
                 desktopButtons = Seq.with(
                     new MenuButton("@play", Icon.play,
-                        new MenuButton("@starmap", Icon.planet, () -> checkPlay(ui.planet::show)),
+                        new MenuButton("@starmap", Icon.planet, () -> checkPlay(ui.planet::show)).name(MenuTutorial.starmapName),
                         new MenuButton("Expedição asteroidária", Icon.terrain, () -> checkPlay(ui.expedition::show)),
                         new MenuButton("@mode.testfeatures.name", Icon.terrain, () -> checkPlay(TestNewFeaturesMode::start)),
                         new MenuButton("@mode.battleRoyale.name", Icon.units,
-                            () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())),
+                            () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())).name(MenuTutorial.battleName),
                         new MenuButton("@joingame", Icon.add, () -> checkPlay(ui.join::show)),
                         new MenuButton("@customgame", Icon.terrain, () -> checkPlay(ui.custom::show)),
                         new MenuButton("@loadgame", Icon.download, () -> checkPlay(ui.load::show))
-                    ),
+                    ).name(MenuTutorial.playName),
                     new MenuButton("@database.button", Icon.menu,
                         new MenuButton("@database", Icon.book, ui.database::show),
                         new MenuButton("@petronio.button", Icon.terrain, ui.petronio::show),
@@ -311,17 +232,26 @@ public class MenuFragment{
                 );
             }
 
+            //short landscape screens: shrink the rows so the whole column fits under the
+            //wordmark instead of running behind it (the spacer row reserves the logo's height)
+            int rows = desktopButtons.count(b -> b != null) + customButtons.size + 1;
+            float logoH = logoHeight() / Scl.scl(1f);
+            float availH = Core.graphics.getHeight() / Scl.scl(1f) - logoH - 24f;
+            btnH[0] = Math.min(70f, Math.max(44f, availH / Math.max(1, rows)));
+            t.defaults().height(btnH[0]);
+            t.add().height(logoH + 12f).row();
+
             buttons(t, desktopButtons.toArray(MenuButton.class));
             buttons(t, customButtons.toArray(MenuButton.class));
             buttons(t, new MenuButton("@quit", Icon.exit, Core.app::exit));
         }).width(width).growY();
 
-        container.table(background, t -> {
+        container.table(t -> {
             submenu = t;
             t.name = "submenu";
             t.color.a = 0f;
             t.top();
-            t.defaults().width(width).height(70f);
+            t.defaults().width(width).height(btnH[0]);
             t.visible(() -> !t.getChildren().isEmpty());
 
         }).width(width).growY();
@@ -370,10 +300,16 @@ public class MenuFragment{
                     }else{
                         currentMenu = null;
                         fadeOutMenu();
+                        //ends the menu highlight before the flow it points at starts its own
+                        MenuTutorial.pressed(b.name);
                         b.runnable.run();
                     }
                 }
             }).marginLeft(11f).get();
+            if(b.name != null) out[0].name = b.name;
+            //long submenu labels (e.g. "@mode.testfeatures.name") must wrap inside the
+            //fixed-width column instead of drawing past its edge
+            ((TextButton)out[0]).getLabel().setWrap(true);
             out[0].update(() -> out[0].setChecked(currentMenu == out[0]));
             t.row();
         }
@@ -406,6 +342,14 @@ public class MenuFragment{
         public final Runnable runnable;
         /** Submenu shown when this button is clicked. Used instead of {@link #runnable} on desktop. */
         public final @Nullable Seq<MenuButton> submenu;
+        /** {@link Element#name} given to the desktop button (tutorial targets), or null. */
+        public @Nullable String name;
+
+        /** Sets {@link #name}; returns this button. */
+        public MenuButton name(String name){
+            this.name = name;
+            return this;
+        }
 
         /** Constructs a simple menu button, which behaves the same way on desktop and mobile. */
         public MenuButton(String text, Drawable icon, Runnable runnable){

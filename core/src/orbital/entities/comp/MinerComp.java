@@ -7,6 +7,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.Effect;
 import orbital.engine.world.OreReserves;
+import orbital.game.BattleRoyaleMode;
 import orbital.gen.*;
 import orbital.input.*;
 import orbital.type.*;
@@ -52,7 +53,8 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
     }
 
     public boolean validMine(Tile tile, boolean checkDst){
-        if(tile == null) return false;
+        //battle royale has no mining: update() then drops any mineTile, also one sent by a client
+        if(tile == null || BattleRoyaleMode.miningDisabled()) return false;
 
         //a mounted drill extends the mining reach; the AI queries unit.validMine() too, so
         //this single check keeps targeting and the actual mining consistent
@@ -68,12 +70,15 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
     }
 
     public boolean canMine(){
-        return type.mineSpeed * state.rules.unitMineSpeed(team()) > 0 && type.mineTier >= 0;
+        return !BattleRoyaleMode.miningDisabled() && type.mineSpeed * state.rules.unitMineSpeed(team()) > 0 && type.mineTier >= 0;
     }
 
     @Override
     public void update(){
-        if(mineTile == null) return;
+        if(mineTile == null){
+            mineTimer = 0f;
+            return;
+        }
 
         Building core = closestCore();
         Item item = getMineResult(mineTile);
@@ -84,7 +89,6 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
                 Call.transferItemTo(self(), item(), accepted,
                 mineTile.worldx() + Mathf.range(tilesize / 2f),
                 mineTile.worldy() + Mathf.range(tilesize / 2f), core);
-                clearItem();
             }
         }
 
@@ -117,8 +121,16 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
 
             float delay = 50f + (type.mineHardnessScaling ? item.hardness*15f : 15f);
             if(mineTimer >= delay){
-                int produced = Math.min((int)(mineTimer / delay), 64);
+                int possible = Math.min((int)(mineTimer / delay), 64);
                 mineTimer %= delay;
+                Unit unit = self();
+                int direct = offloadImmediately() && core != null && within(core, mineTransferRange)
+                    ? Math.max(0, core.acceptStack(item, possible, this)) : 0;
+                int produced = Math.min(possible, direct + unit.maxAccepted(item));
+                if(produced <= 0){
+                    mineTile = null;
+                    return;
+                }
 
                 //Deposits are finite; clients leave the reserve to the authoritative simulation.
                 if(!net.client() && mineTile.overlay().itemDrop != null){
@@ -147,23 +159,15 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
                     }
                 }
 
-                if(core != null && within(core, mineTransferRange) && core.acceptStack(item, produced, this) == produced && offloadImmediately()){
-                    //add item to inventory before it is transferred
-                    if(item() == item && !net.client()) addItem(item, produced);
-                    Call.transferItemTo(self(), item, produced,
-                    mineTile.worldx() + Mathf.range(tilesize / 2f),
-                    mineTile.worldy() + Mathf.range(tilesize / 2f), core);
-                }else if(acceptsItem(item)){
-                    //this is clientside, since items are synced anyway
-                    for(int i = 0; i < produced; i++){
-                        InputHandler.transferItemToUnit(item,
-                        mineTile.worldx() + Mathf.range(tilesize / 2f),
-                        mineTile.worldy() + Mathf.range(tilesize / 2f),
-                        this);
+                if(!net.client()){
+                    int delivered = Math.min(produced, direct);
+                    if(delivered > 0){
+                        Call.transferItemTo(null, item, delivered, mineTile.worldx(), mineTile.worldy(), core);
                     }
-                }else{
-                    mineTile = null;
-                    mineTimer = 0f;
+                    if(produced > delivered) addItem(item, produced - delivered);
+                }
+                if(!headless && produced > direct){
+                    InputHandler.createItemTransfer(item, produced - direct, mineTile.worldx(), mineTile.worldy(), self(), null);
                 }
             }
 
