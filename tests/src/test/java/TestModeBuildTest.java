@@ -1,4 +1,5 @@
 import arc.*;
+import arc.math.geom.Vec2;
 import arc.struct.*;
 import orbital.*;
 import orbital.ai.*;
@@ -245,8 +246,15 @@ public class TestModeBuildTest{
         assertTrue(InputHandler.commandLocalMine(oct, Items.copper) != null,
             "the tablet's local route must choose the nearby copper");
 
-        //MinerComp mines whenever mineTile is set, independent of the unit's controller
-        assertEquals(ore, oct.mineTile);
+        //the order arms a local mining cycle: the hull walks to the deposit and only then
+        //starts cutting, so mineTile is still empty right after the order
+        assertTrue(InputHandler.localMining(oct), "the tablet's route is armed on the piloted hull");
+        assertNull(oct.mineTile, "the mining starts only when the hull reaches the deposit");
+
+        Vec2 movement = new Vec2();
+        assertTrue(InputHandler.steerLocalMining(oct, movement), "the order keeps the hull under the pilot's control");
+        assertEquals(ore, oct.mineTile, "the armed deposit is the one the tablet chose");
+
         assertTrue(UnitTypes.oct.commands.contains(UnitCommand.mineCommand),
             "oct must advertise the mine command to the tablet");
         assertFalse(oct.controller() instanceof orbital.ai.types.CommandAI,

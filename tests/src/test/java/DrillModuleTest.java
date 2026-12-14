@@ -104,8 +104,12 @@ class DrillModuleTest{
             "the laser must count ore over the drill block's footprint");
         assertTrue(text.contains("type.mineSpeed + this.<Unit>self().miningSpeedBonus()"),
             "drill speed must be added to the laser, not multiplied");
-        assertTrue(text.contains("int produced = Math.min((int)(mineTimer / delay), 64)"),
+        assertTrue(text.contains("mineTimer += rate * area"),
+            "the timer must count every tile of the drilled area");
+        assertTrue(text.contains("int possible = Math.min((int)(mineTimer / delay), 64)"),
             "a cycle produces the items of the whole mined area");
+        assertTrue(text.contains("int produced = Math.min(possible, direct + unit.maxAccepted(item))"),
+            "a cycle never cuts more than the core and the hull can hold");
     }
 
     /** A working drill must show the block's own feedback: sprite animation, sound and effects. */

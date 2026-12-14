@@ -490,6 +490,19 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         return ore;
     }
 
+    /** @return true while the tablet's local mining order is running on this hull. */
+    public static boolean localMining(Unit unit){
+        return LocalMiningOrder.active(unit);
+    }
+
+    /**
+     * Advances the tablet's local mining order: the hull walks to the armed deposit and the
+     * mining starts on arrival. The order only advances while the pilot gives no move input.
+     */
+    public static boolean steerLocalMining(Unit unit, Vec2 movement){
+        return LocalMiningOrder.steer(unit, movement);
+    }
+
     public static void setMiningStance(IntSeq ids, @Nullable Item item){
         if(item == null){
             setUnitStanceChunked(ids, UnitStance.mineAuto, true);
