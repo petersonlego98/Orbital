@@ -26,9 +26,12 @@ public class ExpeditionDialog extends BaseDialog{
 
     public ExpeditionDialog(){
         super("Expedição asteroidária");
-        //three buttons share the bottom row: cap their width so the row fits narrow phones
+        //Wide (x86/desktop) screens fit all five buttons on one row, wide enough that no label
+        //wraps ("Entrar na expedição" used to break in two inside a 220-unit button). Narrow
+        //phones keep three buttons on the first row and cap the width so the row still fits.
         float lw = Core.graphics.getWidth() / Scl.scl(1f);
-        float bw = Math.min(220f, (lw - 24f) / 3f);
+        boolean oneRow = lw >= 5f * (280f + 8f) + 24f;
+        float bw = oneRow ? 280f : Math.min(220f, (lw - 24f) / 3f);
         float cw = Math.min(520f, lw - 64f);
         addCloseButton(bw);
 
@@ -89,7 +92,7 @@ public class ExpeditionDialog extends BaseDialog{
         }).disabled(b -> ExpeditionClock.active());
         buttons.button("Entrar na expedição", Icon.play, this::leave)
             .disabled(b -> !ExpeditionClock.active() || ExpeditionClock.inExpedition());
-        buttons.row();
+        if(!oneRow) buttons.row();
         buttons.button("Recolher carga", Icon.download, this::collectCargo)
             .disabled(b -> !ExpeditionClock.hasCargo())
             .tooltip("Entre em Gier e mantenha recursos no núcleo para recolher.");

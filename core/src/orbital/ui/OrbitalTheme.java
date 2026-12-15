@@ -192,17 +192,23 @@ public class OrbitalTheme{
         }};
     }
 
+    /** Draws the menu wordmark with feathered edges and a periodic light sweep. */
+    public static void drawMenuWordmark(float x, float y, float w, float h){
+        TextureRegion mark = wordmark();
+        if(mark != null) OrbitalMenuBackdrop.drawWordmark(mark, x, y, w, h);
+    }
+
     /** Opening menu backdrop. */
     public static void renderBackdrop(){
-        renderKeyArt(0.44f, 0.56f, null);
+        renderKeyArt(0.44f, 0.56f, null, true);
     }
 
     /** Loading screen backdrop: darker and calmer so the progress bar stays the focus. */
     public static void renderLoadingBackdrop(){
-        renderKeyArt(0.66f, 0f, poster());
+        renderKeyArt(0.66f, 0f, poster(), false);
     }
 
-    private static void renderKeyArt(float veil, float leftShade, TextureRegion art){
+    private static void renderKeyArt(float veil, float leftShade, TextureRegion art, boolean living){
         float w = Core.graphics.getWidth(), h = Core.graphics.getHeight();
         time += Time.delta;
 
@@ -220,12 +226,22 @@ public class OrbitalTheme{
         //Vertex interpolation has no strip boundary at all, so the wash is continuous.
         Draw.reset();
         gradient(0f, 0f, w, h, nebula, 0f, 0.12f);
+        if(living){
+            //the main menu moves: drifting nebulae under the veil, the rest of the scene above it
+            OrbitalMenuBackdrop.update();
+            OrbitalMenuBackdrop.drawNebulae(w, h);
+            Draw.reset();
+        }
 
         //deep navy veil: keeps white/silver text legible over the busy poster
         Draw.color(spaceBlue.r, spaceBlue.g, spaceBlue.b, veil);
         Fill.crect(0f, 0f, w, h);
 
-        drawStarfield(w, h);
+        if(living){
+            OrbitalMenuBackdrop.drawScene(w, h);
+        }else{
+            drawStarfield(w, h);
+        }
 
         //left side darkening behind the button column: adjacent quads with SHARED endpoint
         //alphas, so the quadratic falloff stays smooth without doubling any boundary pixel

@@ -606,6 +606,11 @@ public final class ClickTutorial{
             float gap = Scl.scl(44f);
             float cx = cx(), cy = cy();
             int[] order = cy > (minY + maxY) / 2f ? new int[]{below, above, left, right} : new int[]{above, below, right, left};
+            //desktop layout: targets on the left edge are stacked button columns (main menu, star
+            //map planet list); above/below covered the neighbouring buttons, the right side is free
+            if(!mobile && cx < minX + (maxX - minX) / 3f){
+                order = new int[]{right, below, above, left};
+            }
 
             int chosen = -1;
             float bx = 0f, by = 0f;

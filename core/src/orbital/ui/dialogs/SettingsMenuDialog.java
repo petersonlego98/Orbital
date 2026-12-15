@@ -82,6 +82,13 @@ public class SettingsMenuDialog extends BaseDialog{
         });
 
         cont.clearChildren();
+        //Removing cont leaves its cell behind, still set to grow: on desktop it split the height
+        //with the settings pane below and left a ~180px strip of key art under the title.
+        //Collapse both emptied cells so the pane fills everything between title and buttons.
+        for(Element removed : new Element[]{cont, buttons}){
+            Cell<?> cell = getCell(removed);
+            if(cell != null) cell.expand(false, false).fill(false).size(0f).pad(0f);
+        }
         cont.remove();
         buttons.remove();
 

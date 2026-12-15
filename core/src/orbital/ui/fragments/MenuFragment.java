@@ -28,6 +28,8 @@ public class MenuFragment{
     private Seq<MenuButton> customButtons = new Seq<>();
     public Seq<MenuButton> desktopButtons = null;
     private boolean serviceButtonsAdded;
+    /** Icon size shared by every desktop menu button. */
+    private static final float menuIconSize = 26f;
 
     public void build(Group parent){
         Group group = new WidgetGroup();
@@ -106,9 +108,15 @@ public class MenuFragment{
                 top -= Scl.scl(macNotchHeight);
             }
 
-            float logoHeight = logoHeight();
-            Draw.color();
-            Draw.rect(menuLogo(), center, top - logoHeight / 2f, logoWidth(), logoHeight);
+            float logoHeight = logoHeight(), logoWidth = logoWidth();
+            if(OrbitalTheme.wordmark() != null){
+                //feathered + additive: the key-art rectangle behind the letters melts into the
+                //backdrop instead of showing as a hard-edged box
+                OrbitalTheme.drawMenuWordmark(center - logoWidth / 2f, top - logoHeight, logoWidth, logoHeight);
+            }else{
+                Draw.color();
+                Draw.rect(menuLogo(), center, top - logoHeight / 2f, logoWidth, logoHeight);
+            }
         }).touchable = Touchable.disabled;
     }
 
@@ -284,7 +292,8 @@ public class MenuFragment{
         for(MenuButton b : buttons){
             if(b == null) continue;
             Button[] out = {null};
-            out[0] = t.button(b.text, b.icon, OrbitalTheme.menuButton(), () -> {
+            //fixed icon size: each icon used its own imageSize, so "Jogar" looked smaller than the rest
+            out[0] = t.button(b.text, b.icon, OrbitalTheme.menuButton(), menuIconSize, () -> {
                 if(currentMenu == out[0]){
                     currentMenu = null;
                     fadeOutMenu();
@@ -309,7 +318,11 @@ public class MenuFragment{
             if(b.name != null) out[0].name = b.name;
             //long submenu labels (e.g. "@mode.testfeatures.name") must wrap inside the
             //fixed-width column instead of drawing past its edge
-            ((TextButton)out[0]).getLabel().setWrap(true);
+            TextButton tb = (TextButton)out[0];
+            tb.getLabel().setWrap(true);
+            //labels start at the same x after the icon instead of each one centred on its own
+            tb.getLabel().setAlignment(Align.left);
+            tb.getLabelCell().growX().padLeft(14f);
             out[0].update(() -> out[0].setChecked(currentMenu == out[0]));
             t.row();
         }
