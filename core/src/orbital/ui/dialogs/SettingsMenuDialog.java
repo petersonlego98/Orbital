@@ -923,7 +923,10 @@ public class SettingsMenuDialog extends BaseDialog{
                 if(prefs.getChildren().first() != menu){
                     back();
                 }else{
-                    hide();
+                    //next frame, like Dialog.closeOnBack(): hiding during this key event left the
+                    //menu with no dialog in the same frame, so Control saw the same Back press as
+                    //"Back on the main menu" and sent the Android app to the background
+                    Core.app.post(this::hide);
                 }
             }
         });
