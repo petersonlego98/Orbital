@@ -529,6 +529,7 @@ public class SettingsMenuDialog extends BaseDialog{
             }
         }
 
+        graphics.checkPref(orbital.ui.fragments.WelcomeFragment.settingKey, true);
         graphics.checkPref("skipcoreanimation", false);
         graphics.checkPref("hidedisplays", false);
         graphics.checkPref("showorenames", false);

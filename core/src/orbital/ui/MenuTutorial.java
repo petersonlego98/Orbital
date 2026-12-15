@@ -103,7 +103,8 @@ public final class MenuTutorial{
             }
 
             boolean loading = ui.loadfrag != null && ui.loadfrag.shown();
-            boolean free = !loading && ClickTutorial.topDialog() == null;
+            //the welcome screen covers the menu: highlight a button only once the menu is revealed
+            boolean free = !loading && ClickTutorial.topDialog() == null && !orbital.ui.fragments.WelcomeFragment.showing();
 
             if(running()){
                 if(!free){

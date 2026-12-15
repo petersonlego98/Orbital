@@ -20,6 +20,31 @@ Versões antigas (AAB unsigned/assinado, `.sha256`, `mapping-<versão>.txt` e AP
 de teste avulsos) vão para **`deploy/android/_archive/`** — o que está fora de
 `_archive/` é sempre a versão corrente.
 
+## Teste em aparelho (obrigatório nos dois alvos)
+
+Toda mudança que vai para um APK/AAB é testada em **dois** alvos `adb`, não só em um:
+
+1. **Aparelho por USB** — o dispositivo conectado no cabo.
+2. **Aparelho por Wi-Fi** — `192.168.4.8:5556`.
+
+```powershell
+adb devices                     # confere o aparelho USB
+adb connect 192.168.4.8:5556    # conecta o aparelho pela rede
+adb devices                     # os dois devem aparecer como "device"
+```
+
+Com os dois conectados, escolha o alvo com `-d` (o único aparelho USB) ou
+`-s 192.168.4.8:5556` (o aparelho de rede):
+
+```powershell
+adb -d install -r "android\build\outputs\apk\debug\android-debug.apk"
+adb -s 192.168.4.8:5556 install -r "android\build\outputs\apk\debug\android-debug.apk"
+adb -d logcat
+adb -s 192.168.4.8:5556 logcat
+```
+
+Só considere o teste concluído quando o comportamento foi conferido nos dois.
+
 ## Como gerar (resumo)
 
 ```powershell

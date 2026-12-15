@@ -477,7 +477,9 @@ public final class ClickTutorial{
                 anim += Core.graphics.getDeltaTime();
                 ClickTutorial.update();
                 //dialogs opened later are added above: stay on top while something is shown
-                if(showing && parent != null && parent.getChildren().peek() != this) toFront();
+                //...except under the welcome screen, which covers everything until it leaves
+                if(showing && parent != null && parent.getChildren().peek() != this
+                    && !orbital.ui.fragments.WelcomeFragment.showing()) toFront();
             });
         }
 

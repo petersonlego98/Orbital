@@ -264,7 +264,12 @@ public class UI implements ApplicationListener, Loadable{
         consolefrag.build(hudGroup);
         loadfrag.build(group);
         perffrag.build(group);
-        new FadeInFragment().build(group);
+        //animated welcome screen over the menu; the plain black fade when it is turned off
+        if(WelcomeFragment.enabled()){
+            new WelcomeFragment().build(group);
+        }else{
+            new FadeInFragment().build(group);
+        }
     }
 
     /** Updates scene margins based on safe insets and custom edge padding setting. */

@@ -59,6 +59,10 @@ de desenvolvimento atual, ainda não publicada:
 adb install -r "android\build\outputs\apk\debug\android-debug.apk"
 ```
 
+Os testes em aparelho são feitos nos dois alvos `adb`: o aparelho por **USB** e o
+aparelho por **Wi-Fi** em `192.168.4.8:5556` (`adb connect 192.168.4.8:5556`). Comandos em
+[docs/ARTEFATOS_ANDROID.md](docs/ARTEFATOS_ANDROID.md#teste-em-aparelho-obrigatório-nos-dois-alvos).
+
 O APK de depuração instala como `com.orbital.peterson.debug`; o de release usa
 `com.orbital.peterson` (`orbital.android` é apenas o namespace Java). Em ARM, a
 tela fica em retrato por padrão e muda para paisagem apenas na Batalha Real; a
