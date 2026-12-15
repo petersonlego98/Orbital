@@ -13,6 +13,7 @@ import arc.scene.event.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.util.*;
+import orbital.audio.*;
 import orbital.game.space.*;
 import orbital.game.space.SpaceBattle.*;
 import orbital.gen.*;
@@ -25,20 +26,23 @@ import static orbital.Vars.*;
 
 /** Full-screen 3D battlefield reached through the portal next to Quatia. Never touches campaign data. */
 public class SpaceBattleDialog extends BaseDialog{
-    private static final String bestKey = "orbital.portal-best-wave";
-    private static final float stickRadius = 70f, warpTime = 1.1f;
+    private static final String bestKey = "orbital.portal-best-wave", lightKey = "orbital.portal-light-graphics";
+    private static final float stickRadius = 70f, warpTime = 1.3f;
 
     private static boolean open;
+    private static @Nullable Music music;
 
     private final SpaceBattleRenderer scene3d = new SpaceBattleRenderer();
     private final Vec3 tmp = new Vec3();
     private final Vec2 stick = new Vec2(), stickOrigin = new Vec2();
-    private final long[] lastSound = new long[Cue.values().length];
+    private final SpaceBattleAudio audio = new SpaceBattleAudio(scene3d.cam);
+    private final TextureRegion flare = new TextureRegion();
     private SpaceBattle battle = new SpaceBattle(0);
     private Runnable onExit = () -> {};
     private @Nullable Button upButton, downButton, boostButton;
     private int stickPointer = -1;
-    private float warp, endTime;
+    /** Flash of the jump; seconds since the end; seconds left of slow motion; battle time since the last frame. */
+    private float warp, endTime, slow, advanced;
     private boolean leftPortal, finished;
 
     public SpaceBattleDialog(){
@@ -62,13 +66,21 @@ public class SpaceBattleDialog extends BaseDialog{
                 return true;
             }
         });
-        hidden(() -> open = false);
+        hidden(() -> {
+            open = false;
+            audio.stop();
+        });
         onResize(this::build);
     }
 
     /** @return whether a battle is on screen; its sounds must play even while the sector is paused. */
     public static boolean isOpen(){
         return open;
+    }
+
+    /** Track the battle wants to hear right now. */
+    public static @Nullable Music music(){
+        return music;
     }
 
     /**
@@ -78,14 +90,16 @@ public class SpaceBattleDialog extends BaseDialog{
     public void enter(Runnable onExit){
         this.onExit = onExit;
         open = true;
-        restart();
         scene3d.preload(battle);
+        scene3d.quality(!Core.settings.getBool(lightKey, false));
+        flare.set(scene3d.flare());
+        restart();
         build();
         //no fade: a translucent dialog would need its own depth buffer, and the warp flash covers the cut
         show(Core.scene, Actions.sequence());
         color.a = 1f;
         Core.scene.setScrollFocus(this);
-        Sounds.massdriverReceive.play(0.8f);
+        audio.enter();
     }
 
     /** The running battle. */
@@ -97,10 +111,11 @@ public class SpaceBattleDialog extends BaseDialog{
         battle = new SpaceBattle(Time.millis());
         battle.cues = this::cue;
         scene3d.reset();
+        audio.reset();
         stick.setZero();
         stickPointer = -1;
         warp = 1f;
-        endTime = 0f;
+        endTime = slow = advanced = 0f;
         leftPortal = finished = false;
     }
 
@@ -136,7 +151,7 @@ public class SpaceBattleDialog extends BaseDialog{
                 info.label(this::status).style(Styles.outlineLabel);
             });
             top.add().growX();
-            top.add().size(56f);
+            top.button(Icon.eyeSmall, Styles.clearNonei, this::toggleQuality).size(56f).right();
         }).growX().row();
         t.label(this::notice).style(Styles.outlineLabel).padTop(6f).row();
         t.add().grow().row();
@@ -163,6 +178,13 @@ public class SpaceBattleDialog extends BaseDialog{
                 bottom.add("@portal.controls").style(Styles.outlineLabel).color(Color.lightGray).right().bottom();
             }
         }).growX();
+    }
+
+    private void toggleQuality(){
+        boolean light = !Core.settings.getBool(lightKey, false);
+        Core.settings.put(lightKey, light);
+        scene3d.quality(!light);
+        ui.showInfoToast(Core.bundle.get(light ? "portal.quality.light" : "portal.quality.max"), 2f);
     }
 
     private void buildResult(Table t){
@@ -201,12 +223,22 @@ public class SpaceBattleDialog extends BaseDialog{
     public void act(float delta){
         super.act(delta);
         //confirmation dialogs on top pause the battle
-        if(!isShown() || Core.scene.getDialog() != this) return;
+        advanced = 0f;
+        if(!isShown()) return;
+        if(Core.scene.getDialog() != this){
+            audio.pause();
+            return;
+        }
 
         float seconds = Math.min(Core.graphics.getDeltaTime(), 0.1f);
         warp = Math.max(0f, warp - seconds / warpTime);
         readInput();
-        battle.update(seconds);
+        //the decisive blow is worth a second look
+        slow = Math.max(0f, slow - seconds);
+        advanced = seconds * Mathf.lerp(1f, 0.25f, Mathf.clamp(slow * 2f));
+        battle.update(advanced);
+        audio.update(battle, advanced);
+        music = audio.music(battle);
 
         if(battle.state != State.fighting){
             endTime += seconds;
@@ -239,25 +271,10 @@ public class SpaceBattleDialog extends BaseDialog{
     }
 
     private void cue(Cue cue, Vec3 pos){
-        Sound sound = switch(cue){
-            case shootMalign -> Sounds.shootMalign;
-            case shootForeshadow -> Sounds.shootForeshadow;
-            case shootDisperse -> Sounds.shootDisperse;
-            case shootSwarmer -> Sounds.shootMissile;
-            case shootSegment -> Sounds.shootSegment;
-            case enemyShoot -> Sounds.shootLaser;
-            case hit -> Sounds.shieldHit;
-            case kill -> Sounds.unitExplode2;
-            case bossKill, lost -> Sounds.unitExplode3;
-            case wave -> Sounds.waveSpawn;
-            case storm -> Sounds.shockwaveTower;
-            case won -> Sounds.uiUnlock;
-        };
-        //five automatic guns would otherwise stack into noise
-        if(Time.timeSinceMillis(lastSound[cue.ordinal()]) < 90) return;
-        lastSound[cue.ordinal()] = Time.millis();
-        float volume = cue.ordinal() >= Cue.kill.ordinal() ? 0.8f : 0.35f;
-        sound.play(volume * Mathf.clamp(1.15f - pos.dst(battle.player.pos) / 80f, 0.2f, 1f), Mathf.random(0.95f, 1.05f), 0f);
+        audio.cue(cue, pos);
+        scene3d.cue(battle, cue, pos);
+        if(cue == Cue.bossKill) slow = 0.7f;
+        if(cue == Cue.won || cue == Cue.lost) slow = 1.4f;
     }
 
     /** The 3D scene plus the markers drawn over it; also takes the touches that no button wants. */
@@ -329,13 +346,15 @@ public class SpaceBattleDialog extends BaseDialog{
 
         @Override
         public void draw(){
-            scene3d.render(battle, Core.graphics.getWidth(), Core.graphics.getHeight());
+            scene3d.render(battle, Core.graphics.getWidth(), Core.graphics.getHeight(), advanced);
+            advanced = 0f;
+            drawFlare();
 
             for(Ship enemy : battle.enemies) drawMarker(enemy);
 
             if(battle.storm()){
                 Draw.color(Color.orange, 0.07f + Mathf.absin(Time.globalTime, 2f, 0.04f));
-                Fill.crect(x, y, width, height);
+                Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
             }
 
             if(stickPointer != -1){
@@ -344,17 +363,64 @@ public class SpaceBattleDialog extends BaseDialog{
                 Draw.color(StarPortal.light, 0.7f);
                 Fill.circle(x + stickOrigin.x + stick.x, y + stickOrigin.y + stick.y, Scl.scl(26f));
             }
-            boolean lost = battle.state == State.lost;
-            if(lost || battle.player.flash > 0f && battle.shield <= 0f){
-                Draw.color(Pal.remove, lost ? 0.25f : battle.player.flash * 0.2f);
-                Fill.crect(x, y, width, height);
-            }
+            vignette(Color.black, 0.35f);
+            float hurt = battle.state == State.lost ? 0.4f : battle.shield > 0f ? 0f : battle.player.flash * 0.45f;
+            if(battle.state == State.fighting && battle.player.health < battle.player.kind.health * 0.35f) hurt = Math.max(hurt, Mathf.absin(Time.globalTime, 7f, 0.35f));
+            vignette(Pal.remove, hurt);
+            if(warp > 0f) drawJump();
             if(warp > 0f){
                 Draw.color(StarPortal.light, Color.white, warp);
                 Draw.alpha(Interp.pow2In.apply(warp));
-                Fill.crect(x, y, width, height);
+                Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
             }
             Draw.reset();
+        }
+
+        /** Darkens or tints the borders, leaving the middle clear. */
+        private void vignette(Color color, float alpha){
+            if(alpha <= 0.01f) return;
+            //the dialog keeps a margin: cover the whole screen, not just this element
+            float width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
+            float edge = Tmp.c1.set(color).a(alpha).toFloatBits(), clear = Tmp.c1.a(0f).toFloatBits();
+            float w = width * 0.22f, h = height * 0.22f;
+            Draw.color();
+            Fill.quad(0f, 0f, edge, w, 0f, clear, w, height, clear, 0f, height, edge);
+            Fill.quad(width - w, 0f, clear, width, 0f, edge, width, height, edge, width - w, height, clear);
+            Fill.quad(0f, 0f, edge, width, 0f, edge, width, h, clear, 0f, h, clear);
+            Fill.quad(0f, height - h, clear, width, height - h, clear, width, height, edge, 0f, height, edge);
+        }
+
+        /** Reflections of the sun inside the lens, on the line through the middle of the screen. */
+        private void drawFlare(){
+            if(scene3d.sunVisible < 0.02f) return;
+            float width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
+            Draw.blend(Blending.additive);
+            float dx = width / 2f - scene3d.sunScreen.x, dy = height / 2f - scene3d.sunScreen.y, unit = Math.min(width, height);
+            for(int i = 0; i < 6; i++){
+                float along = 0.35f + i * 0.33f, size = unit * (i % 2 == 0 ? 0.09f : 0.2f) * (1f + i * 0.12f);
+                Draw.color(i % 3 == 0 ? Color.orange : i % 3 == 1 ? StarPortal.light : Pal.heal, 0.22f * scene3d.sunVisible);
+                Draw.rect(flare, scene3d.sunScreen.x + dx * along, scene3d.sunScreen.y + dy * along, size, size);
+            }
+            Draw.color(Color.orange, 0.3f * scene3d.sunVisible);
+            Draw.rect(flare, scene3d.sunScreen.x, scene3d.sunScreen.y, width * 1.3f, unit * 0.05f);
+            Draw.blend();
+            Draw.color();
+        }
+
+        /** Streaks rushing past while the ship comes out of the portal. */
+        private void drawJump(){
+            float width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
+            float fin = 1f - warp, reach = Mathf.len(width, height) / 2f;
+            Draw.blend(Blending.additive);
+            for(int i = 0; i < 90; i++){
+                float angle = Mathf.randomSeed(i * 3L + 1, 360f), start = (Mathf.randomSeed(i * 7L + 2) + fin * 1.6f) % 1f;
+                float cos = Mathf.cosDeg(angle), sin = Mathf.sinDeg(angle), from = reach * start, to = Math.min(reach * 1.1f, from + reach * 0.35f * warp);
+                Draw.color(i % 3 == 0 ? Color.white : StarPortal.light, warp * start);
+                Lines.stroke(Scl.scl(1f + 2.5f * start));
+                Lines.line(width / 2f + cos * from, height / 2f + sin * from, width / 2f + cos * to, height / 2f + sin * to);
+            }
+            Draw.blend();
+            Draw.color();
         }
 
         private void drawMarker(Ship enemy){

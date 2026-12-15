@@ -163,6 +163,9 @@ public class SoundControl{
         if(keepSilent){
             keepSilent = false;
             stop();
+        }else if(SpaceBattleDialog.isOpen()){
+            silenced = false;
+            play(SpaceBattleDialog.music());
         }else if(state.isMenu()){
             silenced = false;
             if(ui.planet.isShown()){

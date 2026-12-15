@@ -92,6 +92,8 @@ public class SpaceBattle{
         public float health, yaw, roll;
         /** 1 right after a hit, fading to 0. */
         public float flash;
+        /** Seconds since it arrived in the arena. */
+        public float age;
         float cooldown, missileCooldown, phase;
 
         Ship(Kind kind){
@@ -109,6 +111,8 @@ public class SpaceBattle{
         public final Color color = new Color();
         public float damage, life, size;
         public boolean enemy, missile;
+        /** Set by the renderer once its muzzle flash was drawn. */
+        public boolean shown;
         @Nullable Ship target;
     }
 
@@ -117,6 +121,8 @@ public class SpaceBattle{
         public final Vec3 from = new Vec3(), to = new Vec3();
         public final Color color = new Color();
         public boolean beam;
+        /** Set by the renderer once its particles were released. */
+        public boolean shown;
         public float size, time, life;
 
         public float fin(){
@@ -130,7 +136,10 @@ public class SpaceBattle{
         public float radius, spin;
     }
 
-    public enum Cue{shootMalign, shootForeshadow, shootDisperse, shootSwarmer, shootSegment, enemyShoot, hit, kill, bossKill, wave, storm, won, lost}
+    public enum Cue{
+        shootMalign, shootForeshadow, shootDisperse, shootSwarmer, shootSegment, enemyShoot, enemyMissile, impact, rockHit,
+        hit, hullHit, shieldDown, shieldUp, arrive, kill, bossKill, wave, bossWave, storm, won, lost
+    }
 
     public final Ship player = new Ship(Kind.oct);
     public final Seq<Turret> turrets = Seq.with(
@@ -148,6 +157,9 @@ public class SpaceBattle{
     public State state = State.fighting;
     public int wave, kills;
     public float shield = maxShield, fuel = maxFuel, time;
+    /** Where the last shot struck the Oct, and how long ago. */
+    public final Vec3 lastHit = new Vec3();
+    public float sinceHit = 99f;
     /** Whether the player is asking for more thrust. */
     public boolean boost;
     /** Desired movement in world axes; each component within [-1, 1]. */
@@ -159,7 +171,7 @@ public class SpaceBattle{
 
     private final Rand rand;
     private final Vec3 tmp = new Vec3(), tmp2 = new Vec3(), aim = new Vec3();
-    private float waveTimer = 2f, sinceHit = 99f;
+    private float waveTimer = 2f;
 
     public SpaceBattle(long seed){
         rand = new Rand(seed);
@@ -298,8 +310,9 @@ public class SpaceBattle{
             ship.missileCooldown = 4f;
             ship.yaw = 180f;
             enemies.add(ship);
+            cues.get(Cue.arrive, ship.pos);
         }
-        cues.get(Cue.wave, player.pos);
+        cues.get(bosses > 0 ? Cue.bossWave : Cue.wave, player.pos);
     }
 
     private void updatePlayer(float delta){
@@ -321,7 +334,10 @@ public class SpaceBattle{
         player.flash = Math.max(0f, player.flash - delta * 5f);
 
         sinceHit += delta;
-        if(sinceHit > shieldDelay) shield = Math.min(maxShield, shield + shieldRegen * delta);
+        if(sinceHit > shieldDelay && shield < maxShield){
+            shield = Math.min(maxShield, shield + shieldRegen * delta);
+            if(shield >= maxShield) cues.get(Cue.shieldUp, player.pos);
+        }
         if(nearArtifact()) player.health = Math.min(player.kind.health, player.health + artifactHeal * delta);
 
         for(Turret turret : turrets) updateTurret(turret, delta);
@@ -419,6 +435,7 @@ public class SpaceBattle{
     private void updateEnemy(Ship ship, float delta){
         boolean boss = ship.kind == Kind.brood;
         ship.flash = Math.max(0f, ship.flash - delta * 5f);
+        ship.age += delta;
         ship.phase += delta * (boss ? 10f : 26f);
 
         //circle the player at firing distance, each ship on its own arc and altitude
@@ -459,6 +476,7 @@ public class SpaceBattle{
             Shot shot = shoot(ship.pos, player.pos, 14f, 60f, enemyColor, 0.9f, 80f);
             shot.enemy = shot.missile = true;
             shot.target = player;
+            cues.get(Cue.enemyMissile, ship.pos);
         }
     }
 
@@ -476,6 +494,7 @@ public class SpaceBattle{
 
             if(blocked(tmp, shot.pos)){
                 explode(shot.pos, shot.missile ? 2.4f : 0.9f, shot.color);
+                cues.get(Cue.rockHit, shot.pos);
                 shot.life = 0f;
                 continue;
             }
@@ -489,6 +508,7 @@ public class SpaceBattle{
                     if(!enemy.dead() && shot.pos.dst(enemy.pos) < enemy.kind.radius() + shot.size){
                         damage(enemy, shot.damage);
                         explode(shot.pos, shot.missile ? 2.6f : 1.1f, shot.color);
+                        cues.get(Cue.impact, shot.pos);
                         shot.life = 0f;
                         break;
                     }
@@ -506,7 +526,9 @@ public class SpaceBattle{
         player.health -= shot.damage - blocked;
         player.flash = 1f;
         explode(shot.pos, 1.8f, blocked > 0f ? shieldColor : shot.color);
-        cues.get(Cue.hit, shot.pos);
+        lastHit.set(shot.pos);
+        cues.get(blocked > 0f ? Cue.hit : Cue.hullHit, shot.pos);
+        if(blocked > 0f && shield <= 0f) cues.get(Cue.shieldDown, shot.pos);
     }
 
     private void damage(Ship ship, float amount){

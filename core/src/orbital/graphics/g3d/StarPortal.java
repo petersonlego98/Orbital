@@ -11,7 +11,7 @@ import orbital.content.*;
 public class StarPortal{
     public static final Color light = Color.valueOf("7fe9ff"), deep = Color.valueOf("3a5cff");
 
-    private static final int segments = 40, rings = 5;
+    private static final int segments = 72, rings = 9;
     private static final float holeRadius = 0.31f;
 
     private static final Mat3D transform = new Mat3D();
@@ -59,7 +59,11 @@ public class StarPortal{
     /** Draws the ring and, over it, the swirling surface. Expects depth testing to be enabled. */
     public static void draw(Camera3D cam, VertexBatch3D batch, Vec3 pos, float size, float yaw, float pitch, float alpha){
         transform.setToTranslation(pos).rotate(Vec3.Y, yaw).rotate(Vec3.X, pitch).scale(size, size, size);
-        Models3D.portal().render(cam, transform, Color.white, 0f, c1.set(light).a(0.3f), 0f);
+        if(alpha < 1f){
+            Gl.enable(Gl.blend);
+            Gl.blendFunc(Gl.srcAlpha, Gl.oneMinusSrcAlpha);
+        }
+        Models3D.portal().render(cam, transform, c2.set(Color.white).a(alpha), 0f, c1.set(light).a(0.3f), 0f);
 
         Gl.enable(Gl.blend);
         Gl.blendFunc(Gl.srcAlpha, Gl.one);
