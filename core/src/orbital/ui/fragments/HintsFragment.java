@@ -509,6 +509,9 @@ public class HintsFragment{
 
         @Override
         public boolean valid(){
+            //the desktop-only hints teach keys and the mouse wheel (WASD, scroll, Space, Shift); a
+            //touchscreen running the desktop layout (x86 Android) may have none of them
+            if(!Vars.mobile && visibility == visibleDesktop && Core.app.isMobile()) return false;
             return (Vars.mobile && (visibility & visibleMobile) != 0) || (!Vars.mobile && (visibility & visibleDesktop) != 0);
         }
     }

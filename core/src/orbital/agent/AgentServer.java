@@ -22,6 +22,7 @@ import orbital.input.InputHandler;
 import orbital.input.TestFeaturesMoveControl;
 import orbital.type.Sector;
 import orbital.world.Block;
+import orbital.world.Build;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -49,7 +50,9 @@ import static orbital.Vars.*;
  *
  * <p>Commands: {@code state} (last snapshot), {@code ping}, {@code playSector} (planet+id),
  * {@code move} / {@code attack} / {@code mine} / {@code defend} / {@code stop} (unit ids),
- * {@code control} (possess a unit), {@code build} (tile x/y + block name). Example client in
+ * {@code control} (possess a unit), {@code build} (tile x/y + block name), {@code placeCheck}
+ * (why a block can or cannot go on tile x/y) and {@code toggle} (flip a render switch: light,
+ * fog, staticFog, lighting, night, mineBeam). Example client in
  * {@code tools/agent_client.py}.
  */
 public class AgentServer{
@@ -180,6 +183,8 @@ public class AgentServer{
             case "stop" -> stop(obj);
             case "control" -> control(obj);
             case "build" -> build(obj);
+            case "placeCheck" -> placeCheck(obj);
+            case "toggle" -> toggle(obj);
             default -> json(Map.of("ok", false, "error", "unknown cmd: " + cmd));
         };
     }
@@ -313,6 +318,92 @@ public class AgentServer{
         }
         best.addBuild(new BuildPlan(tx, ty, numInt(obj, "rotation", 0), block, block.nextConfig()));
         return ok("unit", best.id);
+    }
+
+    /** Flips a render switch (light, fog, staticFog, lighting, night, mineBeam) so a visual artifact can be traced to its system. */
+    private static String toggle(JsonValue obj){
+        String what = str(obj, "what", "");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        switch(what){
+            case "light" -> out.put("light", Vars.enableLight = !Vars.enableLight);
+            case "fog" -> out.put("fog", state.rules.fog = !state.rules.fog);
+            case "staticFog" -> out.put("staticFog", state.rules.staticFog = !state.rules.staticFog);
+            case "lighting" -> out.put("lighting", state.rules.lighting = !state.rules.lighting);
+            case "night" -> {
+                //freezes the planet's day/night cycle (Universe rewrites the ambient every frame)
+                //at deep night, or hands it back to the cycle
+                var planet = state.hasSector() ? state.getSector().planet : null;
+                if(planet == null) return err("no sector");
+                planet.updateLighting = !planet.updateLighting;
+                if(!planet.updateLighting){
+                    state.rules.lighting = true;
+                    state.rules.ambientLight.a = 0.85f;
+                }
+                out.put("night", !planet.updateLighting);
+            }
+            case "mineBeam" -> {
+                boolean on = false;
+                for(var type : content.units()){
+                    type.drawMineBeam = !type.drawMineBeam;
+                    on = type.drawMineBeam;
+                }
+                out.put("mineBeam", on);
+            }
+            default -> {
+                return err("unknown toggle: " + what);
+            }
+        }
+        out.put("rulesLighting", state.rules.lighting);
+        out.put("ambient", state.rules.ambientLight.toString());
+        return json(out);
+    }
+
+    /** Reports why {@code block} can or cannot be placed at tile x/y, rule by rule (placement debugging). */
+    private static String placeCheck(JsonValue obj){
+        if(player == null) return err("no player");
+        Block block = content.block(str(obj, "block", ""));
+        if(block == null) return err("unknown block");
+        int tx = numInt(obj, "x", 0), ty = numInt(obj, "y", 0);
+        orbital.world.Tile tile = world.tile(tx, ty);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("valid", Build.validPlace(block, player.team(), tx, ty, 0));
+        out.put("environmentBuildable", block.environmentBuildable());
+        out.put("planet", state.getPlanet() == null ? "null" : state.getPlanet().name);
+        out.put("isPlaceable", block.isPlaceable());
+        out.put("isVisible", block.isVisible());
+        out.put("banned", block.isBanned());
+        out.put("supportsEnv", block.supportsEnv(state.rules.env));
+        out.put("unlocked", block.unlockedNowHost());
+        out.put("overLimit", block.isOverPlacementLimit(player.team()));
+        out.put("enemyCoreNear", state.teams.anyEnemyCoresWithinBuildRadius(player.team(), tx * tilesize, ty * tilesize));
+        out.put("polygonCoreProtection", state.rules.polygonCoreProtection);
+        if(tile != null){
+            out.put("canPlaceOn", block.canPlaceOn(tile, player.team(), 0));
+            out.put("darkness", world.getDarkness(tx, ty));
+            out.put("fogUndiscovered", state.rules.staticFog && state.rules.fog && !fogControl.isDiscovered(player.team(), tx, ty));
+            out.put("interactable", tile.interactable(player.team()));
+            out.put("floorPlaceable", tile.floor().placeableOn);
+            out.put("floor", tile.floor().name);
+            out.put("overlay", tile.overlay().name);
+            out.put("block", tile.block().name);
+            out.put("enemyOverlap", state.rules.placeRangeCheck && Build.getEnemyOverlap(block, player.team(), tx, ty) != null);
+        }
+        Unit unit = player.unit();
+        if(unit != null){
+            out.put("unitPlans", unit.plans().size);
+            out.put("updateBuilding", unit.updateBuilding);
+            out.put("buildRange", unit.type.buildRange);
+            if(unit.buildPlan() != null){
+                var plan = unit.buildPlan();
+                out.put("planTile", plan.x + "," + plan.y);
+                out.put("planDst", unit.dst(plan));
+                out.put("planValid", Build.validPlace(plan.block, player.team(), plan.x, plan.y, plan.rotation));
+                out.put("planBlock", plan.block.name);
+            }
+        }
+        return json(out);
     }
 
     //region snapshot

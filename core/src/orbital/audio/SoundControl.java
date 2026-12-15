@@ -13,6 +13,7 @@ import orbital.content.*;
 import orbital.core.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
+import orbital.ui.dialogs.*;
 
 import java.util.concurrent.*;
 
@@ -119,7 +120,7 @@ public class SoundControl{
 
     /** Update and play the right music track.*/
     public void update(){
-        boolean paused = state.isGame() && Core.scene.hasDialog();
+        boolean paused = state.isGame() && Core.scene.hasDialog() && !SpaceBattleDialog.isOpen();
         boolean playing = state.isGame();
 
         //a track that was asked for while it was still decoding starts as soon as it is ready
@@ -157,7 +158,7 @@ public class SoundControl{
             }
         }
 
-        Core.audio.setPaused(Core.audio.soundBus.id, state.isPaused());
+        Core.audio.setPaused(Core.audio.soundBus.id, state.isPaused() && !SpaceBattleDialog.isOpen());
 
         if(keepSilent){
             keepSilent = false;

@@ -72,6 +72,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public Label hoverLabel = new Label("");
 
     private SectorSelectDialog selectDialog = new SectorSelectDialog();
+    private @Nullable SpaceBattleDialog spaceBattle;
 
     public PlanetDialog(){
         super("", Styles.fullDialog);
@@ -704,6 +705,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                             .with(b -> b.getCells().first().get().setColor(planet.iconColor)).name(StarMapTutorial.planetButtonName(planet)).row();
                     }
                 }
+                if(mode == look && star == Planets.qatia.solarSystem){
+                    planetTable.button("@portal.name", Icon.effectSmall, Styles.cleart, this::askPortal).width(200f).height(46f).padBottom(3f)
+                        .with(b -> b.getCells().first().get().setColor(StarPortal.light)).row();
+                }
             }
 
             //first-open hint lives in this panel's flow: a floating label on top of the map gets
@@ -749,6 +754,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                         if(showing() || (button != KeyCode.mouseLeft && !(Core.app.isMobile() && button == null))) return;
 
                         float screenX = event.stageX, screenY = event.stageY;
+                        if(mode == look && StarPortal.hit(state, planets.cam.getPickRay(screenX, screenY))){
+                            askPortal();
+                            return;
+                        }
                         if(state.systemView){
                             Planet planet = getHoverPlanet(screenX, screenY);
                             if(planet != null) viewPlanet(planet, false);
@@ -841,8 +850,33 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             @Override
             public void draw(){
                 planets.render(state);
+                drawPortalName();
             }
         };
+    }
+
+    /** The portal has no sector or grid, so its name is the only hint that it can be tapped. */
+    private void drawPortalName(){
+        if(mode != look || !StarPortal.visible(state)) return;
+        Vec3 pos = StarPortal.position(state, Tmp.v31);
+        if(Tmp.v32.set(pos).sub(planets.cam.position).dot(planets.cam.direction) <= 0f) return;
+        //under the ring, so it does not cover the swirl
+        planets.cam.project(pos.sub(Tmp.v32.set(planets.cam.up).scl(StarPortal.size(state) * 0.56f)));
+        Fonts.outline.setColor(StarPortal.light);
+        Fonts.outline.draw(bundle.get("portal.name"), pos.x, pos.y, Align.center);
+        Fonts.outline.setColor(Color.white);
+        Draw.reset();
+    }
+
+    private void askPortal(){
+        ui.showConfirm("@portal.name", "@portal.enter", this::enterPortal);
+    }
+
+    /** Leaves the map for the 3D battlefield and reopens it when the player comes back. */
+    void enterPortal(){
+        if(spaceBattle == null) spaceBattle = new SpaceBattleDialog();
+        hide(null);
+        spaceBattle.enter(this::show);
     }
 
     void rebuildExpand(){

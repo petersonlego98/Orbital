@@ -363,6 +363,51 @@ public class UnitCommandTablet extends Table{
         compactOrder(pad, group, Icon.hammer, "@tablet.order.build", () -> toggleConstruction(group), b -> allConstructing(group), b -> noBuilders(group), icon);
         //mining is a command plus a stance: the button opens a chooser for all or one ore
         compactOrder(pad, group, UnitCommand.mineCommand.getIcon(), "@tablet.order.mine", () -> openMine(group), b -> allMining(group), b -> noMiners(group), icon);
+        //take over a hull of this group (ALL: the one waiting at the core first). The x86 layout
+        //had no button for it, only Ctrl+click, which a touchscreen (BlueStacks) cannot do: in a
+        //sector the first hull spawns uncontrolled, so without this the player had no unit and
+        //every build plan was dropped (player.unit() is where plans go)
+        compactOrder(pad, group, Icon.play, "@unit.control", () -> takeControl(group), b -> controlling(group), b -> controlCandidate(group) == null, icon);
+    }
+
+    /**
+     * The hull the control button takes over: for ALL, the one spawned at the core that still
+     * waits for its first pilot; otherwise the AI unit of the group nearest the camera.
+     * Scans every unit, not the tablet roster, which skips hulls that are not commandable.
+     */
+    @Nullable Unit controlCandidate(@Nullable UnitType group){
+        if(player == null) return null;
+        Unit self = player.unit(), best = null, bestBuilder = null;
+        float bestDst = Float.MAX_VALUE, builderDst = Float.MAX_VALUE;
+        boolean waiting = orbital.world.blocks.storage.CoreBlock.awaitingFirstControl(player);
+        for(Unit unit : Groups.unit){
+            if(unit == self || unit.dead || unit.team != player.team() || !unit.isAI() || !unit.playerControllable()) continue;
+            if(group != null && unit.type != group) continue;
+            if(waiting && unit.spawnedByCore) return unit;
+            float dst = unit.dst2(Core.camera.position.x, Core.camera.position.y);
+            if(dst < bestDst){
+                best = unit;
+                bestDst = dst;
+            }
+            //ALL prefers a hull that can build: taking over a pure miner (mono) still left the
+            //player unable to place anything
+            if(unit.canBuild() && dst < builderDst){
+                bestBuilder = unit;
+                builderDst = dst;
+            }
+        }
+        return group == null && bestBuilder != null ? bestBuilder : best;
+    }
+
+    private void takeControl(@Nullable UnitType group){
+        Unit unit = controlCandidate(group);
+        if(unit != null) Call.unitControl(player, unit);
+    }
+
+    /** @return whether the player already flies a hull of this group (ALL: any hull). */
+    private boolean controlling(@Nullable UnitType group){
+        Unit self = player == null ? null : player.unit();
+        return self != null && !self.dead && self.isValid() && (group == null || self.type == group);
     }
 
     private void compactOrder(Table row, @Nullable UnitType group, Drawable icon, String tooltipKey, Runnable action, Boolf<ImageButton> checked, Boolf<ImageButton> disabled, float size){
@@ -969,6 +1014,20 @@ public class UnitCommandTablet extends Table{
 
         Building core = player.core();
         return core == null ? null : new Vec2(core.x, core.y);
+    }
+
+    /** @return whether a map order is armed and the next tap on the world belongs to it. */
+    public boolean awaitingMapTap(){
+        return pending != null;
+    }
+
+    /** Drops an armed map order (Esc/Back). @return whether there was one to drop. */
+    public boolean cancelPendingOrder(){
+        if(pending == null) return false;
+        pending = null;
+        pendingGroup = null;
+        tapTracking = false;
+        return true;
     }
 
     private void handleTap(){

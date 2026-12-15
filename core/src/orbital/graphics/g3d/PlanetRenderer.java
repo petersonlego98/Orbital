@@ -109,6 +109,9 @@ public class PlanetRenderer implements Disposable{
         renderPlanet(solarSystem, params);
         renderTransparent(solarSystem, params);
 
+        //only the star map has a portal to click; menu and in-game backgrounds do not
+        if(params.drawUi) StarPortal.draw(this, params);
+
         //TODO: will draw under icons and look bad. maybe limit arcs based on facing dot product
         if(params.renderer != null){
             batch.proj().mul(params.planet.getTransform(mat));

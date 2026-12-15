@@ -752,6 +752,8 @@ public class Control implements ApplicationListener, Loadable{
             if((input instanceof DesktopInput ? Core.input.keyTap(Binding.menu) : Core.input.keyTap(KeyCode.back)) && !ui.restart.isShown() && !ui.minimapfrag.shown()){
                 if(ui.chatfrag.shown()){
                     ui.chatfrag.hide();
+                }else if(!scene.hasDialog() && (ui.hudfrag.cancelMapOrder() || (input instanceof DesktopInput && input.cancelCommandSelection()))){
+                    //Esc/Back first drops an armed tablet order or the unit selection; the next press opens the menu
                 }else if(!ui.paused.isShown() && !scene.hasDialog()){
                     ui.paused.show();
                     if(!net.active() && !state.rules.pauseDisabled){

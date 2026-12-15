@@ -112,7 +112,11 @@ public class LightRenderer{
             vertices[22] = v;
             vertices[23] = 0;
 
-            Draw.vert(ledge.texture, vertices, 0, vertices.length);
+            //the body uses circle-mid's UVs, so it must bind circle-mid's own page: after an atlas
+            //repack the two regions can sit on different pages, and sampling those UVs from the
+            //end cap's page stretched an unrelated sprite over the beam's light (a stepped dark
+            //band beside every mining laser at night)
+            Draw.vert(lmid.texture, vertices, 0, vertices.length);
 
             Vec2 v3 = Tmp.v2.trnsExact(rot, stroke);
 

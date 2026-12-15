@@ -1436,6 +1436,16 @@ public class HudFragment{
     /** Collapsible tablet-style command deck, always available in-game. */
     private final UnitCommandTablet unitCommandTablet = new UnitCommandTablet();
 
+    /** @return whether the command tablet waits for a tap on the map to place an order. */
+    public boolean awaitingMapOrder(){
+        return unitCommandTablet.awaitingMapTap();
+    }
+
+    /** Esc/Back: drops an armed command tablet order. @return whether one was dropped. */
+    public boolean cancelMapOrder(){
+        return unitCommandTablet.cancelPendingOrder();
+    }
+
     private void buildTestFeaturesPanel(Group parent){
         parent.fill(t -> {
             t.bottom().right();

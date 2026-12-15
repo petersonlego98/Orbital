@@ -1334,6 +1334,26 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         }
     }
 
+    /**
+     * Esc/Back with a block armed, or with units or factories selected, drops that instead of
+     * opening the pause menu; on a touchscreen it is the only way to do either at once.
+     * @return whether there was something to drop.
+     */
+    public boolean cancelCommandSelection(){
+        //a block armed for placement is dropped first: a touchscreen has no right click to do it
+        if(block != null){
+            block = null;
+            return true;
+        }
+        if(selectedUnits.isEmpty() && commandBuildings.isEmpty()) return false;
+        selectedUnits.clear();
+        commandBuildings.clear();
+        commandRect = false;
+        Events.fire(Trigger.unitCommandChange);
+        TestFeaturesMoveControl.closeModuleBar();
+        return true;
+    }
+
     public void tapCommandUnit(){
         Unit unit = selectedCommandUnit(input.mouseWorldX(), input.mouseWorldY());
         Building build = world.buildWorld(input.mouseWorldX(), input.mouseWorldY());

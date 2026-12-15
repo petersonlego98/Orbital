@@ -200,3 +200,6 @@ deploy/**/.dev.vars
 supabase/.env
 supabase/functions/.env
 Orbital-*.zip
+
+# Long-term vision draft: local only until fully implemented (see checklist in the file)
+docs/VISAO_LONGO_PRAZO.md
