@@ -62,7 +62,7 @@ public class TransportDestinationDialog extends BaseDialog{
         titleTable.setBackground(null);
         cont.setBackground(null);
 
-        boolean liquid = transport instanceof Conduit || transport instanceof Duct;
+        boolean liquid = transport instanceof Conduit;
 
         Seq<Building> dests = Seq.with();
         for(Building build : Groups.build){

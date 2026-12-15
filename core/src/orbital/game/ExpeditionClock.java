@@ -89,6 +89,7 @@ public final class ExpeditionClock{
      * from {@code origin}, so the pad sends the player's unit and core to the expedition.
      */
     public static void launchExpedition(@Nullable Sector origin){
+        if(!checkAccess()) return;
         Sector gier = sector();
         if(gier == null) return;
 
@@ -151,8 +152,15 @@ public final class ExpeditionClock{
         return (minutes < 10L ? "0" : "") + minutes + ":" + (seconds < 10L ? "0" : "") + seconds;
     }
 
+    public static boolean checkAccess(){
+        if(Planets.gier.unlocked()) return true;
+        if(ui != null) ui.showInfo("@expedition.gier.locked");
+        return false;
+    }
+
     /** Starts (or restarts) the expedition clock. */
     public static void start(){
+        if(!Planets.gier.unlocked()) return;
         Core.settings.put(startedAtKey, System.currentTimeMillis());
         lastWarning = Long.MAX_VALUE;
         tracked = false;

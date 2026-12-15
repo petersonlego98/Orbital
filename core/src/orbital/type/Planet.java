@@ -538,7 +538,7 @@ public class Planet extends UnlockableContent{
     }
 
     public boolean visible(){
-        return visible;
+        return visible && LaunchPadProgression.visible(this);
     }
 
     public void draw(PlanetParams params, Mat3D projection, Mat3D transform){

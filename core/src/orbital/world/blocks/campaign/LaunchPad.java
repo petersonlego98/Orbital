@@ -17,6 +17,7 @@ import orbital.content.*;
 import orbital.entities.*;
 import orbital.game.EventType.*;
 import orbital.game.ExpeditionClock;
+import orbital.game.LaunchPadProgression;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.logic.*;
@@ -83,6 +84,12 @@ public class LaunchPad extends Block{
 
     public class LaunchPadBuild extends Building{
         public float launchCounter;
+
+        @Override
+        public void setLevel(int nextLevel){
+            super.setLevel(nextLevel);
+            if(isAdded()) LaunchPadProgression.completed(this);
+        }
 
         @Override
         public Cursor getCursor(){

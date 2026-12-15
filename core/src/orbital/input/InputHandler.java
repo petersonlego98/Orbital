@@ -2191,47 +2191,35 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         return block instanceof Conveyor || block instanceof Conduit || block instanceof Duct;
     }
 
-    /** @return the nearest tile on {@code dest}'s footprint ring to (sx,sy), or null when the ring is entirely off-map. */
-    public static @Nullable Point2 transportEntryTile(Building dest, int sx, int sy){
-        int tx = dest.tileX(), ty = dest.tileY(), size = dest.block.size;
-        Point2 best = null;
-        float bestDst = Float.MAX_VALUE;
-        for(int x = tx - 1; x <= tx + size; x++){
-            for(int y = ty - 1; y <= ty + size; y++){
-                if(x >= tx && x < tx + size && y >= ty && y < ty + size) continue;
-                if(!world.tiles.in(x, y)) continue;
-                float dst = Mathf.dst2(sx, sy, x, y);
-                if(dst < bestDst){
-                    bestDst = dst;
-                    if(best == null) best = new Point2();
-                    best.set(x, y);
-                }
+    protected Seq<BuildPlan> transportLinePlans(BuildPlan start, int tx, int ty, int size){
+        Block line = start.block;
+        // Index queued footprints once instead of scanning the entire queue for every tile.
+        IntSet reserved = new IntSet();
+        Cons<BuildPlan> reserve = plan -> {
+            if(plan != start && !plan.breaking && plan.tile() != null){
+                plan.tile().getLinkedTilesAs(plan.block, t -> reserved.add(t.pos()));
             }
+        };
+        if(!player.dead()) player.unit().plans().each(reserve);
+        selectPlans.each(reserve);
+        var end = TransportRoute.find(start.x, start.y, tx, ty, size, (x, y) -> {
+            Tile tile = world.tile(x, y);
+            return tile != null && tile.block() == Blocks.air && !reserved.contains(tile.pos())
+                && validPlace(x, y, line, start.rotation, start);
+        });
+        Seq<BuildPlan> plans = new Seq<>();
+        if(end == null){
+            ui.showInfoToast(Core.bundle.get("transport.destination.unreachable"), 3f);
+            return plans;
         }
-        return best;
-    }
-
-    /** @return the auto transport line plans from (sx,sy) to (ex,ey) — start tile included, each rotated along the path. */
-    public Seq<BuildPlan> transportLinePlans(Block block, int sx, int sy, int ex, int ey, int aimX, int aimY){
-        //pathfindLine returns a shared pooled sequence: copy the points before consuming them
-        Seq<Point2> points = new Seq<>();
-        for(Point2 p : Placement.pathfindLine(true, sx, sy, ex, ey)) points.add(new Point2(p.x, p.y));
-
-        Seq<BuildPlan> out = new Seq<>();
-        for(int i = 0; i < points.size; i++){
-            Point2 p = points.get(i);
-            int rot;
-            if(points.size == 1){
-                rot = Tile.relativeTo(p.x, p.y, aimX, aimY);
-            }else if(i + 1 < points.size){
-                rot = Tile.relativeTo(p.x, p.y, points.get(i + 1).x, points.get(i + 1).y);
-            }else{
-                rot = Tile.relativeTo(points.get(i - 1).x, points.get(i - 1).y, p.x, p.y);
-            }
-            if(rot == -1) rot = rotation;
-            out.add(new BuildPlan(p.x, p.y, rot, block, block.nextConfig()));
+        if(size == 0){
+            plans.add(new BuildPlan(end.x, end.y, end.direction < 0 ? start.rotation : end.direction, line, line.nextConfig()));
         }
-        return out;
+        for(var step = end; step.previous != null; step = step.previous){
+            plans.add(new BuildPlan(step.previous.x, step.previous.y, step.direction, line, line.nextConfig()));
+        }
+        plans.reverse();
+        return plans;
     }
 
     protected void updateLine(int x1, int y1, int x2, int y2){

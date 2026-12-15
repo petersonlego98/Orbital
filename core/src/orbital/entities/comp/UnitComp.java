@@ -868,7 +868,7 @@ public abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, T
         }
 
         //remove units spawned by the core
-        if(spawnedByCore && !isPlayer() && !dead){
+        if(spawnedByCore && !isPlayer() && !dead && !orbital.world.blocks.storage.CoreBlock.waitingForPilot(self())){
             Call.unitDespawn(self());
         }
     }

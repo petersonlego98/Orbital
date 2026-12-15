@@ -677,7 +677,7 @@ public class DesktopInput extends InputHandler{
                 movedPlan = true;
             }else if(pendingTransportStart != null && isTransportLineBlock(block) && block == pendingTransportStart.block){
                 //free destination pick: finish the deferred line at the cursor
-                flushPlans(transportLinePlans(block, pendingTransportStart.x, pendingTransportStart.y, cursorX, cursorY, cursorX, cursorY));
+                flushPlans(transportLinePlans(pendingTransportStart, cursorX, cursorY, 0));
                 pendingTransportStart = null;
                 mode = none;
                 movedPlan = true;
@@ -760,12 +760,7 @@ public class DesktopInput extends InputHandler{
                         if(dest == null){
                             pendingTransportStart = start;
                         }else{
-                            Point2 entry = transportEntryTile(dest, start.x, start.y);
-                            if(entry != null){
-                                flushPlans(transportLinePlans(block, start.x, start.y, entry.x, entry.y, dest.tile.x, dest.tile.y));
-                            }else{
-                                flushPlans(Seq.with(start));
-                            }
+                            flushPlans(transportLinePlans(start, dest.tileX(), dest.tileY(), dest.block.size));
                         }
                     });
                     dialog.hidden(() -> {

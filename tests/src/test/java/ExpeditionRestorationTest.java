@@ -20,7 +20,7 @@ class ExpeditionRestorationTest{
         assertNotNull(Planets.gier, "the asteroid field must be registered in the star map");
         assertTrue(Planets.gier.accessible);
         assertTrue(Planets.gier.visible);
-        assertTrue(Planets.gier.alwaysUnlocked);
+        assertFalse(Planets.gier.alwaysUnlocked);
         assertEquals(1, Planets.gier.sectors.size, "the expedition has one generated sector");
         assertTrue(Planets.gier.generator instanceof AsteroidGenerator, "the sector uses the original asteroid generator");
 

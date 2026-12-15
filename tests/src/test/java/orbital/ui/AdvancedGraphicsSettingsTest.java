@@ -366,7 +366,7 @@ class AdvancedGraphicsSettingsTest{
         assertTrue(mobile.contains("TransportDestinationDialog") && mobile.contains("autoTransportLine"),
             "the first transport tile must open the destination menu");
         String handler = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
-        assertTrue(handler.contains("Placement.pathfindLine(true"), "the auto line must pathfind around obstacles");
+        assertTrue(handler.contains("TransportRoute.find("), "automatic lines must use the transport route planner");
         assertTrue(handler.contains("block instanceof Conveyor || block instanceof Conduit || block instanceof Duct"),
             "only straight item/liquid line blocks trigger the menu");
         //desktop (x86) opens the same menu on a single-tile click, with its own free pick

@@ -99,7 +99,7 @@ public class Planets{
             defaultCore = Blocks.coreShard;
             startSector = 0;
             accessible = true;
-            alwaysUnlocked = true;
+            alwaysUnlocked = false;
             visible = true;
             tidalLock = true;
 
@@ -126,7 +126,7 @@ public class Planets{
 
             meshLoader = () -> new TwilightMesh(this, 7, 5);
             //campaign sectors are the presets in SectorPresets (stellar brood waves, see SpawnGroup);
-            //the construction that gates access to the system comes later
+            //LaunchPadProgression unlocks this planet when the advanced launch pad is completed.
         }};
     }
 
@@ -143,7 +143,7 @@ public class Planets{
 
             accessible = true;
             visible = true;
-            alwaysUnlocked = true;
+            alwaysUnlocked = false;
             hasAtmosphere = false;
             updateLighting = false;
             defaultEnv = Env.space;
@@ -205,7 +205,7 @@ public class Planets{
         });
         gier.visible = true;
         gier.accessible = true;
-        gier.alwaysUnlocked = true;
+        gier.alwaysUnlocked = false;
     }
 
     /** Builds an asteroid body with the generated rock mesh recovered from the old Gier setup. */

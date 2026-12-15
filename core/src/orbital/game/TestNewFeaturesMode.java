@@ -312,7 +312,7 @@ public final class TestNewFeaturesMode{
         Unit mono = UnitTypes.mono.spawn(Team.sharded, sx, sy);
         if(orbital.world.blocks.storage.CoreBlock.shouldSpawnUncontrolled(player)){
             //first unit of the session: AI-guarded at the spawn point until the player takes over via the HUD bar
-            orbital.world.blocks.storage.CoreBlock.noteUncontrolledSpawn(player);
+            orbital.world.blocks.storage.CoreBlock.noteUncontrolledSpawn(player, mono);
         }else{
             player.unit(mono);
         }

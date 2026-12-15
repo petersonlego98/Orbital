@@ -40,7 +40,7 @@ public class CoreBlock extends StorageBlock{
     public static final float[] cloudAlphas = {0, 0.5f, 1f, 0.1f, 0, 0f};
 
     /** Players whose first core-spawned unit of this sector is still waiting to be taken over manually. */
-    private static final ObjectSet<Player> awaitingFirstControl = new ObjectSet<>();
+    private static final ObjectMap<Player, Unit> awaitingFirstControl = new ObjectMap<>();
     /** Players who have controlled a unit at least once since the sector loaded. */
     private static final ObjectSet<Player> controlledOnce = new ObjectSet<>();
 
@@ -57,13 +57,23 @@ public class CoreBlock extends StorageBlock{
     }
 
     /** Marks the player's fresh spawn as waiting for a manual takeover. */
-    public static void noteUncontrolledSpawn(Player player){
-        if(player != null) awaitingFirstControl.add(player);
+    public static void noteUncontrolledSpawn(Player player, Unit unit){
+        if(player != null) awaitingFirstControl.put(player, unit);
     }
 
     /** @return true while the player's first unit waits to be taken over manually. */
     public static boolean awaitingFirstControl(Player player){
-        return player != null && awaitingFirstControl.contains(player);
+        Unit unit = player == null ? null : awaitingFirstControl.get(player);
+        if(unit == null) return false;
+        if(unit.isValid() && unit.team == player.team() && !unit.isPlayer()) return true;
+        awaitingFirstControl.remove(player);
+        return false;
+    }
+
+    /** Keep only the initial hull alive while its owner is waiting for manual control. */
+    public static boolean waitingForPilot(Unit unit){
+        Player owner = awaitingFirstControl.findKey(unit, true);
+        return owner != null && owner.isAdded() && awaitingFirstControl(owner);
     }
 
     /** Records that the player has taken control of a unit (possession or controlled spawn). */
@@ -148,7 +158,7 @@ public class CoreBlock extends StorageBlock{
             unit.spawnedByCore(true);
             if(shouldSpawnUncontrolled(player)){
                 //first unit of the sector: spawned AI-guarded at the core, taken over manually via the HUD
-                noteUncontrolledSpawn(player);
+                noteUncontrolledSpawn(player, unit);
             }else{
                 unit.controller(player);
             }

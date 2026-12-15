@@ -353,15 +353,17 @@ public class MobileInput extends InputHandler implements GestureListener{
         pendingTransportStart = null;
     }
 
-    /** Queues the transport line from the first placed plan to the nearest edge tile of {@code dest}. */
+    /** Queues the transport line from the first placed plan to the reachable edge tile of {@code dest}. */
     private void autoTransportLine(BuildPlan start, Building dest){
-        Point2 entry = transportEntryTile(dest, start.x, start.y);
-        if(entry == null) return;
-        addTransportPlans(start, transportLinePlans(start.block, start.x, start.y, entry.x, entry.y, dest.tile.x, dest.tile.y));
+        addTransportPlans(start, transportLinePlans(start, dest.tileX(), dest.tileY(), dest.block.size));
     }
 
     /** Adds generated line plans to the selection queue, retargeting the already-placed start tile. */
     private void addTransportPlans(BuildPlan start, Seq<BuildPlan> plans){
+        if(plans.isEmpty()){
+            selectPlans.remove(start, true);
+            return;
+        }
         for(BuildPlan plan : plans){
             if(plan.x == start.x && plan.y == start.y){
                 start.rotation = plan.rotation;
@@ -834,8 +836,7 @@ public class MobileInput extends InputHandler implements GestureListener{
         //connected to nothing - the line builds ready for a future connection
         if(pendingTransportStart != null && mode == placing && isPlacing()
             && block == pendingTransportStart.block && selectPlans.contains(pendingTransportStart)){
-            addTransportPlans(pendingTransportStart, transportLinePlans(pendingTransportStart.block,
-                pendingTransportStart.x, pendingTransportStart.y, cursor.x, cursor.y, cursor.x, cursor.y));
+            addTransportPlans(pendingTransportStart, transportLinePlans(pendingTransportStart, cursor.x, cursor.y, 0));
             pendingTransportStart = null;
             return true;
         }

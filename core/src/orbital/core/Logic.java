@@ -57,6 +57,7 @@ public class Logic implements ApplicationListener{
 
                 if(event.team == state.rules.defaultTeam){
                     state.stats.placedBlockCount.increment(event.tile.block());
+                    LaunchPadProgression.completed(event.tile.build);
 
                     //the first legacy launch pad is free: refund its cost once, when the build finishes
                     if(event.tile.block() == Blocks.launchPad && !ExpeditionClock.padFreeUsed()){
@@ -114,6 +115,7 @@ public class Logic implements ApplicationListener{
         Events.on(WorldLoadEvent.class, e -> {
 
             if(state.isCampaign()){
+                LaunchPadProgression.onSectorLoad();
                 //enable building AI on campaign unless the preset disables it
                 state.rules.coreIncinerates = true;
                 state.rules.infiniteResources = false;

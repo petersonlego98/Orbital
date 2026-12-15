@@ -24,6 +24,11 @@ public class ExpeditionDialog extends BaseDialog{
     private final Table artifactItems = new Table();
     private final Label artifactStatus = new Label("", Styles.outlineLabel);
 
+    @Override
+    public Dialog show(){
+        return ExpeditionClock.checkAccess() ? super.show() : this;
+    }
+
     public ExpeditionDialog(){
         super("Expedição asteroidária");
         //Wide (x86/desktop) screens fit all five buttons on one row, wide enough that no label

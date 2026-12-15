@@ -356,7 +356,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         hovered = null;
         launching = false;
         this.listener = listener;
-        this.launchCandidates = (launchCandidates == null ? sector.planet.launchCandidates : launchCandidates);
+        this.launchCandidates = (launchCandidates == null ? sector.planet.launchCandidates : launchCandidates).select(LaunchPadProgression::visible);
         launchSector = sector;
 
         //automatically select next planets;
@@ -394,6 +394,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     public void showSelect(Sector sector, Cons<Sector> listener){
+        if(!LaunchPadProgression.visible(sector.planet)) return;
         selected = null;
         hovered = null;
         launching = false;
@@ -648,9 +649,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean selectable(Planet planet){
-        if(planet.removed) return false;
+        if(planet.removed || !LaunchPadProgression.visible(planet)) return false;
         if(mode == select) return planet == state.planet;
         if(mode == planetLaunch) return launchSector != null && (launchCandidates.contains(planet) || (planet == launchSector.planet && planet.allowSelfSectorLaunch));
+        if(planet == Planets.krios0 || planet == Planets.gier || planet == Planets.gargantua) return planet.visible;
         if(mode == look && planet.mapView) return planet.visible;
         return (planet.alwaysUnlocked && planet.isLandable()) || planet.sectors.contains(Sector::hasBase) || debugSelect;
     }
@@ -1009,6 +1011,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     public void viewPlanet(Planet planet, boolean pan){
+        if(!LaunchPadProgression.visible(planet)) return;
         if(state.planet != planet || state.systemView){
             focusSector = null;
             if(pan){
@@ -1395,6 +1398,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     public void selectSector(Sector sector){
+        if(sector != null && !LaunchPadProgression.visible(sector.planet)) return;
         selected = sector;
         updateSelected();
     }
@@ -1604,7 +1608,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     void playSelected(boolean asExpedition){
-        if(selected == null) return;
+        if(selected == null || !LaunchPadProgression.visible(selected.planet)) return;
 
         //launching a sector means the first-open star map hint has served its purpose
         Core.settings.put("orbital.starmap-hint-done", true);
