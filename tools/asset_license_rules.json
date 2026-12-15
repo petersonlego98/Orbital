@@ -240,6 +240,12 @@
         "source": "Original procedural synthesis in tools/generate_original_mit_sounds.py",
         "status": "OK"
       },
+      "loops/loopSiren.wav": {
+        "author": "Orbital contributors",
+        "license": "MIT",
+        "source": "Original procedural synthesis in tools/sirene_alerta.py",
+        "status": "OK"
+      },
       "loops/loopThruster.wav": {
         "author": "Orbital contributors",
         "license": "MIT",

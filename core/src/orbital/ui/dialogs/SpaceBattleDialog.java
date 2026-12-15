@@ -27,23 +27,31 @@ import static orbital.Vars.*;
 /** Full-screen 3D battlefield reached through the portal next to Quatia. Never touches campaign data. */
 public class SpaceBattleDialog extends BaseDialog{
     private static final String bestKey = "orbital.portal-best-wave", lightKey = "orbital.portal-light-graphics";
-    private static final float stickRadius = 70f, warpTime = 1.3f;
+    private static final float stickRadius = 70f, stickHome = 110f, warpTime = 1.3f;
+    /** Camera: degrees per pixel of mouse, and degrees per second of a full stick or of the cursor on a border. */
+    private static final float mouseTurn = 0.16f, stickYaw = 150f, stickPitch = 85f, edgeTurn = 110f;
 
     private static boolean open;
     private static @Nullable Music music;
 
     private final SpaceBattleRenderer scene3d = new SpaceBattleRenderer();
     private final Vec3 tmp = new Vec3();
-    private final Vec2 stick = new Vec2(), stickOrigin = new Vec2();
+    private final Vec2 stick = new Vec2(), stickOrigin = new Vec2(), look = new Vec2(), lookOrigin = new Vec2();
+    private final CometScene film = new CometScene();
     private final SpaceBattleAudio audio = new SpaceBattleAudio(scene3d.cam);
     private final TextureRegion flare = new TextureRegion();
     private SpaceBattle battle = new SpaceBattle(0);
     private Runnable onExit = () -> {};
     private @Nullable Button upButton, downButton, boostButton;
-    private int stickPointer = -1;
+    private int stickPointer = -1, lookPointer = -1;
     /** Flash of the jump; seconds since the end; seconds left of slow motion; battle time since the last frame. */
     private float warp, endTime, slow, advanced;
     private boolean leftPortal, finished;
+    /** Whether the comet's film is running, whether the player came from a sector, and how long the film has waited for the screen to turn. */
+    private boolean filming, fromSector, struck;
+    private float turning;
+    /** Seconds since the mouse last moved. */
+    private float mouseIdle;
 
     public SpaceBattleDialog(){
         super("", Styles.fullDialog);
@@ -52,6 +60,10 @@ public class SpaceBattleDialog extends BaseDialog{
         addListener(new InputListener(){
             @Override
             public boolean keyDown(InputEvent event, KeyCode key){
+                if(filming){
+                    skipFilm();
+                    return true;
+                }
                 if(key == KeyCode.escape || key == KeyCode.back){
                     //handled after this event, or the confirmation would receive the same key
                     Core.app.post(SpaceBattleDialog.this::askLeave);
@@ -69,6 +81,7 @@ public class SpaceBattleDialog extends BaseDialog{
         hidden(() -> {
             open = false;
             audio.stop();
+            if(mobile) platform.endForceLandscape();
         });
         onResize(this::build);
     }
@@ -89,7 +102,32 @@ public class SpaceBattleDialog extends BaseDialog{
      */
     public void enter(Runnable onExit){
         this.onExit = onExit;
+        fromSector = filming = false;
+        open();
+        audio.enter();
+    }
+
+    /** The electric comet drags the player from the current sector into the battle, film included. */
+    public void enterByComet(){
+        if(isShown()) return;
+        onExit = () -> {};
+        fromSector = filming = true;
+        struck = false;
+        turning = 0f;
+        film.start(!Core.settings.getBool(lightKey, false));
+        open();
+        warp = 0f;
+        Sounds.acceleratorCharge.play(Core.audio.sfxVolume, 0.7f, 0f);
+    }
+
+    private void skipFilm(){
+        if(film.time() > 0.6f) film.skip();
+    }
+
+    private void open(){
         open = true;
+        //the touch layout is portrait: too narrow for a dogfight
+        if(mobile) platform.beginForceLandscape();
         scene3d.preload(battle);
         scene3d.quality(!Core.settings.getBool(lightKey, false));
         flare.set(scene3d.flare());
@@ -99,7 +137,6 @@ public class SpaceBattleDialog extends BaseDialog{
         show(Core.scene, Actions.sequence());
         color.a = 1f;
         Core.scene.setScrollFocus(this);
-        audio.enter();
     }
 
     /** The running battle. */
@@ -113,7 +150,10 @@ public class SpaceBattleDialog extends BaseDialog{
         scene3d.reset();
         audio.reset();
         stick.setZero();
-        stickPointer = -1;
+        look.setZero();
+        stickPointer = lookPointer = -1;
+        music = Musics.boss1;
+        mouseIdle = 99f;
         warp = 1f;
         endTime = slow = advanced = 0f;
         leftPortal = finished = false;
@@ -124,7 +164,7 @@ public class SpaceBattleDialog extends BaseDialog{
         if(battle.state != State.fighting){
             leave();
         }else{
-            ui.showConfirm("@portal.leave", "@portal.leave.confirm", this::leave);
+            ui.showConfirm("@portal.leave", fromSector ? "@portal.leave.sector" : "@portal.leave.confirm", this::leave);
         }
     }
 
@@ -142,6 +182,7 @@ public class SpaceBattleDialog extends BaseDialog{
 
     private void buildHud(Table t){
         t.touchable = Touchable.childrenOnly;
+        t.visible(() -> !filming);
         t.margin(10f);
         t.table(top -> {
             top.button(Icon.left, Styles.clearNonei, this::askLeave).size(56f).left();
@@ -154,15 +195,11 @@ public class SpaceBattleDialog extends BaseDialog{
             top.button(Icon.eyeSmall, Styles.clearNonei, this::toggleQuality).size(56f).right();
         }).growX().row();
         t.label(this::notice).style(Styles.outlineLabel).padTop(6f).row();
+        //on touch screens the lower corners belong to the two sticks
+        if(mobile) t.table(this::buildBars).left().row();
         t.add().grow().row();
         t.table(bottom -> {
-            bottom.table(Styles.black6, bars -> {
-                bars.margin(6f);
-                bars.defaults().width(mobile ? 170f : 260f).height(20f).pad(2f);
-                bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.fuel", (int)battle.fuel), () -> Pal.accent, () -> battle.fuel / SpaceBattle.maxFuel)).row();
-                bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.shield", (int)battle.shield), () -> StarPortal.light, () -> battle.shield / SpaceBattle.maxShield)).row();
-                bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.hull", Math.max(0, Mathf.ceil(battle.player.health))), () -> Pal.health, () -> Mathf.clamp(battle.player.health / battle.player.kind.health)));
-            }).left().bottom();
+            if(!mobile) bottom.table(this::buildBars).left().bottom();
             bottom.add().growX();
             if(mobile){
                 bottom.table(lift -> {
@@ -172,12 +209,22 @@ public class SpaceBattleDialog extends BaseDialog{
                     lift.row();
                     boostButton = lift.button(Icon.power, Styles.clearNonei, () -> {}).get();
                     downButton = lift.button(Icon.downOpen, Styles.clearNonei, () -> {}).get();
-                }).right().bottom();
+                }).right().bottom().padRight(Core.graphics.isPortrait() ? 0f : stickHome + stickRadius + 16f);
             }else{
                 upButton = downButton = boostButton = null;
                 bottom.add("@portal.controls").style(Styles.outlineLabel).color(Color.lightGray).right().bottom();
             }
         }).growX();
+    }
+
+    private void buildBars(Table t){
+        t.table(Styles.black6, bars -> {
+            bars.margin(6f);
+            bars.defaults().width(mobile ? 170f : 260f).height(20f).pad(2f);
+            bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.fuel", (int)battle.fuel), () -> Pal.accent, () -> battle.fuel / SpaceBattle.maxFuel)).row();
+            bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.shield", (int)battle.shield), () -> StarPortal.light, () -> battle.shield / SpaceBattle.maxShield)).row();
+            bars.add(new orbital.ui.Bar(() -> Core.bundle.format("portal.hull", Math.max(0, Mathf.ceil(battle.player.health))), () -> Pal.health, () -> Mathf.clamp(battle.player.health / battle.player.kind.health)));
+        });
     }
 
     private void toggleQuality(){
@@ -198,7 +245,7 @@ public class SpaceBattleDialog extends BaseDialog{
                 buttons.defaults().size(170f, 56f).pad(4f);
                 buttons.button("@portal.again", Icon.refresh, this::restart);
                 if(Core.graphics.isPortrait()) buttons.row();
-                buttons.button("@portal.return", Icon.left, this::leave);
+                buttons.button(fromSector ? "@portal.return.sector" : "@portal.return", Icon.left, this::leave);
             });
         });
     }
@@ -231,8 +278,13 @@ public class SpaceBattleDialog extends BaseDialog{
         }
 
         float seconds = Math.min(Core.graphics.getDeltaTime(), 0.1f);
+        if(filming){
+            updateFilm(seconds);
+            return;
+        }
         warp = Math.max(0f, warp - seconds / warpTime);
         readInput();
+        turnCamera(seconds);
         //the decisive blow is worth a second look
         slow = Math.max(0f, slow - seconds);
         advanced = seconds * Mathf.lerp(1f, 0.25f, Mathf.clamp(slow * 2f));
@@ -252,6 +304,50 @@ public class SpaceBattleDialog extends BaseDialog{
         //the ring is the way out, but only after having flown away from it once
         if(!battle.atPortal()) leftPortal = true;
         else if(leftPortal && battle.state != State.lost) leave();
+    }
+
+    private void updateFilm(float seconds){
+        //the phone takes a moment to turn; the film waits for it behind a black screen
+        if(mobile && Core.graphics.isPortrait() && turning < 1.5f){
+            turning += seconds;
+            return;
+        }
+        float before = film.time();
+        film.update(seconds);
+        if(!struck){
+            if(Mathf.chance(seconds * 6f)) Sounds.acceleratorLightning1.play(Core.audio.sfxVolume * 0.5f, Mathf.random(0.7f, 1.3f), Mathf.range(0.5f));
+            if(before < CometScene.chase && film.time() >= CometScene.chase) Sounds.windHowl.play(Core.audio.sfxVolume, 1.5f, 0f);
+            if(film.time() >= CometScene.impact){
+                struck = true;
+                Sounds.explosionReactor.play(Core.audio.sfxVolume, 0.9f, 0f);
+                Sounds.shockwaveTower.play(Core.audio.sfxVolume, 0.7f, 0f);
+                Sounds.blockExplodeElectricBig.play(Core.audio.sfxVolume, 0.8f, 0f);
+            }
+        }
+        if(film.done()){
+            filming = false;
+            restart();
+            audio.enter();
+        }
+    }
+
+    /** Mouse on computers, right stick on touch screens. */
+    private void turnCamera(float seconds){
+        float yaw = 0f, pitch = 0f;
+        if(lookPointer != -1){
+            float x = look.x / Scl.scl(stickRadius), y = look.y / Scl.scl(stickRadius), force = Mathf.len(x, y);
+            //gentle near the middle, for aiming
+            yaw = x * force * stickYaw * seconds;
+            pitch = y * force * stickPitch * seconds;
+        }else if(Core.app.isDesktop() && !mobile && battle.state == State.fighting && !Core.input.isTouched()){
+            yaw = Core.input.deltaX() * mouseTurn;
+            pitch = Core.input.deltaY() * mouseTurn * 0.8f;
+            mouseIdle = yaw != 0f || pitch != 0f ? 0f : mouseIdle + seconds;
+            //the cursor stays free to click enemies: pushed against a side it keeps turning, but not if it was just left there
+            if(mouseIdle < 2.5f) yaw += (Mathf.num(Core.input.mouseX() >= Core.graphics.getWidth() - 3) - Mathf.num(Core.input.mouseX() <= 2)) * edgeTurn * seconds;
+        }
+        scene3d.yaw -= yaw;
+        scene3d.pitch = Mathf.clamp(scene3d.pitch - pitch, -20f, 86f);
     }
 
     private void readInput(){
@@ -279,14 +375,28 @@ public class SpaceBattleDialog extends BaseDialog{
 
     /** The 3D scene plus the markers drawn over it; also takes the touches that no button wants. */
     private class View extends Element{
+        private final Mat oldTransform = new Mat(), identity = new Mat();
+
         View(){
             addListener(new InputListener(){
                 float lastX, lastY, moved;
                 int dragPointer = -1;
+                boolean lookMoved;
 
                 @Override
                 public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
-                    if(mobile && stickPointer == -1 && x < width * 0.45f && y < height * 0.6f){
+                    if(filming){
+                        skipFilm();
+                        return false;
+                    }
+                    if(mobile && lookPointer == -1 && x > width * 0.55f && y < height * 0.65f){
+                        lookPointer = pointer;
+                        lookOrigin.set(x, y);
+                        look.setZero();
+                        lookMoved = false;
+                        return true;
+                    }
+                    if(mobile && stickPointer == -1 && x < width * 0.45f && y < height * 0.65f){
                         stickPointer = pointer;
                         stickOrigin.set(x, y);
                         stick.setZero();
@@ -304,6 +414,9 @@ public class SpaceBattleDialog extends BaseDialog{
                 public void touchDragged(InputEvent event, float x, float y, int pointer){
                     if(pointer == stickPointer){
                         stick.set(x, y).sub(stickOrigin).limit(Scl.scl(stickRadius));
+                    }else if(pointer == lookPointer){
+                        look.set(x, y).sub(lookOrigin).limit(Scl.scl(stickRadius));
+                        lookMoved |= look.len() > Scl.scl(10f);
                     }else if(pointer == dragPointer){
                         float dx = x - lastX, dy = y - lastY;
                         lastX = x;
@@ -320,6 +433,11 @@ public class SpaceBattleDialog extends BaseDialog{
                     if(pointer == stickPointer){
                         stickPointer = -1;
                         stick.setZero();
+                    }else if(pointer == lookPointer){
+                        lookPointer = -1;
+                        look.setZero();
+                        //a tap is still an order to the guns
+                        if(!lookMoved) battle.focus = pick(event.stageX, event.stageY);
                     }else if(pointer == dragPointer){
                         dragPointer = -1;
                         if(moved < Scl.scl(8f)) battle.focus = pick(event.stageX, event.stageY);
@@ -346,6 +464,15 @@ public class SpaceBattleDialog extends BaseDialog{
 
         @Override
         public void draw(){
+            //phones keep a margin next to the camera cutout, but the 3D scene covers the whole screen: draw over it in screen coordinates
+            oldTransform.set(Draw.trans());
+            Draw.trans(identity);
+            if(filming) drawFilm();
+            else drawBattle();
+            Draw.trans(oldTransform);
+        }
+
+        private void drawBattle(){
             scene3d.render(battle, Core.graphics.getWidth(), Core.graphics.getHeight(), advanced);
             advanced = 0f;
             drawFlare();
@@ -357,11 +484,10 @@ public class SpaceBattleDialog extends BaseDialog{
                 Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
             }
 
-            if(stickPointer != -1){
-                Draw.color(Color.white, 0.25f);
-                Fill.circle(x + stickOrigin.x, y + stickOrigin.y, Scl.scl(stickRadius));
-                Draw.color(StarPortal.light, 0.7f);
-                Fill.circle(x + stickOrigin.x + stick.x, y + stickOrigin.y + stick.y, Scl.scl(26f));
+            if(mobile && battle.state == State.fighting){
+                float home = Scl.scl(stickHome);
+                drawStick(stickPointer != -1, stickOrigin, stick, home, home);
+                drawStick(lookPointer != -1, lookOrigin, look, width - home, home);
             }
             vignette(Color.black, 0.35f);
             float hurt = battle.state == State.lost ? 0.4f : battle.shield > 0f ? 0f : battle.player.flash * 0.45f;
@@ -374,6 +500,46 @@ public class SpaceBattleDialog extends BaseDialog{
                 Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
             }
             Draw.reset();
+        }
+
+        private void drawFilm(){
+            float width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
+            if(film.time() <= 0f){
+                Draw.color(Color.black);
+                Fill.crect(0f, 0f, width, height);
+                Draw.reset();
+                return;
+            }
+            film.render((int)width, (int)height);
+            vignette(Color.black, 0.4f);
+            //cinema bars
+            Draw.color(Color.black);
+            Fill.crect(0f, 0f, width, height * 0.085f);
+            Fill.crect(0f, height * 0.915f, width, height * 0.085f);
+            if(film.time() > 0.8f && film.time() < CometScene.impact){
+                Fonts.outline.setColor(Color.lightGray);
+                Fonts.outline.draw(Core.bundle.get(mobile ? "comet.skip.touch" : "comet.skip"), width / 2f, height * 0.06f, Align.center);
+                Fonts.outline.setColor(Color.white);
+            }
+            float flash = film.flash();
+            if(flash > 0f){
+                Draw.color(StarPortal.light, Color.white, flash);
+                Draw.alpha(flash);
+                Fill.crect(0f, 0f, width, height);
+            }
+            Draw.reset();
+        }
+
+        /** Faint at its resting place; under the finger while in use. */
+        private void drawStick(boolean active, Vec2 origin, Vec2 offset, float homeX, float homeY){
+            Vec2 corner = localToStageCoordinates(Tmp.v1.setZero());
+            float cx = corner.x + (active ? origin.x : homeX), cy = corner.y + (active ? origin.y : homeY);
+            Draw.color(Color.white, active ? 0.2f : 0.08f);
+            Fill.circle(cx, cy, Scl.scl(stickRadius));
+            Draw.color(StarPortal.light, active ? 0.8f : 0.35f);
+            Lines.stroke(Scl.scl(2f));
+            Lines.circle(cx, cy, Scl.scl(stickRadius));
+            Fill.circle(cx + (active ? offset.x : 0f), cy + (active ? offset.y : 0f), Scl.scl(26f));
         }
 
         /** Darkens or tints the borders, leaving the middle clear. */
@@ -426,7 +592,7 @@ public class SpaceBattleDialog extends BaseDialog{
         private void drawMarker(Ship enemy){
             boolean ahead = tmp.set(enemy.pos).sub(scene3d.cam.position).dot(scene3d.cam.direction) > 0f;
             scene3d.cam.project(tmp.set(enemy.pos));
-            float sx = tmp.x, sy = tmp.y, pad = Scl.scl(28f);
+            float sx = tmp.x, sy = tmp.y, pad = Scl.scl(28f), width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
             boolean boss = enemy.kind == Kind.brood, focused = enemy == battle.focus;
 
             if(ahead && sx > 0f && sx < width && sy > 0f && sy < height){

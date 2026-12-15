@@ -874,9 +874,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     /** Leaves the map for the 3D battlefield and reopens it when the player comes back. */
     void enterPortal(){
-        if(spaceBattle == null) spaceBattle = new SpaceBattleDialog();
         hide(null);
-        spaceBattle.enter(this::show);
+        battle().enter(this::show);
+    }
+
+    /** The 3D battlefield, shared by the portal of the map and the comet event of the sectors. */
+    public SpaceBattleDialog battle(){
+        if(spaceBattle == null) spaceBattle = new SpaceBattleDialog();
+        return spaceBattle;
     }
 
     void rebuildExpand(){

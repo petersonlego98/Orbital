@@ -42,6 +42,7 @@ public class UI implements ApplicationListener, Loadable{
 
     public MenuFragment menufrag;
     public HudFragment hudfrag;
+    public CometFragment cometfrag;
     public ChatFragment chatfrag;
     public ConsoleFragment consolefrag;
     public MinimapFragment minimapfrag;
@@ -203,6 +204,7 @@ public class UI implements ApplicationListener, Loadable{
 
         menufrag = new MenuFragment();
         hudfrag = new HudFragment();
+        cometfrag = new CometFragment();
         hints = new HintsFragment();
         chatfrag = new ChatFragment();
         minimapfrag = new MinimapFragment();
@@ -257,6 +259,7 @@ public class UI implements ApplicationListener, Loadable{
         Core.scene.add(hudGroup);
 
         hudfrag.build(hudGroup);
+        cometfrag.build(hudGroup);
         menufrag.build(menuGroup);
         chatfrag.build(hudGroup);
         minimapfrag.build(hudGroup);
