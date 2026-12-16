@@ -4,6 +4,7 @@ sourceSets.main.java.srcDirs = ["src/"]
 import arc.files.*
 import arc.func.*
 import arc.graphics.*
+import arc.graphics.g2d.*
 import arc.packer.*
 import arc.struct.*
 import arc.util.*
@@ -94,10 +95,32 @@ tasks.register('pack'){
             println "Time taken for AA: ${(System.currentTimeMillis() - ms) / 1000f} seconds"
         }
 
+        //Full icons and previews are mostly menu images, but they filled over a quarter of the main group and pushed
+        //it onto a second page. Units then alternated pages with the circle and shadow shapes, and each change of
+        //page flushes the sprite batch. In their own group, everything drawn in the world shares one 4096 page.
+        def spritesOut = new File(rootDir, "core/assets-raw/sprites_out")
+        def previews = new File(spritesOut, "previews")
+        previews.mkdirs()
+        new File(previews, "pack.json").text = new File(spritesOut, "pack.json").text
+        new File(spritesOut, "generated").listFiles().each{ file ->
+            if((file.name.endsWith("-full.png") || file.name.endsWith("-preview.png")) && !file.renameTo(new File(previews, file.name))){
+                throw new GradleException("Could not move $file to the preview sprites")
+            }
+        }
+
         println("\n\nPacking normal 4096 sprites...\n\n")
 
         //pack normal sprites
         TexturePacker.process(new File(rootDir, "core/assets-raw/sprites_out/").absolutePath, new File(rootDir, "core/assets/sprites/").absolutePath, "sprites.aatls")
+
+        //new content can overflow the page again; the game still works, so only warn
+        def packed = new Fi(new File(rootDir, "core/assets/sprites/sprites.aatls"))
+        def worldPages = new TextureAtlas.TextureAtlasData(packed, packed.parent(), false).regions
+            .select{ it.name in ["circle", "hcircle", "circle-shadow", "white", "bullet", "flare", "dagger", "router", "item-copper"] }
+            .collect{ it.page.textureFile.name() }.unique()
+        if(worldPages.size() != 1){
+            println("WARNING: world sprites are split across $worldPages. Batching will be slower in large battles.")
+        }
 
         println("\n\nPacking fallback 2048 sprites...\n\n")
 
