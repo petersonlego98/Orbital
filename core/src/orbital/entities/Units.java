@@ -300,18 +300,50 @@ public class Units{
         cdist = 0f;
         cpriority = -99999f;
 
-        nearbyEnemies(team, x - range, y - range, range*2f, range*2f, e -> {
-            if(e.dead() || !predicate.get(e) || e.team == Team.derelict || !e.targetable(team) || e.inFogTo(team)) return;
-
-            float dst2 = e.dst2(x, y) - (e.hitSize * e.hitSize);
-            if(dst2 < range*range && (result == null || dst2 < cdist || e.type.targetPriority > cpriority) && e.type.targetPriority >= cpriority){
-                result = e;
-                cdist = dst2;
-                cpriority = e.type.targetPriority;
+        Seq<TeamData> data = state.teams.present;
+        for(int i = 0; i < data.size; i++){
+            Team other = data.items[i].team;
+            if(other != team){
+                closestEnemy(other.data().tree(), team, x, y, range, predicate);
             }
-        });
+        }
 
         return result;
+    }
+
+    /**
+     * Visits the tree in the same order as {@link QuadTree#intersect}, so ties resolve the same way, but rejects
+     * candidates that cannot win by distance before the hitbox, predicate and fog checks. In large battles most
+     * units in range are farther than the current result, and those checks dominated the targeting cost.
+     */
+    private static void closestEnemy(QuadTree<Unit> node, Team team, float x, float y, float range, Boolf<Unit> predicate){
+        float rx = x - range, ry = y - range, size = range*2f;
+
+        if(!node.leaf){
+            if(node.topLeft.bounds.overlaps(rx, ry, size, size)) closestEnemy(node.topLeft, team, x, y, range, predicate);
+            if(node.topRight.bounds.overlaps(rx, ry, size, size)) closestEnemy(node.topRight, team, x, y, range, predicate);
+            if(node.botLeft.bounds.overlaps(rx, ry, size, size)) closestEnemy(node.botLeft, team, x, y, range, predicate);
+            if(node.botRight.bounds.overlaps(rx, ry, size, size)) closestEnemy(node.botRight, team, x, y, range, predicate);
+        }
+
+        Seq<Unit> objects = node.objects;
+        for(int i = 0; i < objects.size; i++){
+            Unit e = objects.get(i);
+            float dx = e.x - x, dy = e.y - y, hit = e.hitSize;
+            float dst2 = dx*dx + dy*dy - (hit * hit);
+            if(!(dst2 < range*range)) continue;
+
+            float priority = e.type.targetPriority;
+            if(!((result == null || dst2 < cdist || priority > cpriority) && priority >= cpriority)) continue;
+
+            e.hitbox(hitrect);
+            if(!hitrect.overlaps(rx, ry, size, size)) continue;
+            if(e.dead() || !predicate.get(e) || e.team == Team.derelict || !e.targetable(team) || e.inFogTo(team)) continue;
+
+            result = e;
+            cdist = dst2;
+            cpriority = priority;
+        }
     }
 
     /** Returns the closest enemy of this team using a custom comparison function. Filter by predicate. */

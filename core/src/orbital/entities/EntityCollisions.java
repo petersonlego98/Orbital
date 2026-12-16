@@ -21,7 +21,7 @@ public class EntityCollisions{
     //entity collisions
     private Seq<Hitboxc> arrOut = new Seq<>(Hitboxc.class);
     private Cons<Hitboxc> hitCons = this::updateCollision;
-    private Cons<QuadTree> treeCons = tree -> tree.intersect(r2, arrOut);
+    private Cons<QuadTree> treeCons = tree -> query(tree, r2.x, r2.y, r2.width, r2.height);
 
     public void moveCheck(Hitboxc entity, float deltax, float deltay, SolidPred solidCheck){
         if(!solidCheck.solid(entity.tileX(), entity.tileY())){
@@ -217,7 +217,37 @@ public class EntityCollisions{
         groupa.each((Cons<T>)hitCons);
     }
 
+    /**
+     * Adds every entity touching the rectangle to {@link #arrOut}, in the order of {@link QuadTree#intersect}.
+     * Unit hitboxes are read from the fields: this runs for each bullet against each unit in the nodes it crosses,
+     * and the virtual hitbox calls were most of the collision time in large battles.
+     */
+    private void query(QuadTree<?> node, float x, float y, float width, float height){
+        if(!node.leaf){
+            if(node.topLeft.bounds.overlaps(x, y, width, height)) query(node.topLeft, x, y, width, height);
+            if(node.topRight.bounds.overlaps(x, y, width, height)) query(node.topRight, x, y, width, height);
+            if(node.botLeft.bounds.overlaps(x, y, width, height)) query(node.botLeft, x, y, width, height);
+            if(node.botRight.bounds.overlaps(x, y, width, height)) query(node.botRight, x, y, width, height);
+        }
+
+        Seq<?> objects = node.objects;
+        for(int i = 0; i < objects.size; i++){
+            Object object = objects.get(i);
+            if(object instanceof Unit unit){
+                float size = unit.hitSize, ux = unit.x - size/2f, uy = unit.y - size/2f;
+                if(ux < x + width && ux + size > x && uy < y + height && uy + size > y) arrOut.add(unit);
+            }else{
+                Hitboxc other = (Hitboxc)object;
+                other.hitbox(tmp);
+                if(tmp.overlaps(x, y, width, height)) arrOut.add(other);
+            }
+        }
+    }
+
     private void updateCollision(Hitboxc solid){
+        //these bullets refuse every target in BulletComp.collides, so there is nothing to look for
+        if(solid instanceof Bullet bullet && (!bullet.type.collides || bullet.stickyTarget != null)) return;
+
         solid.hitbox(r1);
         r1.x += (solid.lastX() - solid.getX());
         r1.y += (solid.lastY() - solid.getY());
