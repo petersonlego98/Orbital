@@ -50,6 +50,8 @@ android{
     //Needed for the generated service opt-in flags (BuildConfig.SERVICE_*).
     buildFeatures{
         buildConfig = true
+        //AGP 9 turns generated resValue resources off by default
+        resValues = true
     }
 
     externalNativeBuild{
@@ -92,9 +94,9 @@ android{
         minSdkVersion 24          // Android 7.0 Nougat (mínimo exigido pela Proteção Automática do Play)
         targetSdkVersion 36
         //Version code is the numeric encoding major*100 + minor*10 + patch
-        //so it keeps growing on every release (1.6.2 -> 162).
-        versionCode 162
-        versionName "1.6.2"
+        //so it keeps growing on every release (2.0.1 -> 201).
+        versionCode 201
+        versionName "2.0.1"
         multiDexEnabled = true
 
         //External services are opt-in from local.properties (gitignored). Empty values keep
@@ -227,6 +229,11 @@ dependencies{
     implementation "androidx.browser:browser:1.8.0"
     // EOSSDK Java layer also resolves androidx.security.crypto.MasterKeys.
     implementation "androidx.security:security-crypto:1.0.0"
+    // Play Games pulls in fragment 1.1.0 and activity 1.0.0, which the Play Console reports as outdated.
+    constraints{
+        implementation("androidx.fragment:fragment:1.8.9")
+        implementation("androidx.activity:activity:1.10.1")
+    }
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
 }
 
