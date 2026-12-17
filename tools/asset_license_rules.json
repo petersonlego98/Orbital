@@ -340,8 +340,9 @@
   },
   "music": {
     "default": {
+      "author": "Orbital (gerada com Google Lyria 3)",
       "license": "GPL-3.0-or-later",
-      "source": "Mindustry/Orbital (Anuken)",
+      "source": "Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md",
       "status": "OK"
     }
   },

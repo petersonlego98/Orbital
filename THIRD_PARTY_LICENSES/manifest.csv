@@ -21,25 +21,25 @@ icone,core/assets/fonts/icon.ttf#mfglabs,1,MFG Labs,OFL-1.1,MFG Labs Icons,OK
 icone,core/assets/fonts/icon.ttf#zocial,3,Sam Collins,MIT,Zocial,OK
 icones-do-jogo,core/assets/icons/,3,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 maps,core/assets/maps/,209,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
-musica,core/assets/music/boss1.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/boss2.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/broodmother.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/coldIronMaw.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/editor.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/fine.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game1.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game2.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game3.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game4.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game5.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game6.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game7.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game8.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/game9.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/kriosEmber.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/land.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/launch.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
-musica,core/assets/music/menu.ogg,1,Anuken,GPL-3.0-or-later,Mindustry/Orbital (Anuken),OK
+musica,core/assets/music/boss1.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/boss2.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/broodmother.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/coldIronMaw.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/editor.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/fine.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game1.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game2.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game3.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game4.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game5.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game6.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game7.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game8.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/game9.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/kriosEmber.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/land.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/launch.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
+musica,core/assets/music/menu.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 planets,core/assets/planets/,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 scripts,core/assets/scripts/,2,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 shaders,core/assets/shaders/,41,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK

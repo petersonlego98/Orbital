@@ -145,3 +145,23 @@ Procedimento:
 | 7 — Validação | Concluída |
 
 Detalhes em `docs/auditoria-licencas-2026-11.md`.
+
+### Atualização de 17/12/2026 — trilha sonora
+
+- As 19 faixas de `core/assets/music/` foram trocadas (commit `58c889c3b2`) por
+  faixas próprias geradas com **Google Lyria 3**. Nenhuma faixa de Anuken
+  permanece. Prompts e mapeamento prompt → arquivo: `docs/LYRIA_LOOPS.md`
+  (1–3) e `docs/LYRIA_ALL_MUSIC_PROMPTS.md` (4–19).
+- A regra `music.default` em `tools/asset_license_rules.json` agora registra
+  autor "Orbital (gerada com Google Lyria 3)", licença GPL-3.0-or-later e a
+  origem acima. `tools/audit_assets.py` lê o autor da regra.
+- `manifest.csv`, `THIRD_PARTY_LICENSES/assets.txt`, `CREDITS.md`, `NOTICE.txt`
+  e `README.md` foram atualizados.
+- Contagem de efeitos sonoros corrigida para 207: 166 GPL-3.0-or-later, 40 MIT
+  (inclui a sirene `loops/loopSiren.wav`, de `tools/sirene_alerta.py`) e 1 em
+  domínio público.
+- Ao trocar uma faixa, gere com o prompt correspondente e mantenha o nome do
+  arquivo. Música de terceiros exige uma regra por arquivo antes de entrar.
+- Observação: os termos do Google para o Lyria não reivindicam o conteúdo
+  gerado, mas a proteção de direito autoral de áudio gerado por IA varia por
+  país.

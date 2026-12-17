@@ -136,7 +136,7 @@ def collect_asset_rows(rules: dict) -> list[dict]:
                 "categoria": "musica",
                 "arquivo": path.relative_to(ROOT).as_posix(),
                 "quantidade": 1,
-                "autor": "Anuken",
+                "autor": default.get("author", "Anuken"),
                 "licenca": default["license"],
                 "origem": default["source"],
                 "status": default["status"],

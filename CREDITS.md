@@ -26,8 +26,10 @@ original não endossa nem mantém este fork.
 - O **código-fonte** do Orbital e os **recursos originais** do projeto
   (sprites, mapas, shaders, traduções, logo e conteúdo próprio do fork) são
   distribuídos sob a **GNU General Public License v3.0 (GPLv3)**.
-- A **trilha sonora** (16 faixas em `core/assets/music/`) foi composta
-  integralmente por Anuken e também está sob GPLv3.
+- A **trilha sonora** (19 faixas em `core/assets/music/`) é própria do Orbital,
+  gerada com Google Lyria 3 (Gemini) a partir dos prompts em
+  `docs/LYRIA_LOOPS.md` e `docs/LYRIA_ALL_MUSIC_PROMPTS.md`, e é distribuída sob
+  GPLv3 junto com o projeto. As faixas originais de Anuken foram substituídas.
 - Alguns **efeitos sonoros, fontes e ícones** vieram de projetos de terceiros e
   mantêm as suas próprias licenças. A GPLv3 **não** relicencia esses arquivos.
 - Consulte `LICENSE` e `THIRD_PARTY_LICENSES/GPL-3.0.txt` para o texto da GPLv3.
@@ -38,9 +40,9 @@ original não endossa nem mantém este fork.
 
 | Recurso | Origem | Licença |
 |---|---|---|
-| 39 efeitos sonoros (`core/assets/sounds/**/*.wav`) | Orbital contributors; síntese procedural original | MIT (`THIRD_PARTY_LICENSES/MIT-Original-Sounds.txt`) |
+| 40 efeitos sonoros (`core/assets/sounds/**/*.wav`, incluindo a sirene `loops/loopSiren.wav`) | Orbital contributors; síntese procedural original | MIT (`THIRD_PARTY_LICENSES/MIT-Original-Sounds.txt`) |
 | `sounds/explosions/blockExplodeExplosive.ogg` | Iwan "qubodup" Gabovitch | Domínio público; ver `manifest.csv` |
-| 165 efeitos sonoros herdados do Mindustry | Anuken e colaboradores; ver inventário por arquivo | GPL-3.0-or-later conforme `manifest.csv` |
+| 166 efeitos sonoros herdados do Mindustry | Anuken e colaboradores; ver inventário por arquivo | GPL-3.0-or-later conforme `manifest.csv` |
 | Fonte `font_jp.woff` | Noto Sans JP (Adobe) | SIL OFL 1.1 |
 | Fonte `monospace.woff` | Fira Code | SIL OFL 1.1 |
 | Fonte `tech.ttf` | Cozette Vector, Samhain e contribuidores | MIT |

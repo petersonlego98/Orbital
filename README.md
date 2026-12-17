@@ -336,11 +336,13 @@ Arc, Rhino, LWJGL, FreeType, lz4-java, Steamworks4j, JLine e o backend SDL.
 
 Os assets também têm origens distintas:
 
-- **Música:** todas as 16 faixas são de Anuken e estão sob GPLv3.
+- **Música:** as 19 faixas são próprias do Orbital, geradas com Google Lyria 3
+  (prompts em `docs/LYRIA_LOOPS.md` e `docs/LYRIA_ALL_MUSIC_PROMPTS.md`), e são
+  distribuídas sob GPLv3. Nenhuma faixa original do Mindustry permanece no jogo.
 - **Sprites, mapas, shaders e traduções:** GPLv3.
-- **Efeitos sonoros:** 165 arquivos OGG GPL-3.0-or-later de Anuken e
-  colaboradores, 39 WAV originais sintetizados para o Orbital sob MIT e 1 OGG
-  em domínio público (205 no total). Consulte o manifesto arquivo por arquivo.
+- **Efeitos sonoros:** 166 arquivos OGG GPL-3.0-or-later de Anuken e
+  colaboradores, 40 WAV originais sintetizados para o Orbital sob MIT e 1 OGG
+  em domínio público (207 no total). Consulte o manifesto arquivo por arquivo.
 - **Fontes:** Noto Sans JP e Fira Code (SIL OFL 1.1), Cozette e ProggyCleanTT
   (MIT) e a fonte de ícones Fontello/Bootstrap Icons.
 - **Ícones:** Font Awesome, Bootstrap Icons, Entypo, Zocial, Iconic, Elusive,

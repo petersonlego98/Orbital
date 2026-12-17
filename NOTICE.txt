@@ -10,7 +10,8 @@ Licenciado sob os termos da GNU General Public License v3.0 (GPLv3).
 Veja o arquivo LICENSE e o diretório THIRD_PARTY_LICENSES/ para detalhes.
 
 O código e os recursos originais do projeto estão sob GPLv3. A trilha sonora
-também é de Anuken e está sob GPLv3. Licenças de terceiros não são
+(19 faixas) é própria do Orbital, gerada com Google Lyria 3, e é distribuída
+sob GPLv3 junto com o projeto. Licenças de terceiros não são
 relicenciadas pela GPLv3. Os 39 sons antes declarados CC0 foram substituídos por
 novos WAV sintetizados para o Orbital sob MIT; os 165 efeitos GPL-3.0-or-later
 foram preservados. Um efeito atribuído a Iwan "qubodup" Gabovitch permanece em
