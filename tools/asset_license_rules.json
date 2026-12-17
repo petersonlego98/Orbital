@@ -438,5 +438,190 @@
     "license": "GPL-3.0-or-later",
     "source": "Mindustry/Orbital",
     "status": "OK"
+  },
+  "models": {
+    "_nota": "Cada arquivo de core/assets/models precisa de uma regra; aceita padroes com *. Arquivo sem regra fica REVISAR e falha o --check.",
+    "files": {
+      "portal.o3d": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "portal.png": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "artifact.o3d": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "ruin.o3d": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "drone.o3d": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "oct.o3d": {
+        "author": "Orbital (Tripo 3D) e Anuken/Mindustry (sprite)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "malign.o3d": {
+        "author": "Orbital (Tripo 3D) e Anuken/Mindustry (sprite)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "foreshadow.o3d": {
+        "author": "Orbital (Tripo 3D) e Anuken/Mindustry (sprite)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "swarmer.o3d": {
+        "author": "Orbital (Tripo 3D) e Anuken/Mindustry (sprite)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "oct.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "oct-brood.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "malign.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "foreshadow.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "swarmer.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "disperse.o3d": {
+        "author": "Orbital; sprite de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "disperse.png": {
+        "author": "Orbital; sprite de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "segment.o3d": {
+        "author": "Orbital; sprite de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "segment.png": {
+        "author": "Orbital; sprite de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "rock.o3d": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",
+        "status": "OK"
+      },
+      "rock-low.o3d": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",
+        "status": "OK"
+      },
+      "shard.o3d": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",
+        "status": "OK"
+      },
+      "sphere.o3d": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",
+        "status": "OK"
+      },
+      "detail-rock.png": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura procedural original de tools/texturas_batalha.py, sem fontes externas",
+        "status": "OK"
+      },
+      "detail-metal.png": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura procedural original de tools/texturas_batalha.py, sem fontes externas",
+        "status": "OK"
+      },
+      "fx.png": {
+        "author": "Orbital contributors",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura procedural original de tools/texturas_batalha.py, sem fontes externas",
+        "status": "OK"
+      },
+      "cargo.o3d": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
+        "status": "OK"
+      },
+      "depot.o3d": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
+        "status": "OK"
+      },
+      "pad.o3d": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
+        "status": "OK"
+      },
+      "voyage.png": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
+        "status": "OK"
+      },
+      "floor-*.png": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
+        "status": "OK"
+      }
+    }
   }
 }

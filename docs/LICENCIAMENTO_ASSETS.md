@@ -165,3 +165,17 @@ Detalhes em `docs/auditoria-licencas-2026-11.md`.
 - Observação: os termos do Google para o Lyria não reivindicam o conteúdo
   gerado, mas a proteção de direito autoral de áudio gerado por IA varia por
   país.
+
+### Atualização de 17/12/2026 — modelos 3D
+
+- `core/assets/models` entrou na auditoria (categoria `modelo3d`, 51 arquivos).
+  Cada arquivo precisa de uma regra em `models.files` de
+  `tools/asset_license_rules.json` (aceita `*`). Sem regra, o `--check` falha.
+- Malhas do Tripo 3D (portal, artifact, ruin, drone, oct, malign, foreshadow,
+  swarmer e a textura do portal): geradas pelo desenvolvedor no plano pago do
+  Tripo, que dá uso comercial e a posse do conteúdo. Distribuídas sob GPLv3.
+- Texturas das unidades, disperse, segment e a viagem de carga derivam dos
+  sprites GPL do jogo. Rochas, esfera, fragmento e texturas de relevo/efeitos
+  são procedurais.
+- Os `.glb` originais ficam em `/3d/` (fora do git por tamanho). Guarde-os com
+  o comprovante da assinatura do Tripo.

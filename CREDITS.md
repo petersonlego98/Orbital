@@ -43,6 +43,7 @@ original não endossa nem mantém este fork.
 | 40 efeitos sonoros (`core/assets/sounds/**/*.wav`, incluindo a sirene `loops/loopSiren.wav`) | Orbital contributors; síntese procedural original | MIT (`THIRD_PARTY_LICENSES/MIT-Original-Sounds.txt`) |
 | `sounds/explosions/blockExplodeExplosive.ogg` | Iwan "qubodup" Gabovitch | Domínio público; ver `manifest.csv` |
 | 166 efeitos sonoros herdados do Mindustry | Anuken e colaboradores; ver inventário por arquivo | GPL-3.0-or-later conforme `manifest.csv` |
+| Modelos 3D do Portal, Oct, Malign, Foreshadow, Swarmer, artefato, ruína e drone (`core/assets/models`) | Gerados pelo desenvolvedor no Tripo 3D (plano pago); texturas das unidades vêm dos sprites do jogo | GPL-3.0-or-later; ver `manifest.csv` |
 | Fonte `font_jp.woff` | Noto Sans JP (Adobe) | SIL OFL 1.1 |
 | Fonte `monospace.woff` | Fira Code | SIL OFL 1.1 |
 | Fonte `tech.ttf` | Cozette Vector, Samhain e contribuidores | MIT |

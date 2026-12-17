@@ -340,6 +340,9 @@ Os assets também têm origens distintas:
   (prompts em `docs/LYRIA_LOOPS.md` e `docs/LYRIA_ALL_MUSIC_PROMPTS.md`), e são
   distribuídas sob GPLv3. Nenhuma faixa original do Mindustry permanece no jogo.
 - **Sprites, mapas, shaders e traduções:** GPLv3.
+- **Modelos 3D (`core/assets/models`):** malhas próprias geradas no Tripo 3D
+  com plano pago, modelos derivados dos sprites do jogo e geometria procedural,
+  distribuídos sob GPLv3.
 - **Efeitos sonoros:** 166 arquivos OGG GPL-3.0-or-later de Anuken e
   colaboradores, 40 WAV originais sintetizados para o Orbital sob MIT e 1 OGG
   em domínio público (207 no total). Consulte o manifesto arquivo por arquivo.

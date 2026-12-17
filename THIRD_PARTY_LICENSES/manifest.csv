@@ -21,6 +21,57 @@ icone,core/assets/fonts/icon.ttf#mfglabs,1,MFG Labs,OFL-1.1,MFG Labs Icons,OK
 icone,core/assets/fonts/icon.ttf#zocial,3,Sam Collins,MIT,Zocial,OK
 icones-do-jogo,core/assets/icons/,3,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 maps,core/assets/maps/,209,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
+modelo3d,core/assets/models/artifact.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/cargo.o3d,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/depot.o3d,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/detail-metal.png,1,Orbital contributors,GPL-3.0-or-later,"Textura procedural original de tools/texturas_batalha.py, sem fontes externas",OK
+modelo3d,core/assets/models/detail-rock.png,1,Orbital contributors,GPL-3.0-or-later,"Textura procedural original de tools/texturas_batalha.py, sem fontes externas",OK
+modelo3d,core/assets/models/disperse.o3d,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
+modelo3d,core/assets/models/disperse.png,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
+modelo3d,core/assets/models/drone.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/floor-arkyic-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-beryllic-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-carbon-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-crater-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-crystal-floor.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-crystalline-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-dacite.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-dense-red-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-dirt.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-ferric-craters.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-ferric-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-grass.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-hotrock.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-ice.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-red-ice.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-red-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-sand-floor.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-shallow-water.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-snow.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-yellow-stone-plates.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/floor-yellow-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/foreshadow.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/foreshadow.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
+modelo3d,core/assets/models/fx.png,1,Orbital contributors,GPL-3.0-or-later,"Textura procedural original de tools/texturas_batalha.py, sem fontes externas",OK
+modelo3d,core/assets/models/malign.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/malign.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
+modelo3d,core/assets/models/oct-brood.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
+modelo3d,core/assets/models/oct.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/oct.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
+modelo3d,core/assets/models/pad.o3d,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
+modelo3d,core/assets/models/portal.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/portal.png,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/rock-low.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
+modelo3d,core/assets/models/rock.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
+modelo3d,core/assets/models/ruin.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/segment.o3d,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
+modelo3d,core/assets/models/segment.png,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
+modelo3d,core/assets/models/shard.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
+modelo3d,core/assets/models/sphere.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
+modelo3d,core/assets/models/swarmer.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
+modelo3d,core/assets/models/swarmer.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
+modelo3d,core/assets/models/voyage.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
 musica,core/assets/music/boss1.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 musica,core/assets/music/boss2.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 musica,core/assets/music/broodmother.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK

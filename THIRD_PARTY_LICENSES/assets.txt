@@ -9,6 +9,8 @@ RESUMO
 - Musica (core/assets/music): 19 faixas proprias do Orbital, geradas com
   Google Lyria 3 -> GPLv3.
 - Sprites, mapas, shaders, cubemaps e traducoes: GPLv3.
+- Modelos 3D (core/assets/models): malhas proprias geradas no Tripo 3D (plano
+  pago), derivados dos sprites do jogo e geometria procedural -> GPLv3.
 - Efeitos sonoros: 166 arquivos OGG GPL-3.0-or-later, 1 arquivo OGG em dominio
   publico e 40 WAV originais do Orbital sob MIT (207 no total). Consulte o
   manifesto; a GPLv3 nao relicencia materiais externos.
@@ -77,6 +79,32 @@ staging local e não fazem parte do inventário nem da distribuição.
 
 A geração dos novos arquivos não altera os sons que permanecem GPLv3. Não há
 sons CC0 listados no manifesto após a migração.
+
+================================================================================
+3A. MODELOS 3D (core/assets/models) - GPLv3
+================================================================================
+Os 51 arquivos de core/assets/models sao usados na batalha 3D do Portal, na
+previa do universo e na viagem de carga. Origem por grupo (detalhe por arquivo
+no manifest.csv, categoria "modelo3d"):
+
+- Tripo 3D: portal, artifact, ruin e drone (.o3d) e a textura portal.png;
+  e as malhas de oct, malign, foreshadow e swarmer. Gerados pelo
+  desenvolvedor no Tripo 3D com plano pago, que da uso comercial e a posse do
+  conteudo gerado. As malhas foram reduzidas e convertidas por
+  tools/tripo_para_sprite.py e tools/modelos_para_jogo.py. Os .glb de origem
+  ficam fora do repositorio (pasta /3d/, ignorada por tamanho).
+- Sprites do jogo (Anuken/Mindustry, GPLv3): as texturas oct, oct-brood,
+  malign, foreshadow e swarmer sao os sprites das unidades projetados sobre a
+  malha; disperse e segment sao extrusoes 3D dos sprites; cargo, depot, pad,
+  voyage.png e floor-*.png saem dos sprites de blocos e pisos
+  (tools/modelos_viagem.py).
+- Procedural do Orbital: rock, rock-low, shard e sphere (Blender, em
+  tools/modelos_para_jogo.py) e detail-rock, detail-metal e fx
+  (tools/texturas_batalha.py), sem fontes externas.
+
+Tudo e distribuido sob GPLv3 junto com o projeto. Um modelo novo so passa no
+`python tools/audit_assets.py --check` depois de ganhar regra em
+tools/asset_license_rules.json (chave "models").
 
 ================================================================================
 4. FONTES - LICENCAS DE TERCEIROS

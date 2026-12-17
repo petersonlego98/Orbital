@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fnmatch
 import json
 import os
 import sys
@@ -140,6 +141,28 @@ def collect_asset_rows(rules: dict) -> list[dict]:
                 "licenca": default["license"],
                 "origem": default["source"],
                 "status": default["status"],
+            })
+
+    # Modelos 3D e texturas da batalha/viagem 3D
+    models_dir = ROOT / "core" / "assets" / "models"
+    model_rules = rules.get("models", {}).get("files", {})
+    if models_dir.is_dir():
+        for path in sorted(models_dir.iterdir()):
+            if not path.is_file():
+                continue
+            rule = model_rules.get(path.name) or next(
+                (r for pattern, r in model_rules.items() if fnmatch.fnmatch(path.name, pattern)), None)
+            if rule is None:
+                rule = {"author": "-", "license": "REVISAR",
+                        "source": "Modelo sem regra em tools/asset_license_rules.json", "status": "REVISAR"}
+            rows.append({
+                "categoria": "modelo3d",
+                "arquivo": path.relative_to(ROOT).as_posix(),
+                "quantidade": 1,
+                "autor": rule["author"],
+                "licenca": rule["license"],
+                "origem": rule["source"],
+                "status": rule["status"],
             })
 
     # Efeitos sonoros
