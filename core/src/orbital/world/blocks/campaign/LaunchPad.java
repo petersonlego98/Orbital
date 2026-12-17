@@ -20,6 +20,7 @@ import orbital.game.ExpeditionClock;
 import orbital.game.LaunchPadProgression;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.graphics.g3d.SectorFlight;
 import orbital.logic.*;
 import orbital.type.*;
 import orbital.ui.*;
@@ -158,7 +159,7 @@ public class LaunchPad extends Block{
                 LaunchPayload entity = LaunchPayload.create();
                 items.each((item, amount) -> entity.stacks.add(new ItemStack(item, amount)));
                 entity.set(this);
-                entity.lifetime(120f);
+                entity.lifetime(190f);
                 entity.team(team);
                 entity.add();
                 Fx.launchPod.at(this);
@@ -224,6 +225,13 @@ public class LaunchPad extends Block{
                 });
                 deselect();
             }).size(40f);
+
+            //both pads are called "Expedição" in the build menu, so the advanced one launches the
+            //expedition as well instead of looking like it does nothing
+            table.button("Expedição", Icon.upOpen, Styles.cleart, () -> {
+                deselect();
+                ExpeditionClock.launchExpedition(state.rules.sector);
+            }).size(150f, 44f).padLeft(4f);
         }
 
         @Override
@@ -252,62 +260,10 @@ public class LaunchPad extends Block{
         @Import float x,y;
 
         Seq<ItemStack> stacks = new Seq<>();
-        transient Interval in = new Interval();
 
         @Override
         public void draw(){
-            float alpha = fout(Interp.pow5Out);
-            float scale = (1f - alpha) * 1.3f + 1f;
-            float cx = cx(), cy = cy();
-            float rotation = fin() * (130f + Mathf.randomSeedRange(id(), 50f));
-
-            Draw.z(Layer.effect + 0.001f);
-
-            Draw.color(Pal.engine);
-
-            float rad = 0.2f + fslope();
-
-            Fill.light(cx, cy, 10, 25f * (rad + scale-1f), Tmp.c2.set(Pal.engine).a(alpha), Tmp.c1.set(Pal.engine).a(0f));
-
-            Draw.alpha(alpha);
-            for(int i = 0; i < 4; i++){
-                Drawf.tri(cx, cy, 6f, 40f * (rad + scale-1f), i * 90f + rotation);
-            }
-
-            Draw.color();
-
-            Draw.z(Layer.weather - 1);
-
-            TextureRegion region = blockOn() instanceof orbital.world.blocks.campaign.LaunchPad p ? p.podRegion : Core.atlas.find("launchpod");
-            scale *= region.scl();
-            float rw = region.width * scale, rh = region.height * scale;
-
-            Draw.alpha(alpha);
-            Draw.rect(region, cx, cy, rw, rh, rotation);
-
-            Tmp.v1.trns(225f, fin(Interp.pow3In) * 250f);
-
-            Draw.z(Layer.flyingUnit + 1);
-            Draw.color(0, 0, 0, 0.22f * alpha);
-            Draw.rect(region, cx + Tmp.v1.x, cy + Tmp.v1.y, rw, rh, rotation);
-
-            Draw.reset();
-        }
-
-        float cx(){
-            return x + fin(Interp.pow2In) * (12f + Mathf.randomSeedRange(id() + 3, 4f));
-        }
-
-        float cy(){
-            return y + fin(Interp.pow5In) * (100f + Mathf.randomSeedRange(id() + 2, 30f));
-        }
-
-        @Override
-        public void update(){
-            float r = 3f;
-            if(in.get(4f - fin()*2f)){
-                Fx.rocketSmoke.at(cx() + Mathf.range(r), cy() + Mathf.range(r), fin());
-            }
+            SectorFlight.draw(x, y, fin(), false, 0.82f, id());
         }
 
         @Override

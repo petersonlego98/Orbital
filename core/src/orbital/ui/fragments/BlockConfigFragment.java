@@ -88,6 +88,16 @@ public class BlockConfigFragment{
                     hideConfig();
                 }else{
                     selected.updateTableAlign(table);
+                    //a wide panel of a building near the edge must stay readable on a narrow phone
+                    //(once the building itself is panned off the screen, its panel leaves with it)
+                    var at = Core.input.mouseScreen(selected.x, selected.y);
+                    if(at.x >= 0f && at.y >= 0f && at.x <= Core.scene.getWidth() && at.y <= Core.scene.getHeight()){
+                        float sw = Core.scene.getWidth() - Core.scene.marginLeft - Core.scene.marginRight;
+                        float sh = Core.scene.getHeight() - Core.scene.marginBottom - Core.scene.marginTop;
+                        table.x = Math.max(0f, Math.min(table.x, sw - table.getWidth()));
+                        float floor = ui.hudfrag == null ? 0f : ui.hudfrag.commandTabletTop(table.x, table.x + table.getWidth());
+                        table.y = Math.max(0f, Math.min(Math.max(table.y, floor), sh - table.getHeight()));
+                    }
                 }
             });
         }

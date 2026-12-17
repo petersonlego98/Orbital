@@ -21,6 +21,11 @@ public class Models3D{
         return loaded.get("portal", () -> with(new Model3D("portal", "portal", false), Surface.relic));
     }
 
+    /** Ship and buildings of the cargo trips; they share one palette whose saturated cells are lamps. */
+    public static Model3D voyage(String name){
+        return loaded.get(name, () -> with(new Model3D(name, "voyage", false), Surface.hull));
+    }
+
     /** A model that came without texture; the caller's tint gives it its colour. */
     public static Model3D plain(String name){
         return plain(name, Surface.metal);

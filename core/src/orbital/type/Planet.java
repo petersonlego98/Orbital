@@ -556,7 +556,17 @@ public class Planet extends UnlockableContent{
         Shaders.atmosphere.bind();
         Shaders.atmosphere.apply();
 
+        //up close the lens is inside the shell, which would be cut by the near plane: draw its far side instead
+        boolean inside = cam.position.dst(position) < radius * 1.65f;
+        if(inside){
+            Gl.disable(Gl.depthTest);
+            Gl.cullFace(Gl.front);
+        }
         atmosphere.render(Shaders.atmosphere, Gl.triangles);
+        if(inside){
+            Gl.cullFace(Gl.back);
+            Gl.enable(Gl.depthTest);
+        }
 
         Blending.normal.apply();
 

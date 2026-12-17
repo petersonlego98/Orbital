@@ -52,6 +52,28 @@ class ProjectileTickIntegrationTest{
     }
 
     @Test
+    void partialBatchesMoveOnceAndReleaseAfterAShrinkingWave(){
+        assumeTrue(OrbitalEngine.parallelCapable());
+        int size = 2049;
+        Bullet[] wave = new Bullet[size];
+        for(int i = 0; i < size; i++){
+            wave[i] = bullet();
+            wave[i].vel().x = i + 1;
+        }
+        ProjectileTick.tick();
+        assertEquals(size, ProjectileTick.lastEngagedBullets);
+        for(int i = 0; i < size; i++){
+            assertEquals(101f + i, wave[i].x(), 0.001f);
+            if(i > 0) wave[i].justSpawned(true);
+        }
+        ProjectileTick.overrideThreshold(256);
+        ProjectileTick.tick();
+        assertEquals(1, ProjectileTick.lastEligibleBullets);
+        assertFalse(ProjectileTick.lastEngaged);
+        for(Bullet b : wave) assertFalse(b.engineMoved());
+    }
+
+    @Test
     void aBulletMovesExactlyOncePerTick(){
         assumeTrue(OrbitalEngine.parallelCapable(), "this machine cannot run the engine pool");
         Bullet bullet = bullet();

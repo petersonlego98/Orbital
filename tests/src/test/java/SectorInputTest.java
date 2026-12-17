@@ -16,8 +16,11 @@ public class SectorInputTest{
 
         assertTrue(source.contains("}else if(state.rules.sector != null){"),
             "dragging the camera must not move the unit in a sector");
-        assertTrue(source.contains("}else if(state.rules.sector == null){"),
-            "the camera must not follow the unit in a sector");
+        //the camera only follows while the stick steers, and never against a hand-moved camera
+        assertFalse(source.contains("}else if(state.rules.sector == null){"),
+            "a stick-steered ship must not fly out of view in a sector");
+        assertTrue(source.contains("if(!releaseHeldCamera(unit)) return;"),
+            "a camera dragged by hand must not be pulled back by the follow");
         assertFalse(source.contains("Call.unitControl("),
             "tapping must not possess units: double-tap possession is disabled");
     }

@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class SpirvCompilationTest{
     private static final String SIMPLE_VERTEX = "void main(){ gl_Position = vec4(0.0); }";
     private static final String SIMPLE_FRAGMENT = "void main(){}";
+    /** Fragments that Shaders.init() joins with surface-noise.glsl and pairs with lunar.vert. */
+    private static final Set<String> SURFACE_FRAGMENTS = Set.of("lunar.frag", "worldsurface.frag", "cloudshell.frag", "ring3d.frag", "blackhole.frag");
 
     @Test
     void nativeCompilerIsAvailable(){
@@ -67,11 +69,13 @@ class SpirvCompilationTest{
             String name = path.getFileName().toString();
             boolean vertex = name.endsWith(".vert");
             String source = Files.readString(path);
+            boolean surface = SURFACE_FRAGMENTS.contains(name);
+            if(surface) source = Files.readString(dir.resolve("surface-noise.glsl")) + "\n" + source;
             String companion;
             if(vertex){
                 companion = SIMPLE_FRAGMENT;
             }else{
-                Path paired = vertexByBase.get(name.substring(0, name.length() - 5));
+                Path paired = vertexByBase.get(surface ? "lunar" : name.substring(0, name.length() - 5));
                 companion = paired != null && Files.exists(paired)
                     ? Files.readString(paired) : Files.readString(dir.resolve("screenspace.vert"));
             }

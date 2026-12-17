@@ -269,7 +269,7 @@ public abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, T
     public double sense(LAccess sensor){
         return switch(sensor){
             case totalItems -> stack().amount;
-            case itemCapacity -> type.itemCapacity;
+            case itemCapacity -> itemCapacity();
             case rotation -> rotation;
             case health -> health;
             case shield -> shield;
@@ -421,7 +421,7 @@ public abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, T
     public void setProp(UnlockableContent content, double value){
         if(content instanceof Item item){
             stack.item = item;
-            stack.amount = Mathf.clamp((int)value, 0, type.itemCapacity);
+            stack.amount = Mathf.clamp((int)value, 0, itemCapacity());
         }
         if(content instanceof StatusEffect effect){
             setDuration(effect, (float)value * 60f);
@@ -454,7 +454,8 @@ public abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, T
 
     @Override
     public int itemCapacity(){
-        return type.itemCapacity;
+        //cargo bays (container/vault storage modules) add room on top of the hull's own
+        return type.itemCapacity + this.<Unit>self().storageItemBonus();
     }
 
     @Override

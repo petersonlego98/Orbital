@@ -100,6 +100,11 @@ do veio oscilando ~45% entre frames a 1,5s de distância.
 **Atualização em 9 de dezembro de 2026 (22):** pulso dos petrônios mais lento (respiração
 em vez de piscada rápida) e bordas nunca desenhadas sobre construções — o núcleo nasce no
 centro do veio, e a borda aditiva por cima dele fazia o núcleo parecer piscar junto.
+**Atualização em 15 de dezembro de 2026 (23):** toque, câmera e nave (§3.20) — uma construção só
+responde ao toque nos próprios tiles (`InputHandler.tapBuilding`); arrastar o mapa é 1:1 desde o
+primeiro pixel, a pinça dá zoom na hora ancorado entre os dedos, há inércia curta, a roda dá zoom
+para o cursor e a câmera seguidora não briga com o arrasto manual; controlar/soltar a nave e o modo
+de movimento ficam só na linha **NAVE** do tablet de comando, agora nos dois layouts.
 **Escopo:** controles de toque para Android, controle físico (gamepad), teclas numéricas dos
 módulos, escolha de arma para atirar e regra de mira automática/manual.
 **Rótulos:** **[FATO]** = verificado no código, com arquivo/linha; **[IMPLEMENTADO]** = entregue
@@ -618,8 +623,9 @@ curso fica **travado** depois do despacho e cada parada é consumida na ordem. N
 presentes no Orbital (`Mover`, `paradas`) e os sprites e o HUD permanecem os mesmos.
 
 **[FATO]** São alvos válidos **módulos caídos, unidades aliadas, construções, minérios e líquidos**:
-`destinationFor` devolve o centro do alvo ou `null` para terreno vazio. Um toque sem alvo não cria
-parada: a própria dica mostra `testfeatures.move.invalid` por 2 s. A prévia de tempo e distância
+`destinationFor` devolve o centro do alvo ou `null` para terreno vazio. No toque com **MOVER**
+armado, o terreno vazio também serve: a nave voa até o ponto tocado, e uma construção tocada é o
+destino, não abre o próprio painel. Só um toque fora do mapa mostra `testfeatures.move.invalid`. A prévia de tempo e distância
 só aparece com o cursor sobre um alvo válido.
 
 **[FATO]** A mira (`Lines.circle` + quatro traços) desenhada em `HudFragment` ficou exclusiva do
@@ -713,17 +719,30 @@ o feixe e a perfuratriz montada mina a área real do bloco
 
 ### 3.15 Preferência de layout da interface e aviso de melhorias (06/12/2026)
 
-**[FATO]** `core/UiLayoutPreference.java` guarda a chave `uilayout` com três
-valores: `auto` (detecção do launcher por ABI), `arm` (interface de toque/retrato)
-e `x86` (interface desktop). `apply()` roda em `Vars.loadSettings()` antes de
-`Vars.mobile` ser resolvido; os modos explícitos forçam `Vars.desktopUI` e
-`Vars.testMobile` correspondentes. A troca **exige reinício**, pois HUD e menu são
-construídos uma vez. A orientação do Android **segue** esse valor
-(`UiLayoutPreference.isLandscape`): `arm` é retrato e `x86` é paisagem,
-ignorando a ABI do aparelho; `auto` segue a detecção por ABI (ARM retrato,
-x86 paisagem). A Batalha Real 8x8 é a exceção e força paisagem. A opção fica
-em Configurações → Gráficos Avançados (`setting.uilayout.*` nos bundles); a
-antiga opção "Travar panorama" foi removida.
+**[FATO]** `core/UiLayoutPreference.java` guarda a chave `uilayout` com quatro
+valores: `auto` (detecção do launcher por ABI), `arm` (**Vertical**, toque),
+`landscape` (**Horizontal**, toque) e `x86` (**Desktop**). `apply()` roda em
+`Vars.loadSettings()` antes de `Vars.mobile` ser resolvido e define
+`Vars.desktopUI`/`Vars.testMobile`.
+
+**[FATO]** Vertical e Horizontal usam a mesma interface de toque e **trocam na hora**:
+a tela gira e o HUD se reorganiza (`HudFragment.compactWide()` segue o formato real da
+tela). Entrar ou sair do Desktop **exige reinício**; até lá a tela não gira
+(`requiresRestart`), para a interface antiga nunca aparecer na orientação da nova.
+
+| | Vertical | Horizontal |
+|---|---|---|
+| CONSTR / PESQ / CANC / OK | empilhados à esquerda, pesquisa no canto de baixo | uma linha no canto superior direito |
+| Recursos do núcleo | canto superior direito, empilhados | na mesma linha das ações |
+| Analógico | polegar direito | polegar esquerdo, com o tablet de comando no direito |
+| Barra de módulos | faixa na largura toda | entre o analógico e o tablet |
+| Catálogo de construções | categorias em cima dos blocos | categorias em coluna ao lado |
+| Módulos da unidade | encaixes e catálogo em telas separadas | lado a lado |
+| Menu principal | duas linhas de botões | uma linha |
+
+A Batalha Real 8x8 continua sempre em paisagem com o HUD próprio. Depois de girar,
+`AndroidLauncher.onConfigurationChanged` esconde de novo a barra de navegação. A opção
+fica em Configurações → Gráficos Avançados (`setting.uilayout.*` nos bundles).
 
 **[FATO]** A escala de DPI passou a ser automática mandatória (`Vars.java`): o
 valor manual antigo não prevalece, e o fallback fixo só aparece quando não há
@@ -816,18 +835,61 @@ setor desenhava a própria malha de asteroide do planeta; sem ele, resta o fundo
 faz uma varredura por componentes conectados de piso rochoso e falha se qualquer ilha ficar sem
 minério; também verifica que `planetBackground` é nulo.
 
+### 3.19 Módulos de armazenamento e fábrica que explica por que parou (15/12/2026)
+
+**[FATO]** Duas novas categorias de suporte, no fim de `SupportModuleCategory` (nada é salvo por
+ordinal): `cargo` (`container`, `vault`) e `tank` (`liquid-container`, `liquid-tank`). São
+**internas** (`internal()`): ficam dentro do casco, sem âncora dorsal, sem desenho no casco e fora
+das checagens de silhueta e sobreposição. Por isso **toda unidade** leva um compartimento de cada,
+inclusive mono, flare e poly, que não têm âncoras de suporte. Os blocos continuam construíveis
+(não são `moduleOnly`); `ResearchDialog` e `UpgradeAvailability` os incluem por `isStorage` para
+subir o nível do módulo.
+
+**[FATO]** Carga: `StorageModuleAbility.itemBonus` = 20% do `itemCapacity` do bloco ×
+`ModuleLevels.capacity(nível)` (contêiner +60, cofre +200 no nível 1). Entra em
+`UnitComp.itemCapacity()` via `WeaponsComp.storageItemBonus()`, o número que mineração, coleta,
+depósito, sensor de lógica e `CargoAI` já usam. Conta mesmo com o módulo desligado. Ao remover,
+`removeSupportMount` corta a pilha para a nova capacidade (o excesso some; nada é duplicado).
+
+**[DECISÃO]** Líquido: o compartimento guarda 25% do `liquidCapacity` do bloco × nível (175 no
+contêiner de líquido, 450 no tanque). A cada 10 ticks, ligado e no servidor/jogo local:
+1) abastece o pool de líquido do casco (`ModuleSupply`) se for o mesmo líquido, mantendo `wave`,
+`tsunami` e refrigerantes; 2) descarrega na construção aliada mais próxima que **consome** esse
+líquido (alcance 92/108); 3) enche a partir da construção aliada que **produz ou guarda** líquido
+sem consumi-lo (tanque, contêiner, roteador, cano, bomba). Uma linha da cor do líquido mostra a
+mangueira. O núcleo guarda líquido e também serve de fonte.
+
+**[FATO]** Os módulos de todas as unidades (torres, armas combinadas, paredes, suportes e
+compartimentos, com o líquido guardado) são salvos com o setor pelo bloco extra `unit-modules`
+(`game/UnitModulesSave`, JSON por nome e id da unidade). Versões sem esse bloco o ignoram e abrem o
+save; um módulo que não existe mais é descartado e os outros ficam.
+
+**[PENDÊNCIA]** Unidades transportadas como carga (dentro de outra unidade ou construção) voltam sem
+módulos, e não há pacote de rede para módulos de suporte (etapa A2): num cliente de multiplayer o
+bônus de carga não vale no servidor.
+
+**[FATO]** `UnitFactory` mostra no painel e no `display` o motivo de estar parada
+(`stallReason`): sem plano, nada pesquisado, banida, atraso do mapa, limite `x/y`, saída
+bloqueada, desligada, sem energia ou itens faltando com quantidades. O limite por tipo agora é
+núcleos + `unitCapPerLevel` (4) × nível de cada fábrica aérea (`UnitFactory.levelCapBonus`).
+Unidades voadoras saem por cima de bloco sólido ou de outra fábrica na frente da saída
+(`UnitBlock.moveOutPayload`), e a evolução da linha não destrói unidades acima do limite.
+A `ship-fabricator` nivelada (oculta) ficou configurável: antes voltava sempre ao plano 0.
+
 ---
 
 ## 4. Como o jogador usa
 
 | Ação | Toque (Android) | Teclado/mouse | Controle físico |
 |---|---|---|---|
-| Mover a nave | stick analógico (canto inferior direito) | WASD | analógico esquerdo / d-pad |
-| Ordenar rota no Novidades | nave → **Mover** → tocar paradas → **Mover** | nave → **Mover** → cliques → **Mover** | — |
-| Ordenar mineral da mina | faixa/tablet → **Minar** → escolher minério ou "todos" | igual, pelo tablet de comando | — |
+| Mover a nave | tocar a nave → **MOVER** → tocar o destino (setores e Novidades); arrastar o mapa nos outros modos; stick analógico só na Batalha Real 8x8 | WASD | analógico esquerdo / d-pad |
+| Assumir / soltar a nave | tocar a unidade aliada → **CONTROLAR**; sem nave, **CONTROLAR** no canto inferior esquerdo; tocar a própria nave → **SOLTAR** | tablet → linha **NAVE** → **CONTROLAR** / **SOLTAR** (ou Ctrl+clique para assumir) | — |
+| Ordenar rota (Novidades e setores) | tocar a nave → **MOVER** → tocar o destino | tablet → **NAVE** → **MOVER** → clicar o destino | — |
+| Ordenar mineral da mina | faixa da unidade → **Minar** → escolher minério ou "todos" | pelo tablet de comando | — |
 | Trocar layout da interface | Configurações → Gráficos → **Layout da UI** → reiniciar | igual | — |
-| Mover o mapa | arrastar em qualquer lugar | arrastar com botão do meio / setas com pan | — |
-| Afastar até ver o setor inteiro | pinça / scroll | scroll | — |
+| Mover o mapa | arrastar em qualquer lugar (1:1, com inércia curta) | segurar o botão de pan e arrastar (1:1) / setas | — |
+| Afastar até ver o setor inteiro | pinça (ancorada entre os dedos) / scroll | scroll (para o cursor) | — |
+| Voltar a câmera para a nave | **CENTRAR** no canto inferior esquerdo ou na faixa da nave | **CENTRAR** ou WASD | — |
 | Escolher o módulo que atira | tocar a célula numerada da faixa (estrela) | tecla numérica do módulo | — |
 | Voltar a atirar com todos | tocar a mesma célula / tecla outra vez | idem | — |
 | Mira manual | arrastar no mapa / mirar e tocar | mouse | analógico direito |
@@ -849,9 +911,8 @@ esquerdo abre o catálogo de construções (`BuildCatalogDialog`), com filtros p
 
 **Configurações → Controles** (`KeybindDialog`) tem duas partes:
 
-1. **Controles do Orbital** — três interruptores no topo (trabalham só com toque):
-   - **Direção analógica** (`analogstick`): mostra/oculta o stick. Desligado, o controle
-     original de arrastar o mapa é o único.
+1. **Controles do Orbital** — dois interruptores no topo (trabalham só com toque). O stick
+   de movimento não tem interruptor: existe só na Batalha Real 8x8, onde é o único jeito de voar.
    - **Teclas numéricas dos módulos** (`module-hotkeys`): liga/desliga as teclas `num1..num0`.
    - **Controle de jogo** (`gamepad`): chave geral; desligada, nenhuma tecla ou eixo de
      controle chega ao jogo (`ControllerInput.enabled()`).
@@ -863,6 +924,72 @@ esquerdo abre o catálogo de construções (`BuildCatalogDialog`), com filtros p
 **[FATO]** A chave de fogo do controle é rebindable e continua sendo lida junto de todas as
 grafias do Arc (`ControllerInput.firing()` testa `Binding.controllerFire` antes dos
 `KeyCode` brutos), então mudar no menu tem efeito.
+
+---
+
+### 3.20 Toque, câmera e controle da nave (15/12/2026)
+
+**Toque em construção.** **[FATO]** A causa do "não clico na construção e ela responde clicando no
+mapa" estava em `InputHandler`: (1) `nearbyConfigurable()` procurava a construção configurável mais
+próxima num quadrado de 9×9 tiles em volta do toque — e o centro da busca estava errado, porque
+passava coordenadas de **mundo** para `tileX()`, que converte coordenadas de **tela**; (2)
+`buildingAtVisual()` aceitava o toque até 1 tile fora da área da construção (7 tiles na broca
+planetária); (3) `tileTapped(null)` caía nesse fallback em qualquer toque no vazio. Agora o teste de
+acerto é um só, `InputHandler.tapBuilding(worldx, worldy)` (tiles da própria construção, sem margem,
+`CameraGestures.onFootprint`), e a resposta continua em `InputHandler.tileTapped(build)` — `null`
+fecha os painéis. Um toque no vazio com painel aberto só fecha o painel; sem painel, o mapa faz o de
+sempre. Com uma ordem armada no tablet, o toque é do tablet (`MobileInput.tap` não abre construção
+por baixo). No layout x86 com tela de toque (BlueStacks), a construção responde ao **soltar** o dedo
+(`DesktopInput.tap`), não ao encostar — arrastar o mapa começando em cima dela não abre mais o painel.
+
+**Atraso.** **[FATO]** O `GestureDetector` do Arc dispara o toque no soltar, sem esperar um segundo
+toque, e o toque longo (0,3 s) não engole o toque curto (retorna `false`). As fontes de atraso eram:
+
+| Fonte | Antes | Depois |
+|---|---|---|
+| Arrasto do mapa | os primeiros 20 px do dedo (quadrado de toque) eram descartados, o mapa ficava 20 px atrás do dedo o arrasto todo | 1:1 desde o ponto do toque (`InputHandler.dragDelta`) |
+| Zoom por pinça / roda | suavização do `Renderer` (lerp 0,1 por quadro, ~0,5 s até 95%) | aplicado no mesmo quadro (`Renderer.setScaleImmediate`) |
+| Câmera seguindo a nave no stick (§3.1) | lerp 0,25 por quadro ao sair da caixa | move exatamente o excesso (`CameraGestures.followBox`) |
+| Câmera da Batalha Real | lerp 0,25 por quadro até a nave | travada na nave enquanto o stick dirige |
+| Stick analógico | sem zona morta nem rampa (linear) | sem mudança |
+
+O controle original "a nave persegue o centro da câmera" (§2.1) continua como estava para quem
+desliga o stick.
+
+**Câmera.** Pinça ancorada no ponto entre os dedos e que também move o mapa com os dois dedos
+(`InputHandler.pinch`); passar de dois dedos para um não pula (`pinchStop` reinicia a medida do
+arrasto); inércia leve: 60% da velocidade do dedo, decaimento com constante de 0,1 s, parada abaixo
+de 8 unidades/s, limitada a 2,5 telas/s, e qualquer toque novo a para na hora; a câmera fica sobre o
+mapa com ¼ de tela de margem (`clampCamera`); os limites de zoom são os do `Renderer` (o mínimo mostra
+o setor inteiro). Arrastar ou pinçar marca `cameraHeld`: a câmera seguidora não puxa de volta até o
+stick ser tocado de novo, o botão **CENTRAR** ser usado, ou a nave sair da tela sem outro dedo no mapa.
+Nos setores do Mapa Estelar a câmera segue a nave só enquanto o stick dirige. No desktop/x86: roda dá
+zoom para o cursor (e solta a câmera da nave, como um arrasto; WASD volta a seguir), o botão de pan
+agarra o mapa 1:1, as setas andam a mesma fração da tela em qualquer zoom, e a pinça do BlueStacks usa
+o mesmo código do Android. A opção "câmera suave" continua valendo para o seguir da nave no desktop.
+
+**Controle da nave no tablet.** Inventário das entradas antes: FIXA e MOVER ao lado do minimapa
+(clássico); CONTROLAR e MOVER no cabeçalho da faixa de módulos (compacto); botão Mover no cabeçalho
+do painel do Novidades; "Assumir controle" no painel do Novidades; botão de controle por grupo no
+tablet; Ctrl+clique (desktop); stick só no HUD clássico; interruptor do stick só no menu Controles.
+Agora o tablet de comando aparece nos **dois** layouts e tem, mesmo recolhido, a linha **NAVE**
+(`UnitCommandTablet.updateShipBar`), só com os botões que valem no momento (alvo de toque 52×62):
+
+| Botão | Faz | Aparece quando |
+|---|---|---|
+| CONTROLAR | assume a unidade selecionada no mapa (faixa aberta) ou, sem nave, a que espera no núcleo / a mais próxima; no Novidades captura a nave mais próxima, boss incluído | há candidata |
+| SOLTAR | `Call.unitClear`: a nave volta para a IA e o jogador renasce no núcleo | pilota uma nave que não nasceu do núcleo |
+| MOVER | arma a rota da própria nave (toque no destino); com câmera fixa e aliado selecionado, a ordem de mover dele | Novidades/setores, ou câmera fixa com seleção |
+| FIXA | liga/desliga a câmera fixa | fora do Novidades |
+| ANALÓG | mostra/oculta o stick (mesma chave do menu Controles) | toque, fora do Novidades |
+| CENTRAR | volta a câmera para a nave e reativa o seguir | jogador vivo |
+
+Saíram do resto do HUD: FIXA/MOVER do minimapa, CONTROLAR da faixa compacta, o Mover do cabeçalho do
+Novidades e "Assumir controle" do painel do Novidades. A faixa compacta mantém MOVER só para unidade
+aliada selecionada (ordem de unidade, não da nave) e MINA. O Ctrl+clique continua como atalho de
+teclado. O stick saiu da camada clássica: aparece no canto inferior direito nos dois layouts enquanto
+há nave pilotada, e a pilha da direita (tablet + painel do Novidades) sobe 156 unidades para não
+cobri-lo; com a faixa compacta de módulos aberta, stick e pilha sobem acima dela.
 
 ---
 
@@ -945,10 +1072,10 @@ com predicado).
 | `core/src/orbital/ui/fragments/HudFragment.java` | stick, badges, escolha por toque (estrela), tooltips |
 | `core/src/orbital/ui/dialogs/TurretLoadoutDialog.java` | botão de mira por arma instalada |
 | `core/assets/bundles/bundle*.properties` | `module.toggle`, `module.select`, `module.hint.key`, `module.hint.select`, `module.hud.selected/silent/all`, `module.aim.*` |
-| `core/src/orbital/ui/dialogs/KeybindDialog.java` | seção "Controles do Orbital" com os 3 interruptores; `analogKey`, `moduleHotkeysKey`, `controllerKey` |
+| `core/src/orbital/ui/dialogs/KeybindDialog.java` | seção "Controles do Orbital" com os 2 interruptores; `moduleHotkeysKey`, `controllerKey` |
 | `core/src/orbital/ui/dialogs/SettingsMenuDialog.java` | Controles visível no Android também |
 | `tests/src/test/java/ControlsMenuTest.java` | **novo** — rótulos dos bundles e a chave do gamepad |
-| `core/assets/bundles/bundle*.properties` | `module.toggle`, `module.hint.key`, `module.aim.*`, `controls.orbital.*`, `setting.analogstick/module-hotkeys/gamepad`, `category.modules/gamepad`, `keybind.module_toggle_*`, `keybind.controller_fire` |
+| `core/assets/bundles/bundle*.properties` | `module.toggle`, `module.hint.key`, `module.aim.*`, `controls.orbital.*`, `setting.module-hotkeys/gamepad`, `category.modules/gamepad`, `keybind.module_toggle_*`, `keybind.controller_fire` |
 | `tests/src/test/java/ModuleControlTest.java` | **novo** |
 | `tests/src/test/java/SupportModuleEffectsTest.java` | testes de líquido passam a ligar o tiro do casco |
 | `tests/src/test/java/SupportLoadoutTest.java` | idem |

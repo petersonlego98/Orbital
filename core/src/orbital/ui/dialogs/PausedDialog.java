@@ -51,6 +51,9 @@ public class PausedDialog extends BaseDialog{
 
     void rebuild(){
         cont.clear();
+        if(state.isCampaign() && net.server()){
+            cont.button("@colony.visitors", ColonyVisitorsDialog::open).colspan(2).height(52f).growX().row();
+        }
 
         update(() -> {
             if(state.isMenu() && isShown()){

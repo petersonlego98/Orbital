@@ -62,6 +62,28 @@ class UnitMovementTickIntegrationTest{
     }
 
     @Test
+    void unevenAirBatchesPreservePositionAcrossGrowth(){
+        assumeTrue(OrbitalEngine.parallelCapable());
+        Unit[] wave = new Unit[1025];
+        int previous = 0;
+        for(int size : new int[]{257, 258, 1025}){
+            for(int i = previous; i < size; i++){
+                wave[i] = UnitTypes.flare.spawn(Team.sharded, 100f, 100f);
+            }
+            for(int i = 0; i < size; i++){
+                wave[i].x(100f);
+                wave[i].vel().set(i % 13, 0f);
+            }
+            UnitMovementTick.tick();
+            assertEquals(size, UnitMovementTick.lastEngagedUnits);
+            for(int i = 0; i < size; i++){
+                assertEquals(100f + i % 13, wave[i].x(), 0.001f);
+            }
+            previous = size;
+        }
+    }
+
+    @Test
     void anAirUnitMovesExactlyOncePerTick(){
         assumeTrue(OrbitalEngine.parallelCapable(), "this machine cannot run the engine pool");
 

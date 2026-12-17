@@ -34,13 +34,15 @@ public final class ModuleTiers{
             "lancer", "scatter", "swarmer", "wave",
             "mend-projector",
             "titanium-wall-large",
-            "pneumatic-drill"
+            "pneumatic-drill",
+            "container", "liquid-container"
         );
         set(3,
             "breach", "cyclone", "diffuse", "fuse", "ripple", "salvo", "sublimate", "tsunami",
             "mass-driver", "overdrive-projector", "parallax", "repair-turret",
             "beryllium-wall-large", "plastanium-wall-large", "thorium-wall-large",
-            "laser-drill", "plasma-bore"
+            "laser-drill", "plasma-bore",
+            "vault", "liquid-tank"
         );
         set(4,
             "afflict", "disperse", "lustre", "meltdown", "scathe", "titan",

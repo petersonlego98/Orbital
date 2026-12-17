@@ -72,7 +72,10 @@ public class PlanetRenderer implements Disposable{
             cam.position.set(params.planet.position).add(params.camPos);
         }
         //cam.up.set(params.camUp); //TODO broken
-        cam.lookAt(params.planet.position);
+        if(params.freightFocus != null){
+            cam.position.set(params.freightFocus).add(params.camPos);
+            cam.lookAt(params.freightFocus);
+        }else cam.lookAt(params.planet.position);
         cam.update();
         //write back once it changes.
         params.camUp.set(cam.up);
@@ -106,6 +109,7 @@ public class PlanetRenderer implements Disposable{
         Events.fire(Trigger.universeDraw);
 
         Planet solarSystem = params.planet.solarSystem;
+        if(params.previewDestination != null) solarSystem = params.previewDestination;
         renderPlanet(solarSystem, params);
         renderTransparent(solarSystem, params);
 
@@ -117,6 +121,8 @@ public class PlanetRenderer implements Disposable{
             batch.proj().mul(params.planet.getTransform(mat));
             params.renderer.renderOverProjections(params.planet);
         }
+
+        if(params.foreground != null) params.foreground.run();
 
         bloom.render();
 
@@ -135,7 +141,7 @@ public class PlanetRenderer implements Disposable{
     }
 
     public void renderPlanet(Planet planet, PlanetParams params){
-        if(!planet.visible()) return;
+        if(!params.draws(planet)) return;
 
         cam.update();
 
@@ -150,15 +156,18 @@ public class PlanetRenderer implements Disposable{
     }
 
     public void renderTransparent(Planet planet, PlanetParams params){
-        if(!planet.visible()) return;
+        if(!params.draws(planet)) return;
 
         planet.drawClouds(params, cam.combined, planet.getTransform(mat));
+        if(planet.mesh instanceof WorldMesh world && cam.frustum.containsSphere(planet.position, planet.clipRadius)){
+            world.renderClouds(params, cam.combined);
+        }
 
-        if(planet.hasGrid() && planet == params.planet && params.drawUi){
+        if(planet.hasGrid() && planet == params.planet && params.drawUi && params.freightFocus == null){
             renderSectors(planet, params);
         }
 
-        if(cam.frustum.containsSphere(planet.position, planet.clipRadius) && planet.parent != null && planet.hasAtmosphere && (params.alwaysDrawAtmosphere || Core.settings.getBool("atmosphere"))){
+        if(cam.frustum.containsSphere(planet.position, planet.clipRadius) && planet.parent != null && planet.hasAtmosphere && params.drawsAir()){
             planet.drawAtmosphere(atmosphere, cam);
         }
 
@@ -166,19 +175,25 @@ public class PlanetRenderer implements Disposable{
             planet.drawAtmosphere(atmosphere, cam);
         }
 
+        if(params.drawsAir()) BodyEffects.draw(cam, planet);
+
         for(Planet child : planet.children){
             renderTransparent(child, params);
         }
 
         batch.proj(cam.combined);
 
+        if(planet instanceof orbital.content.ExpeditionWorld body && body.rings && cam.frustum.containsSphere(body.position, body.clipRadius)){
+            AtlasRings.draw(cam.combined, body);
+        }
         if(params.drawUi){
             renderOrbit(planet, params);
+            FreightRenderer.draw(batch, planet, params.uiAlpha);
         }
     }
 
     public void renderOrbit(Planet planet, PlanetParams params){
-        if(planet.parent == null || !planet.visible() || params.uiAlpha <= 0.02f || !planet.drawOrbit) return;
+        if(planet.parent == null || !params.draws(planet) || params.uiAlpha <= 0.02f || !planet.drawOrbit) return;
 
         Vec3 center = planet.parent.position;
         float radius = planet.orbitRadius;

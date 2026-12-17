@@ -42,7 +42,7 @@ musica,core/assets/music/launch.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.
 musica,core/assets/music/menu.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 planets,core/assets/planets/,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 scripts,core/assets/scripts/,2,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
-shaders,core/assets/shaders/,41,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
+shaders,core/assets/shaders/,54,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
 som,core/assets/sounds/beams/beamHeal.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/beams/beamLustre.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/beams/beamMeltdown.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
@@ -250,4 +250,4 @@ som,core/assets/sounds/ui/uiFavorite.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Min
 som,core/assets/sounds/ui/uiNotify.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/ui/uiUnlock.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/ui/waveSpawn.wav,1,Orbital contributors,MIT,Original procedural synthesis in tools/generate_original_mit_sounds.py,OK
-sprites,core/assets/sprites/,31,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK
+sprites,core/assets/sprites/,32,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Mindustry/Orbital,OK

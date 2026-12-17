@@ -1,0 +1,22 @@
+#ifdef VULKAN
+layout(push_constant) uniform Limits { uint count; };
+#else
+precision highp float;
+precision highp int;
+uniform uint count;
+#endif
+layout(local_size_x=64) in;
+layout(std430,binding=0) buffer Particles { vec4 rows[]; };
+void main(){
+    uint id = gl_GlobalInvocationID.x;
+    if(id >= count) return;
+    uint i = id * 5u;
+    vec4 age = rows[i+3u];
+    float f = age.x / age.y;
+    float solid = rows[i+4u].y;
+    float angle = radians(rows[i+4u].x);
+    float size = mix(age.z, age.w, solid > 0.0 ? f*(2.0-f) : f);
+    float alpha = rows[i+2u].w * min(f*12.0,1.0) * (1.0-f*f);
+    rows[i+2u] = vec4(rows[i+2u].rgb, solid) * alpha;
+    rows[i+3u] = vec4(cos(angle)*size, sin(angle)*size, size, alpha);
+}

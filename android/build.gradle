@@ -244,6 +244,7 @@ tasks.register('unzipEosAar', Copy){
 }
 
 preBuild.dependsOn unzipEosAar
+apply from: "acceleration/build.gradle"
 //The CMake configure checks for the unpacked libEOSSDK.so, so it must run after the unzip.
 tasks.matching{ it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach{
     dependsOn unzipEosAar

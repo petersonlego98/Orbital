@@ -259,8 +259,10 @@ public class Block extends UnlockableContent implements Senseable{
     public int unitCapModifier = 0;
     /** Whether the block can be tapped and selected to configure. */
     public boolean configurable;
-    /** Sound played when this block is configured. */
-    public Sound configureSound = Sounds.click;
+    /** Sound played when this block is tapped and its configuration opens. A soft UI click: the old block click was loud on every tap. */
+    public Sound configureSound = Sounds.uiButton;
+    /** Volume of {@link #configureSound}. */
+    public float configureSoundVolume = 0.35f;
     /** If true, this block does not have pointConfig with a transform called on map resize. */
     public boolean ignoreResizeConfig;
     /** If true, this building can be selected like a unit when commanding. */

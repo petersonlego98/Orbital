@@ -38,8 +38,11 @@ public class NewBadgeTest{
         assertTrue(research.contains("Styles.newBadge()"), "module cards need the NEW badge");
 
         String evolution = read(source("core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java"));
-        assertTrue(evolution.contains("BuildingLevels.canUpgrade"), "evolution NEW must follow canUpgrade");
-        assertTrue(evolution.contains("factory.canLevelUp()"), "factory evolution NEW must follow canLevelUp");
+        //one card per block type: the badge follows the whole group's affordability
+        String group = read(source("core/src/orbital/game/BuildingGroup.java"));
+        assertTrue(evolution.contains("group.badge()"), "evolution NEW must follow the group's badge");
+        assertTrue(group.contains("if(canEvolve()) return true;"), "the group badge follows the group upgrade cost");
+        assertTrue(group.contains("factory.canLevelUp()"), "factory evolution NEW must follow canLevelUp");
         assertTrue(evolution.contains("Styles.newBadge()"), "evolution cards need the NEW badge");
     }
 

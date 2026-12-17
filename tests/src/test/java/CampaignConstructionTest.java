@@ -3,7 +3,9 @@ import orbital.content.*;
 import orbital.game.*;
 import orbital.gen.Building;
 import orbital.ui.dialogs.BuildCatalogDialog;
+import orbital.type.UnitType;
 import orbital.world.Block;
+import orbital.world.blocks.units.UnitFactory;
 import org.junit.jupiter.api.*;
 import static orbital.Vars.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -91,6 +93,37 @@ class CampaignConstructionTest{
         GlobalInventory.items().clear();
         CampaignConstruction.refresh();
         assertTrue(CampaignConstruction.selectable(block));
+    }
+
+    /** The tech tree is gone: without this rule no campaign player could ever build a unit. */
+    @Test
+    void factoryUnlocksItsUnitsInTheCampaign(){
+        UnitType[] units = {UnitTypes.flare, UnitTypes.mono, UnitTypes.poly, UnitTypes.horizon};
+        for(UnitType unit : units) unit.clearUnlock();
+        try{
+            CampaignConstruction.refresh();
+            assertFalse(UnitTypes.flare.unlocked(), "no factory, no units");
+
+            world.tile(15, 15).setBlock(Blocks.airFactory, Team.sharded);
+            Building factory = world.build(15, 15);
+            CampaignConstruction.refresh();
+            assertTrue(UnitTypes.flare.unlocked());
+            assertTrue(UnitTypes.mono.unlocked());
+            assertFalse(UnitTypes.horizon.unlocked(), "stronger hulls wait for the factory level");
+            assertFalse(UnitTypes.disrupt.unlocked(), "an advanced hull is never free");
+
+            factory.level = 2;
+            CampaignConstruction.refresh();
+            assertFalse(UnitTypes.horizon.unlocked(), "and for the resources");
+            for(var plan : ((UnitFactory)Blocks.airFactory).plans){
+                if(plan.unit == UnitTypes.horizon) for(var stack : plan.requirements) core.items.add(stack.item, stack.amount * 2);
+            }
+            CampaignConstruction.refresh();
+            assertTrue(UnitTypes.horizon.unlocked());
+            assertEquals(Blocks.airFactory.unitCapModifier + 8, UnitFactory.levelCapBonus(Team.sharded), "the general level raises the cap too");
+        }finally{
+            for(UnitType unit : units) unit.clearUnlock();
+        }
     }
 
     @Test

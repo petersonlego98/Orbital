@@ -5,11 +5,12 @@ import arc.math.Mathf;
 import arc.util.Time;
 import orbital.Vars;
 import orbital.engine.OrbitalEngine;
+import orbital.engine.memory.MovementBatch;
 import orbital.engine.memory.ProjectileData;
 import orbital.engine.memory.UnitData;
 import orbital.engine.simulation.SimulationPipeline;
 import orbital.engine.simulation.SimulationSnapshot;
-import orbital.engine.simd.SimdNative;
+import orbital.engine.simd.AndroidNeon;
 import orbital.engine.simd.SimdOperations;
 import orbital.engine.simd.SimdSoaBuffer;
 import orbital.engine.validation.EngineCalibration;
@@ -66,10 +67,7 @@ public final class UnitMovementTick{
     private long capturedFrames;
 
     //captured entity references for the commit step; workers never touch these
-    private Unit[] refs = new Unit[0];
-    private float[] drag = new float[0];
-    //units flagged in the previous tick, so a stale flag can be cleared before the next capture
-    private Unit[] flagged = new Unit[0];
+    private final MovementBatch<Unit> batch = new MovementBatch<>(Unit[]::new);
     private int flaggedCount;
 
     //test-only threshold override; -1 keeps the production threshold
@@ -121,7 +119,8 @@ public final class UnitMovementTick{
 
     private void clearStaleFlags(){
         for(int i = 0; i < flaggedCount; i++){
-            Unit unit = flagged[i];
+            Unit unit = batch.refs[i];
+            batch.refs[i] = null;
             if(unit != null) unit.engineMoved(false);
         }
         flaggedCount = 0;
@@ -129,35 +128,33 @@ public final class UnitMovementTick{
 
     private void run(){
         int total = Groups.unit.size();
-
-        //Counting and capturing share one traversal. The old version walked Groups.unit twice on
-        //every engaged frame, which doubled the AoS scan on the very frames the engine is meant
-        //to accelerate.
-        if(refs.length < total){
-            refs = new Unit[total];
-            drag = new float[total];
-            flagged = new Unit[total];
-        }
+        int minimum = threshold();
+        boolean capture = total >= minimum;
         staging.clear();
+        if(capture) batch.reserve(total);
 
         int count = 0;
         for(Unit unit : Groups.unit){
             if(Vars.net.client() && !unit.isLocal()) continue; //same gate as VelComp.update
             if(!capturable(unit)) continue; //ground, water and elevation units move with collisions
 
-            refs[count] = unit;
-            drag[count] = unit.drag();
+            if(!capture){
+                count++;
+                continue;
+            }
+            batch.refs[count] = unit;
+            batch.drag[count] = unit.drag();
             staging.add(unit.id(), unit.x(), unit.y(), unit.vel().x, unit.vel().y, 0f, 0f, 0);
             count++;
         }
         lastEligibleUnits = count;
-        if(count < threshold()) return;
+        if(count < minimum){
+            if(capture) batch.release(count);
+            return;
+        }
 
         SimulationPipeline pipeline = OrbitalEngine.shared().pipeline();
-
-        //per-unit drag rides in a frame-scoped scratch buffer; UnitData carries position and velocity
-        float[] dragBuffer = pipeline.buffers().floatScratch(count);
-        System.arraycopy(drag, 0, dragBuffer, 0, count);
+        float[] dragBuffer = batch.drag;
 
         if(snapshot.isOpen()) snapshot.clear();
         pipeline.capture(snapshot, capturedFrames++, staging, emptyProjectiles);
@@ -165,20 +162,23 @@ public final class UnitMovementTick{
         float delta = Time.delta;
         //prepare() actually allocates the direct buffer; usable() alone was always false because
         //the allocation only happened inside upload(), after this condition.
-        if(!forceScalar && count >= simdBatch && SimdOperations.capabilities().nativeLoaded() && simd.prepare(count)){
+        if(!forceScalar && count >= simdBatch && (AndroidNeon.available() || SimdOperations.capabilities().nativeLoaded()) && simd.prepare(count)){
             UnitData units = snapshot.units();
             simd.upload(units.x, units.y, units.velocityX, units.velocityY, dragBuffer, count);
             pipeline.simulateRanges(snapshot, "simulation.units.simd", count, simdBatch,
-                (from, to) -> SimdNative.updateUnitsDirect(
-                    simd.xAddress(), simd.yAddress(), simd.vxAddress(), simd.vyAddress(),
-                    simd.dragAddress(), from, to - from, delta, true));
+                (from, to) -> simd.integrate(from, to, delta, true));
             simd.download(units.x, units.y, units.velocityX, units.velocityY, count);
         }else{
-            pipeline.simulateUnits(snapshot, (state, index) -> step(state.units(), dragBuffer, index, delta));
+            var rows = snapshot.units();
+            pipeline.simulateRanges(snapshot, "simulation.units", count, simdBatch, (from, to) -> {
+                for(int i = from; i < to; i++){
+                    UnitMovementKernel.integrate(rows, dragBuffer, i, delta);
+                }
+            });
         }
 
         pipeline.commit(snapshot, (units, index) -> {
-            Unit unit = refs[index];
+            Unit unit = batch.refs[index];
             unit.x(units.x[index]);
             unit.y(units.y[index]);
             unit.vel().set(units.velocityX[index], units.velocityY[index]);
@@ -187,7 +187,6 @@ public final class UnitMovementTick{
 
         pipeline.endFrame();
 
-        System.arraycopy(refs, 0, flagged, 0, count);
         flaggedCount = count;
 
         lastEngaged = true;

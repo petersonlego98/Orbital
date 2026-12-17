@@ -38,6 +38,14 @@ public class StorageBlock extends Block{
         return false;
     }
 
+    @Override
+    public void drawPlace(int x, int y, int rotation, boolean valid){
+        super.drawPlace(x, y, rotation, valid);
+
+        //cores draw their own placement text; plain storages say when they will join the core
+        if(coreMerge && !(this instanceof CoreBlock)) CoreBlock.drawCoreLinkHint(this, x, y, valid);
+    }
+
     public static void incinerateEffect(Building self, Building source){
         if(Mathf.chance(0.3)){
             Tile edge = Edges.getFacingEdge(source, self);
@@ -97,6 +105,13 @@ public class StorageBlock extends Block{
             return linkedCore != null
                 ? linkedCore.getMaximumAccepted(item)
                 : Mathf.round(itemCapacity * BuildingLevels.capacityMultiplier(level));
+        }
+
+        @Override
+        public void setLevel(int nextLevel){
+            super.setLevel(nextLevel);
+            //a linked storage's level raises the shared core capacity
+            if(linkedCore != null) linkedCore.onProximityUpdate();
         }
 
         @Override

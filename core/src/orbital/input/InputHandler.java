@@ -1053,6 +1053,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     public void update(){
         updateCameraAndCooldowns();
 
+        updateCameraInertia();
+
         //battle royale: a joining client gets its hull from the host after the world loads, with
         //the camera still wherever the load left it, and the 8x8 mobile camera only chases the
         //hull while the stick is tilted - so centre on every newly controlled hull at once.
@@ -2251,57 +2253,44 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         return config.isShown() && config.getSelected().onConfigureTapped(input.mouseWorldX(), input.mouseWorldY());
     }
 
-    /** @return the nearest configurable building within 4 tiles of the cursor, for taps that land on a big sprite's overflow (arrows/glow drawn past the footprint). */
-    @Nullable Building nearbyConfigurable(){
-        int tx = tileX(input.mouseWorldX()), ty = tileY(input.mouseWorldY());
-        Building best = null;
-        float bestDist = Float.MAX_VALUE;
-        for(int x = tx - 4; x <= tx + 4; x++){
-            for(int y = ty - 4; y <= ty + 4; y++){
-                if(!world.tiles.in(x, y)) continue;
-                Tile tile = world.tile(x, y);
-                if(tile.build == null) continue;
-                Building candidate = tile.build;
-                if(!(candidate.block.configurable || candidate.level < BuildingLevels.maxLevel) || !candidate.interactable(player.team())) continue;
-                float dist = Mathf.dst2(candidate.x, candidate.y, input.mouseWorldX(), input.mouseWorldY());
-                if(dist < bestDist){
-                    bestDist = dist;
-                    best = candidate;
-                }
-            }
-        }
-        return best;
+    /**
+     * Hit test of a map tap: the building whose own tiles contain the world point, or null.
+     *
+     * <p>This is the single place where a tap is resolved to a building on both layouts (the
+     * response is {@link #tileTapped}). There is deliberately no tolerance around the footprint:
+     * the old sprite-overflow margin (one tile, seven for the planetary drill) and the nearest
+     * configurable search within four tiles made buildings answer taps on the empty map beside
+     * them - the search was even centred on the wrong tile, because it fed world coordinates to
+     * the screen-to-tile conversion.</p>
+     */
+    public @Nullable Building tapBuilding(float worldx, float worldy){
+        Building build = world.buildWorld(worldx, worldy);
+        if(build == null) return drawnDrill(worldx, worldy);
+        if(!CameraGestures.onFootprint(build.x, build.y, build.block.size, tilesize, worldx, worldy)) return null;
+        return build;
     }
 
-    /** @return the nearest configurable building whose drawn sprite (footprint plus overflow margin) contains the point. */
-    @Nullable Building buildingAtVisual(float wx, float wy){
-        Building best = null;
-        float bestDist = Float.MAX_VALUE;
-        for(Building build : Groups.build){
-            if(!(build.block.configurable || build.level < BuildingLevels.maxLevel) || !build.interactable(player.team())) continue;
-            //the planetary drill's sprite is drawn far past its footprint: include its whole visual,
-            //while other blocks only get a small tolerance so distant taps stay "outside"
-            float margin = build.block instanceof PlanetDrill ? tilesize * 7f : tilesize * 1f;
-            float half = build.block.size * tilesize / 2f + margin;
-            if(Math.abs(wx - build.x) <= half && Math.abs(wy - build.y) <= half){
-                float dist = Mathf.dst2(build.x, build.y, wx, wy);
-                if(dist < bestDist){
-                    bestDist = dist;
-                    best = build;
-                }
-            }
+    /**
+     * The planetary drill is drawn much wider than the tiles it occupies: what the player sees and
+     * taps is the sprite, so its drawn square counts as the building, and nothing beyond it.
+     */
+    private @Nullable Building drawnDrill(float worldx, float worldy){
+        for(Building build : player.team().data().buildings){
+            if(!(build.block instanceof PlanetDrill)) continue;
+            float side = build.block.region.width * build.block.region.scl();
+            if(CameraGestures.onFootprint(build.x, build.y, 1, side, worldx, worldy)) return build;
         }
-        return best;
+        return null;
     }
 
-    /** Handles tile tap events that are not platform specific. */
+    /**
+     * Handles tile tap events that are not platform specific: the response to a tap that
+     * {@link #tapBuilding} resolved (null = empty map, which closes the open panels).
+     */
     boolean tileTapped(@Nullable Building build){
         planConfig.hide();
-        //sprite-overflow fallback, unless the tap is meant to mine the tile under the cursor
-        if(build == null){
-            Tile at = tileAt(input.mouseX(), input.mouseY());
-            if(at == null || !canMine(at)) build = nearbyConfigurable();
-        }
+        //status panel of the tapped building (own buildings only; any other tap closes it)
+        if(ui != null && ui.hudfrag != null) ui.hudfrag.buildingStatus.show(build);
         //tapping the block whose popup is already open closes it again
         if(build != null && config.isShown() && config.getSelected() == build){
             config.hideConfig();
@@ -2324,7 +2313,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             if((!config.isShown() && build.shouldShowConfigure(player)) //if the config fragment is hidden, show
             //alternatively, the current selected block can 'agree' to switch config tiles
             || (config.isShown() && config.getSelected().onConfigureBuildTapped(build) && build.shouldShowConfigure(player))){
-                build.block.configureSound.at(build.x, build.y, 1f, 1f, control.sound.uiBus);
+                build.block.configureSound.at(build.x, build.y, 1f, build.block.configureSoundVolume, control.sound.uiBus);
                 config.showConfig(build);
             }
             //otherwise...
@@ -2464,6 +2453,178 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         }
         return World.toTile(vec.y);
     }
+
+    //region touch camera (both layouts)
+
+    /** Camera glide after a fling, in world units per second. */
+    protected final Vec2 cameraVelocity = new Vec2();
+    /** Last pointer position the camera drag was measured from; see {@link #dragDelta}. */
+    private float dragLastX, dragLastY;
+    private boolean dragTracked;
+    /** Whether the current one-finger gesture has moved the camera, so its fling may glide. */
+    protected boolean dragMovedCamera;
+    /** Pinch state: the scale and the world point under the fingers when the pinch began. */
+    private boolean pinching;
+    private float pinchStartScale, pinchStartDistance, pinchAnchorX, pinchAnchorY;
+    /**
+     * Set when the player moved the camera by hand (drag, fling, pinch). A follow camera must not
+     * pull it back while this is set; steering the ship again or the recentre button clears it.
+     */
+    public boolean cameraHeld;
+
+    /** A new finger on the map: any glide stops at once and the drag is measured from here. */
+    @Override
+    public boolean touchDown(float x, float y, int pointer, KeyCode button){
+        cameraVelocity.setZero();
+        if(pointer == 0){
+            dragLastX = x;
+            dragLastY = y;
+            dragTracked = true;
+            dragMovedCamera = false;
+        }
+        return false;
+    }
+
+    /**
+     * Screen delta of a drag since the last one, measured from the touch-down point on the
+     * first call. The gesture detector only reports a pan after the finger leaves its 20px tap
+     * square and drops that travel, which left the map trailing the finger for the whole drag.
+     * @return the delta in {@code out}
+     */
+    protected Vec2 dragDelta(float x, float y, float deltaX, float deltaY, Vec2 out){
+        if(dragTracked){
+            out.set(x - dragLastX, y - dragLastY);
+        }else{
+            out.set(deltaX, deltaY);
+        }
+        dragLastX = x;
+        dragLastY = y;
+        dragTracked = true;
+        return out;
+    }
+
+    /** Moves the camera 1:1 with a finger that moved by this many screen pixels. */
+    protected void dragCamera(float screenDx, float screenDy){
+        float scale = camera.width / Core.graphics.getWidth();
+        camera.position.x -= screenDx * scale;
+        camera.position.y -= screenDy * scale;
+        clampCamera();
+        dragMovedCamera = true;
+        cameraHeld = true;
+        spectating = null;
+    }
+
+    /** Keeps the camera over the map, with a quarter view of margin past each edge. */
+    public void clampCamera(){
+        if(world == null || world.width() <= 0) return;
+        camera.position.x = CameraGestures.clampAxis(camera.position.x, camera.width, world.unitWidth());
+        camera.position.y = CameraGestures.clampAxis(camera.position.y, camera.height, world.unitHeight());
+    }
+
+    /** A fling after a camera drag: a short, light glide that the next touch stops. */
+    @Override
+    public boolean fling(float velocityX, float velocityY, KeyCode button){
+        if(!dragMovedCamera || pinching || locked() || state.isMenu()) return false;
+        float worldPerPixel = camera.width / Core.graphics.getWidth();
+        cameraVelocity.set(
+            CameraGestures.flingVelocity(velocityX, worldPerPixel, Core.graphics.getWidth()),
+            CameraGestures.flingVelocity(velocityY, worldPerPixel, Core.graphics.getWidth()));
+        dragMovedCamera = false;
+        return false;
+    }
+
+    /** Advances the fling glide; a finger on the screen or a dialog stops it. */
+    protected void updateCameraInertia(){
+        if(cameraVelocity.isZero()) return;
+        if(Core.input.isTouched() || locked() || state.isMenu() || (Core.scene != null && Core.scene.hasDialog())){
+            cameraVelocity.setZero();
+            return;
+        }
+        float seconds = Time.delta / 60f;
+        camera.position.add(cameraVelocity.x * seconds, cameraVelocity.y * seconds);
+        clampCamera();
+        cameraVelocity.set(CameraGestures.inertiaStep(cameraVelocity.x, seconds), CameraGestures.inertiaStep(cameraVelocity.y, seconds));
+    }
+
+    /**
+     * Two-finger pinch: zooms at once (no easing) and keeps the world point that was between the
+     * fingers under their midpoint, so the pinch also pans with the two fingers.
+     */
+    @Override
+    public boolean pinch(Vec2 initialPointer1, Vec2 initialPointer2, Vec2 pointer1, Vec2 pointer2){
+        if(locked() || state.isMenu() || (Core.scene != null && Core.scene.hasDialog()) || Core.settings.getBool("keyboard")) return false;
+        float w = Core.graphics.getWidth(), h = Core.graphics.getHeight();
+        if(camera.width <= 0f || camera.height <= 0f) return false;
+        if(!pinching){
+            pinching = true;
+            cameraVelocity.setZero();
+            pinchStartScale = w / camera.width;
+            pinchStartDistance = initialPointer1.dst(initialPointer2);
+            float midX = (initialPointer1.x + initialPointer2.x) / 2f, midY = (initialPointer1.y + initialPointer2.y) / 2f;
+            pinchAnchorX = CameraGestures.screenToWorld(camera.position.x, midX, w, pinchStartScale);
+            pinchAnchorY = CameraGestures.screenToWorld(camera.position.y, midY, h, pinchStartScale);
+        }
+
+        renderer.setScaleImmediate(CameraGestures.pinchScale(pinchStartScale, pinchStartDistance, pointer1.dst(pointer2), renderer.minScale(), renderer.maxScale()));
+        float scale = w / camera.width;
+        float midX = (pointer1.x + pointer2.x) / 2f, midY = (pointer1.y + pointer2.y) / 2f;
+        camera.position.set(
+            CameraGestures.cameraForAnchor(pinchAnchorX, midX, w, scale),
+            CameraGestures.cameraForAnchor(pinchAnchorY, midY, h, scale));
+        clampCamera();
+        cameraHeld = true;
+        spectating = null;
+        return true;
+    }
+
+    /** The pinch ended: the finger left on the screen drags on from where it is, without a jump. */
+    @Override
+    public void pinchStop(){
+        pinching = false;
+        dragTracked = false;
+        dragMovedCamera = false;
+    }
+
+    /** @return whether two fingers are pinching right now. */
+    public boolean isPinching(){
+        return pinching;
+    }
+
+    /**
+     * Zooms by a wheel notch (or anything else) keeping the world point under the screen point in
+     * place - zoom towards the cursor. Applied at once, without the renderer's easing.
+     */
+    public void zoomAt(float screenX, float screenY, float newScale){
+        float w = Core.graphics.getWidth(), h = Core.graphics.getHeight();
+        if(camera.width <= 0f || camera.height <= 0f){
+            renderer.setScale(newScale);
+            return;
+        }
+        float before = w / camera.width;
+        float anchorX = CameraGestures.screenToWorld(camera.position.x, screenX, w, before);
+        float anchorY = CameraGestures.screenToWorld(camera.position.y, screenY, h, before);
+        renderer.setScaleImmediate(newScale);
+        float after = w / camera.width;
+        camera.position.set(
+            CameraGestures.cameraForAnchor(anchorX, screenX, w, after),
+            CameraGestures.cameraForAnchor(anchorY, screenY, h, after));
+        clampCamera();
+    }
+
+    /** One wheel notch towards the screen point, with the step the renderer has always used. */
+    public void zoomStepAt(float screenX, float screenY, float amount){
+        zoomAt(screenX, screenY, renderer.getScale() * ((amount / 4f) + 1f));
+    }
+
+    /** Brings the camera back to the controlled ship and lets the follow camera take over again. */
+    public void recentreCamera(){
+        cameraHeld = false;
+        cameraVelocity.setZero();
+        spectating = null;
+        if(player != null && !player.dead()) camera.position.set(player.unit());
+    }
+
+    //endregion
 
     /** Forces the camera to a position and enables panning on desktop. */
     public void panCamera(Vec2 position){

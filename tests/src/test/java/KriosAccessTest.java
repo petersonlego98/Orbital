@@ -19,6 +19,8 @@ class KriosAccessTest{
     @Test
     void onlyCompletedFriendlyCampaignPadDiscoversSystem() throws Exception{
         var previous = state.rules;
+        boolean lunar = Planets.lumen.unlocked();
+        Planets.lumen.clearUnlock();
         boolean known = Planets.krios0.unlocked(), gier = Planets.gier.unlocked(), gargantua = Planets.gargantua.unlocked();
         try{
             state.rules = new Rules();
@@ -40,11 +42,16 @@ class KriosAccessTest{
             state.rules.sector = Planets.qatia.sectors.first();
             pad.setBlock(Blocks.launchPad, team, 0);
             Events.fire(new BlockBuildEndEvent(pad, null, team, false, null));
+            //the Expedition pad opens Gier by itself, but none of the advanced pad's worlds
+            assertTrue(Planets.gier.visible());
             pad.build.setLevel(3);
-            assertFalse(Planets.gier.visible());
+            assertFalse(LaunchPadProgression.visible(Planets.krios0));
+            assertFalse(Planets.gargantua.visible());
+            Planets.gier.clearUnlock();
             pad.setBlock(Blocks.advancedLaunchPad, Team.crux, 0);
             pad.build.setLevel(3);
             assertFalse(Planets.gargantua.visible());
+            assertFalse(Planets.gier.visible());
             Events.fire(new BlockBuildEndEvent(pad, null, Team.crux, false, null));
             pad.setBlock(Blocks.advancedLaunchPad, team, 0);
             Events.fire(new BlockBuildEndEvent(pad, null, team, true, null));
@@ -52,17 +59,20 @@ class KriosAccessTest{
             Events.fire(new BlockBuildEndEvent(pad, null, team, false, null));
             assertTrue(LaunchPadProgression.visible(Planets.krios));
             assertTrue(LaunchPadProgression.visible(Planets.krios0));
+            //the advanced pad shares the Expedition name, so it opens Gier at level 1 as well
+            assertTrue(Planets.gier.visible());
             Planets.krios0.clearUnlock();
+            Planets.gier.clearUnlock();
             LaunchPadProgression.onSectorLoad();
             assertTrue(Planets.krios0.unlocked());
-            assertFalse(Planets.gier.visible());
+            assertTrue(Planets.gier.visible());
             assertFalse(Planets.gargantua.visible());
             pad.build.startEvolution(2, 60f);
-            assertFalse(Planets.gier.visible());
             pad.build.evolveTimer = pad.build.evolveDuration;
             pad.build.updateEvolution();
             assertEquals(2, pad.build.level);
-            assertTrue(Planets.gier.visible());
+            assertTrue(Planets.lumen.visible());
+            assertSame(Planets.qatia, Planets.lumen.parent);
             assertFalse(Planets.gargantua.visible());
             pad.build.startEvolution(3, 60f);
             assertFalse(Planets.gargantua.visible());
@@ -84,6 +94,7 @@ class KriosAccessTest{
             assertTrue(profile.containsKey("planet/gargantua"));
         }finally{
             state.rules = previous;
+            if(!lunar) Planets.lumen.clearUnlock();
             if(!known) Planets.krios0.clearUnlock();
             if(!gier) Planets.gier.clearUnlock();
             if(!gargantua) Planets.gargantua.clearUnlock();

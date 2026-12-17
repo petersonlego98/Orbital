@@ -1,18 +1,20 @@
 package orbital.diagnostics;
 
-import java.lang.management.*;
 import java.lang.reflect.*;
 
 /**
  * Lightweight CPU and heap sample for the diagnostics overlay.
  *
  * <p>{@code com.sun.management} is read reflectively so the engine still works on a JRE that only
- * exposes the standard {@link OperatingSystemMXBean}. Load averages are reported as {@code -1}
+ * exposes the standard management interfaces. Load averages are reported as {@code -1}
  * when the platform does not provide them, instead of pretending to know.</p>
  */
 public final class CpuMonitor{
-    private final OperatingSystemMXBean os = ManagementFactory.getOperatingSystemMXBean();
-    private final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
+    private final Object os = PlatformMetrics.bean("getOperatingSystemMXBean");
+    private final Object memory = PlatformMetrics.bean("getMemoryMXBean");
+    private final Method heap = PlatformMetrics.method(memory, "java.lang.management.MemoryMXBean", "getHeapMemoryUsage");
+    private final Method heapUsed = PlatformMetrics.method(memory, "java.lang.management.MemoryUsage", "getUsed");
+    private final Method heapMax = PlatformMetrics.method(memory, "java.lang.management.MemoryUsage", "getMax");
 
     private final Method processLoad;
     private final Method systemLoad;
@@ -24,15 +26,23 @@ public final class CpuMonitor{
 
     public Sample sample(){
         Runtime runtime = Runtime.getRuntime();
-        MemoryUsage heap = memory.getHeapMemoryUsage();
+        long used = runtime.totalMemory() - runtime.freeMemory();
+        long max = runtime.maxMemory();
+        long sampledUsed = used, sampledMax = max;
+        if(heap != null && heapUsed != null && heapMax != null){
+            try{
+                Object usage = heap.invoke(memory);
+                sampledUsed = (Long)heapUsed.invoke(usage);
+                sampledMax = (Long)heapMax.invoke(usage);
+            }catch(ReflectiveOperationException | RuntimeException unavailable){
+                // Runtime supplies both fields on platforms without management support.
+            }
+        }
         return new Sample(
             Runtime.getRuntime().availableProcessors(),
             read(processLoad),
             read(systemLoad),
-            heap.getUsed(),
-            heap.getMax(),
-            runtime.totalMemory() - runtime.freeMemory(),
-            runtime.maxMemory());
+            sampledUsed, sampledMax, used, max);
     }
 
     private double read(Method method){
@@ -48,11 +58,7 @@ public final class CpuMonitor{
     }
 
     private Method method(String name){
-        try{
-            return os.getClass().getMethod(name);
-        }catch(NoSuchMethodException absent){
-            return null;
-        }
+        return PlatformMetrics.method(os, "com.sun.management.OperatingSystemMXBean", name);
     }
 
     public record Sample(int processors, double processLoad, double systemLoad,

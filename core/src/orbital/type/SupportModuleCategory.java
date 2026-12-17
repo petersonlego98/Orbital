@@ -30,7 +30,28 @@ public enum SupportModuleCategory{
      * They are one single category on purpose - the player may carry any number of wall
      * modules, they simply compete with the turrets for dorsal space and area.
      */
-    armor;
+    armor,
+    /**
+     * Cargo bay: the {@code container} and the {@code vault}. Raises the carrier's item
+     * capacity (see {@link orbital.entities.abilities.StorageModuleAbility}). Carried inside
+     * the hull, so it needs no dorsal anchor and fits every unit, small ones included.
+     */
+    cargo,
+    /**
+     * Liquid bay: the {@code liquid-container} and the {@code liquid-tank}. Holds liquid pumped
+     * from allied liquid blocks in range and unloads it into the hull's liquid modules and into
+     * allied buildings that consume it. Internal like {@link #cargo}.
+     */
+    tank;
+
+    /**
+     * @return true for the storage bays, which ride inside the hull instead of on a dorsal
+     * anchor: any unit can carry one of each, they are not drawn on the hull and they never
+     * take part in the anchor, silhouette or overlap checks.
+     */
+    public boolean internal(){
+        return this == cargo || this == tank;
+    }
 
     /** @return the category of a supported block, or null when the block is not a support module. */
     public static @Nullable SupportModuleCategory of(Block block){
@@ -63,6 +84,9 @@ public enum SupportModuleCategory{
                  "carbide-wall-large",
                  "reinforced-surge-wall-large",
                  "shielded-wall" -> armor;
+            //storage modules: the blocks stay buildable, the module is a copy carried in the hull
+            case "container", "vault" -> cargo;
+            case "liquid-container", "liquid-tank" -> tank;
             default -> null;
         };
     }
@@ -92,6 +116,12 @@ public enum SupportModuleCategory{
 
     public static boolean isSupport(Block block){
         return of(block) != null;
+    }
+
+    /** @return true when this block is a storage module (cargo or liquid bay). */
+    public static boolean isStorage(Block block){
+        SupportModuleCategory category = of(block);
+        return category != null && category.internal();
     }
 
     /**

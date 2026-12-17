@@ -83,6 +83,11 @@ public class ContentLoader{
         UnitTypes.elude.tier = 1;
         UnitTypes.avert.tier = 2;
         UnitTypes.obviate.tier = 3;
+        UnitTypes.alpha.tier = UnitTypes.evoke.tier = 1;
+        UnitTypes.beta.tier = UnitTypes.incite.tier = 2;
+        UnitTypes.gamma.tier = UnitTypes.emanate.tier = 3;
+        UnitTypes.quell.tier = 4;
+        UnitTypes.disrupt.tier = 5;
         //Every playable hull - including enemy-typed units the player can command, such as oct -
         //shares the starter unit's mining laser. Must run before Content.init(), which builds the
         //per-unit mine command list.

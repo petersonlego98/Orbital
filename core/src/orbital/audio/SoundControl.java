@@ -31,6 +31,8 @@ public class SoundControl{
     public Seq<Music> bossMusic = Seq.with();
 
     public AudioBus uiBus = new AudioBus();
+    /** Platform audio focus (set up by the Android launcher), applied to the buses every frame. */
+    public static final AudioFocus focus = new AudioFocus();
 
     protected Music lastRandomPlayed;
     protected Interval timer = new Interval(4);
@@ -44,20 +46,34 @@ public class SoundControl{
     protected @Nullable AudioThread ambientThread;
     protected boolean launchingAmbientThread;
     protected Seq<SoundData> localData = new Seq<>();
+    protected Seq<Sound> tmpSounds = new Seq<>();
 
     protected boolean wasPlaying;
-    protected AudioFilter filter = new BiquadFilter(){{
-        set(0, 500, 1);
-    }};
+    /** Set while the app is in the background: SoLoud then pauses every voice, so a paused track is not a finished one. */
+    protected volatile boolean appPaused;
+    /** Focus volume being faded towards, and the one last applied to the buses. */
+    protected float focusVolume = 1f, appliedFocusVolume = 1f;
+    protected AudioFilter filter;
 
     protected ObjectMap<Sound, SoundData> sounds = new ObjectMap<>();
 
     public SoundControl(){
+        this(true);
+    }
+
+    /** @param hooks false only for headless tests: no events, no native filter, no bus setup. */
+    protected SoundControl(boolean hooks){
+        if(!hooks) return;
+
+        filter = new BiquadFilter(){{
+            set(0, 500, 1);
+        }};
+
         Events.on(ClientLoadEvent.class, e -> reload());
 
         //only run music 10 seconds after a wave spawns
         Events.on(WaveEvent.class, e -> Time.run(Mathf.random(8f, 15f) * 60f, () -> {
-            if(state.rules.disableMusic) return;
+            if(state.rules.disableMusic || !state.isGame()) return;
 
             boolean boss = state.rules.spawns.contains(group -> group.getSpawned(state.wave - 2) > 0 && group.effect == StatusEffects.boss);
 
@@ -70,12 +86,28 @@ public class SoundControl{
 
         setupFilters();
 
+        if(Core.app != null){
+            Core.app.addListener(new ApplicationListener(){
+                @Override
+                public void pause(){
+                    //mirrors arc's Audio, which pauses every voice on mobile only
+                    appPaused = Core.app.isMobile();
+                }
+
+                @Override
+                public void resume(){
+                    appPaused = false;
+                }
+            });
+        }
+
         Events.on(ResetEvent.class, e -> {
             lastPlayed = Time.millis();
+            //a track asked for in the previous game must not start in the next one
+            pendingOnce = null;
 
             //stop all in-game voices
-            Core.audio.soundBus.stop();
-            Core.audio.soundBus.play();
+            stopEffects();
 
             launchingAmbientThread = false;
             if(ambientThread != null){
@@ -112,7 +144,7 @@ public class SoundControl{
     public void stop(){
         silenced = true;
         if(current != null){
-            current.stop();
+            stopTrack(current);
             current = null;
             fade = 0f;
         }
@@ -130,11 +162,8 @@ public class SoundControl{
             playOnce(pending);
         }
 
-        //check if current track is finished
-        if(current != null && !current.isPlaying()){
-            current = null;
-            fade = 0f;
-        }
+        checkFinished();
+        ensureBuses();
 
         //fade the lowpass filter in/out, poll every 30 ticks just in case performance is an issue
         if(timer.get(1, 30f)){
@@ -146,19 +175,14 @@ public class SoundControl{
             wasPlaying = playing;
 
             if(playing){
-                Core.audio.soundBus.play();
                 setupFilters();
             }else{
-                //stopping a single audio bus stops everything else, yay!
-                Core.audio.soundBus.stop();
-                //play music bus again, as it was stopped above
-                Core.audio.musicBus.play();
-
-                Core.audio.soundBus.play();
+                pendingOnce = null;
+                stopEffects();
             }
         }
 
-        Core.audio.setPaused(Core.audio.soundBus.id, state.isPaused() && !SpaceBattleDialog.isOpen());
+        applyFocus();
 
         if(keepSilent){
             keepSilent = false;
@@ -206,7 +230,7 @@ public class SoundControl{
 
     public void playMusic(@Nullable Music music, boolean interrupt){
         if(interrupt && current != null){
-            current.stop();
+            stopTrack(current);
             current = null;
         }
         //the track may still be decoding in the background
@@ -283,7 +307,7 @@ public class SoundControl{
     protected void play(@Nullable Music music){
         if(!shouldPlay()){
             if(current != null){
-                current.setVolume(0);
+                trackVolume(current, 0);
             }
 
             fade = 0f;
@@ -292,7 +316,7 @@ public class SoundControl{
 
         //update volume of current track
         if(current != null){
-            current.setVolume(fade * volumeMultiplier());
+            trackVolume(current, fade * volumeMultiplier());
         }
 
         //do not update once the track has faded out completely, just stop
@@ -307,9 +331,7 @@ public class SoundControl{
 
             //begin playing in a new track
             current = music;
-            current.setLooping(true);
-            current.setVolume(fade = 0f);
-            current.play();
+            startTrack(current, true, fade = 0f);
             silenced = false;
         }else if(current == music && music != null){
             //fade in the playing track
@@ -320,15 +342,13 @@ public class SoundControl{
 
             if(fade <= 0.01f){
                 //stop current track when it hits 0 volume
-                current.stop();
+                stopTrack(current);
                 current = null;
                 silenced = true;
                 if(music != null){
                     //play newly scheduled track
                     current = music;
-                    current.setVolume(fade = 0f);
-                    current.setLooping(true);
-                    current.play();
+                    startTrack(current, true, fade = 0f);
                     silenced = false;
                 }
             }
@@ -351,9 +371,92 @@ public class SoundControl{
         //set fade to 1 and play it, stopping the current when it's done
         fade = 1f;
         current = music;
-        current.setVolume(volumeMultiplier());
-        current.setLooping(false);
-        current.play();
+        startTrack(current, false, volumeMultiplier());
+        //it plays through to its end: the in-game silence() must not fade it out. If the menu, the
+        //editor or a battle wants another track, they clear this every frame and cross-fade as usual.
+        silenced = true;
+    }
+
+    /** Forgets the current track once it ended. A track paused with the whole app is not over. */
+    protected void checkFinished(){
+        if(current != null && !appPaused && !trackPlaying(current)){
+            current = null;
+            fade = 0f;
+        }
+    }
+
+    /**
+     * Stops the effect voices without stopping the sound bus. Stopping a SoLoud bus whose channel
+     * handle was never looked up (no sound played on it since it was created) stops every top-level
+     * voice, which takes the music and UI buses down with it: the music cut off at once and,
+     * as the music bus was not always played again, everything after it played silently.
+     */
+    protected void stopEffects(){
+        for(var sound : Core.assets.getAll(Sound.class, tmpSounds.clear())){
+            if(sound.bus != uiBus){
+                sound.stop();
+            }
+        }
+        tmpSounds.clear();
+    }
+
+    /** Plays a bus again if its voice died, so nothing stays silent afterwards. */
+    protected void ensureBuses(){
+        if(!Core.audio.initialized()) return;
+
+        if(!Core.audio.soundBus.playing()){
+            Log.warn("[audio] Sound bus was stopped; playing it again.");
+            Core.audio.soundBus.play();
+            setupFilters();
+            appliedFocusVolume = -1f;
+        }
+        if(!Core.audio.musicBus.playing()){
+            Log.warn("[audio] Music bus was stopped; playing it again.");
+            Core.audio.musicBus.play();
+            appliedFocusVolume = -1f;
+        }
+        if(!uiBus.playing()){
+            uiBus.play();
+            if(uiBus.playing()) appliedFocusVolume = -1f;
+        }
+    }
+
+    /** Pauses and ducks the buses for the platform audio focus, and pauses the effects with the game. */
+    protected void applyFocus(){
+        focus.update(shouldPlay());
+
+        boolean interrupted = focus.effectsPaused();
+        Core.audio.setPaused(Core.audio.soundBus.id, interrupted || (state.isPaused() && !SpaceBattleDialog.isOpen()));
+        Core.audio.setPaused(Core.audio.musicBus.id, focus.musicPaused());
+        Core.audio.setPaused(uiBus.id, interrupted);
+
+        focusVolume = Mathf.approachDelta(focusVolume, focus.volume(), 0.03f);
+        if(focusVolume != appliedFocusVolume){
+            appliedFocusVolume = focusVolume;
+            Core.audio.soundBus.setVolume(focusVolume);
+            Core.audio.musicBus.setVolume(focusVolume);
+            uiBus.setVolume(focusVolume);
+        }
+    }
+
+    //seams over the native track calls, replaced in tests
+
+    protected boolean trackPlaying(Music music){
+        return music.isPlaying();
+    }
+
+    protected void startTrack(Music music, boolean looping, float volume){
+        music.setLooping(looping);
+        music.setVolume(volume);
+        music.play();
+    }
+
+    protected void stopTrack(Music music){
+        music.stop();
+    }
+
+    protected void trackVolume(Music music, float volume){
+        music.setVolume(volume);
     }
 
     protected boolean shouldPlay(){

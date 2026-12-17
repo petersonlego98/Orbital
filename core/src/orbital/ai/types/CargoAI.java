@@ -42,7 +42,7 @@ public class CargoAI extends AIController{
 
                     //target has been found, grab items and go
                     if(unloadTarget != null){
-                        Call.takeItems(build, itemTarget, Math.min(unit.type.itemCapacity, build.items.get(itemTarget)), unit);
+                        Call.takeItems(build, itemTarget, Math.min(unit.itemCapacity(), build.items.get(itemTarget)), unit);
                     }
                 }
             }

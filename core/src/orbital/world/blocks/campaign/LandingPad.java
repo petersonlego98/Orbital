@@ -18,6 +18,7 @@ import orbital.game.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.graphics.g3d.SectorFlight;
 import orbital.io.*;
 import orbital.type.*;
 import orbital.ui.*;
@@ -213,45 +214,7 @@ public class LandingPad extends Block{
             super.draw();
 
             if(arriving != null){
-                float fin = Mathf.clamp(arrivingTimer), fout = 1f - fin;
-                float alpha = Interp.pow5Out.apply(fin);
-                float scale = (1f - alpha) * 1.3f + 1f;
-                float
-                cx = x,
-                cy = y + Interp.pow4In.apply(fout) * (100f + Mathf.randomSeedRange(id() + 2, 30f));
-
-                float rotation = fout * (90f + Mathf.randomSeedRange(id(), 50f));
-
-                Draw.z(Layer.effect + 0.001f);
-
-                Draw.color(Pal.engine);
-
-                float rad = 0.15f + Interp.pow5Out.apply(Mathf.slope(fin));
-
-                Fill.light(cx, cy, 10, 25f * (rad + scale-1f), Tmp.c2.set(Pal.engine).a(alpha), Tmp.c1.set(Pal.engine).a(0f));
-
-                Draw.alpha(alpha);
-                for(int i = 0; i < 4; i++){
-                    Drawf.tri(cx, cy, 6f, 40f * (rad + scale-1f), i * 90f + rotation);
-                }
-
-                Draw.color();
-
-                Draw.z(Layer.weather - 1);
-
-                scale *= podRegion.scl();
-                float rw = podRegion.width * scale, rh = podRegion.height * scale;
-
-                Draw.alpha(alpha);
-                Drawf.shadow(cx, cy, size * tilesize, fin);
-                Draw.rect(podRegion, cx, cy, rw, rh, rotation);
-
-                Tmp.v1.trns(225f, Interp.pow3In.apply(fout) * 250f);
-
-                Draw.z(Layer.flyingUnit + 1);
-                Draw.color(0, 0, 0, 0.22f * alpha);
-
-                Draw.rect(podRegion, cx + Tmp.v1.x, cy + Tmp.v1.y, rw, rh, rotation);
+                SectorFlight.draw(x, y, arrivingTimer, true, 0.82f, id());
 
             }else if(cooldown > 0f){
 

@@ -52,7 +52,9 @@ public class HintsFragment{
     public void build(Group parent){
         group.setFillParent(true);
         group.touchable = Touchable.childrenOnly;
-        group.visibility = () -> Core.settings.getBool("hints", true) && ui.hudfrag.shown();
+        //an open building panel comes first: the hint box sits on the same side and took its taps
+        group.visibility = () -> Core.settings.getBool("hints", true) && ui.hudfrag.shown()
+            && !(control.input != null && control.input.config.isShown());
         group.update(() -> {
             if(current != null){
                 //current got completed
@@ -272,6 +274,8 @@ public class HintsFragment{
             last = t;
             t.left();
             t.table(Styles.black5, cont -> {
+                //only text: a tap on it belongs to the ship or building underneath
+                cont.touchable = Touchable.disabled;
                 cont.actions(Actions.alpha(0f), Actions.alpha(1f, 1f, Interp.smooth));
                 //Phone hints are read at arm's length; give the overlay real padding and a
                 //wider text column instead of shrinking the global UI scale.
@@ -353,7 +357,9 @@ public class HintsFragment{
             //if the player is on fungal pass or has *ever* played fungal pass, don't show this hint, it's redundant.
             //in general, this should only be necessary if the player is doing a custom game or sequence-broke somehow
             () -> isSerpulo() && state.rules.defaultTeam.data().units.size > 3 && !net.active() && !player.dead() && state.getSector() != SectorPresets.fungalPass.sector && SectorPresets.fungalPass.sector.save == null,
-            () -> control.input.commandMode && control.input.selectedUnits.size > 0 && control.input.selectedUnits.first().controller() instanceof CommandAI ai && ai.targetPos != null
+            //touch has no command mode: there the hint teaches the tapped unit's MOVE, so any unit under way completes it
+            () -> mobile ? state.rules.defaultTeam.data().units.contains(u -> u.controller() instanceof CommandAI ai && ai.targetPos != null) :
+                control.input.commandMode && control.input.selectedUnits.size > 0 && control.input.selectedUnits.first().controller() instanceof CommandAI ai && ai.targetPos != null
         ),
 
         launch(

@@ -12,6 +12,7 @@ import orbital.game.Teams.*;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
+import orbital.world.blocks.units.UnitFactory;
 
 import static orbital.Vars.*;
 
@@ -121,7 +122,10 @@ public class Units{
         if((team == state.rules.waveTeam && !state.rules.pvp) || (state.isCampaign() && team == state.rules.waveTeam) || state.rules.disableUnitCap || team.ignoreUnitCap){
             return Integer.MAX_VALUE;
         }
-        return Math.max(0, state.rules.unitCapVariable ? state.rules.unitCap + team.data().unitCap : state.rules.unitCap);
+        //variable cap: rule base + every core's modifier + the levels of the team's factories
+        return Math.max(0, state.rules.unitCapVariable
+            ? state.rules.unitCap + team.data().unitCap + UnitFactory.levelCapBonus(team)
+            : state.rules.unitCap);
     }
 
     /** @return unit cap as a string, substituting the infinity symbol instead of MAX_VALUE */

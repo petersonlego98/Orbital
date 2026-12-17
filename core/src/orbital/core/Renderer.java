@@ -53,6 +53,8 @@ public class Renderer implements ApplicationListener{
 
     //currently landing core, null if there are no cores or it has finished landing.
     private @Nullable LaunchAnimator launchAnimator;
+    /** Sector whose landing was already shown by the 3D trip, so the core does not land a second time. */
+    public @Nullable Sector landedSector;
     private Color clearColor = new Color(0f, 0f, 0f, 1f);
     public float
     //target camera scale that is lerp-ed to
@@ -570,6 +572,19 @@ public class Renderer implements ApplicationListener{
     public void setScale(float scl){
         targetscale = scl;
         clampScale();
+    }
+
+    /**
+     * Sets the zoom at once, skipping the easing towards the target. Pinch and cursor-anchored
+     * zoom need the scale the camera really has this frame, or the point under the fingers drifts
+     * while the easing catches up.
+     */
+    public void setScaleImmediate(float scl){
+        setScale(scl);
+        if(landTime > 0f || control.input.logicCutscene) return;
+        camerascale = targetscale;
+        camera.width = graphics.getWidth() / camerascale;
+        camera.height = graphics.getHeight() / camerascale;
     }
 
     public boolean isLaunching(){

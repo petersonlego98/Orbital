@@ -7,12 +7,16 @@ import arc.graphics.g3d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
+import orbital.engine.particles.ParticleAcceleration;
 
 /**
  * Textured particles and energy shapes of the 3D battle, drawn in one pass. Colours are premultiplied, so light
  * (solid 0) and smoke (solid 1) share the same blending and need no sorting into separate batches.
  */
 public class Fx3D{
+    public static ParticleAcceleration acceleration;
+    private Camera3D camera;
+    private int thermalLimit = Integer.MAX_VALUE;
     /** Cells of models/fx.png. */
     public static final int glow = 0, smoke = 1, wave = 2, star = 3;
 
@@ -60,11 +64,13 @@ public class Fx3D{
         p.time = p.spin = p.drag = p.solid = p.stretch = 0f;
         p.alpha = 1f;
         p.rotation = Mathf.random(360f);
-        if(particles.size < limit) particles.add(p);
+        if(particles.size < Math.min(limit, thermalLimit)) particles.add(p);
         return p;
     }
 
     public void update(float delta){
+        thermalLimit = acceleration != null && Core.settings.getBool(ParticleAcceleration.thermalKey, false)
+            ? acceleration.limit(limit) : Integer.MAX_VALUE;
         for(int i = particles.size - 1; i >= 0; i--){
             Particle p = particles.get(i);
             p.time += delta;
@@ -80,6 +86,7 @@ public class Fx3D{
     }
 
     public void begin(Camera3D cam){
+        camera = cam;
         eye.set(cam.position);
         right.set(cam.direction).crs(cam.up).nor();
         up.set(right).crs(cam.direction).nor();
@@ -98,13 +105,22 @@ public class Fx3D{
         Gl.disable(Gl.blend);
     }
 
-    private void flush(){
+    /** Draws what is waiting; needed before a change of GL state. */
+    void flush(){
         if(batch.getNumVertices() == 0) return;
         texture.bind(0);
         batch.flush(Gl.triangles);
     }
 
     public void drawParticles(){
+        if(acceleration != null && particles.size >= ParticleAcceleration.minimum && camera != null){
+            boolean vulkan = Core.settings.getBool(ParticleAcceleration.vulkanKey, false);
+            if(vulkan || Core.settings.getBool(ParticleAcceleration.gpuKey, false)){
+                flush();
+                texture.bind(0);
+                if(acceleration.draw(particles, camera, right, up, vulkan)) return;
+            }
+        }
         for(Particle p : particles){
             float fin = p.time / p.life;
             //quick fade in, so nothing pops; slower fade out

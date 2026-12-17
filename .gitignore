@@ -203,3 +203,9 @@ Orbital-*.zip
 
 # Long-term vision draft: local only until fully implemented (see checklist in the file)
 docs/VISAO_LONGO_PRAZO.md
+
+# Modelos 3D de origem (centenas de MB; os .o3d convertidos ficam em core/assets/models)
+/3d/
+# Temporarios do Google Drive e do Python
+.tmp.driveupload/
+__pycache__/

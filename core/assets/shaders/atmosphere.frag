@@ -1,4 +1,5 @@
 #define HIGHP
+uniform float u_scatterGain;
 
 const float PI = 3.14159265359;
 const float MAX = 10000.0;
@@ -112,9 +113,15 @@ void main(){
 
     vec2 e = rayIntersection(eye, dir, u_outerRadius);
     vec2 f = rayIntersection(eye, dir, u_innerRadius);
-    e.y = min(e.y, f.x);
+    //the eye may be inside the air, and a world behind it blocks nothing
+    if(f.x > 0.0) e.y = min(e.y, f.x);
+    e.x = max(e.x, 0.0);
+    if(e.y <= e.x){
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
 
     vec3 result = inScatter(eye, dir, e, l);
 
-    gl_FragColor = vec4(result, 1.0);
+    gl_FragColor = vec4(result * u_scatterGain, 1.0);
 }

@@ -48,6 +48,8 @@ public class HudFragment{
     private static final float dsize = 65f, pauseHeight = 36f;
 
     public PlacementFragment blockfrag = new PlacementFragment();
+    /** Status panel of the player's tapped building; shown by the input handler's tap resolution. */
+    public BuildingStatusFragment buildingStatus = new BuildingStatusFragment();
     public CoreItemsDisplay coreItems = new CoreItemsDisplay();
     public boolean shown = true;
 
@@ -134,11 +136,56 @@ public class HudFragment{
     }
 
     /**
+     * @return whether the touch layout is on a horizontal screen, where it has its own arrangement.
+     * The shape of the real screen decides, so every widget changes in the same frame it rotates.
+     */
+    public static boolean compactWide(){
+        return compactHudActive() && !Core.graphics.isPortrait();
+    }
+
+    /**
+     * @return an update that keeps a top-centre notice under the corner widgets of the layout on
+     * screen; those widgets end at a different height on a vertical and on a horizontal screen.
+     */
+    private static Runnable followPad(Table table, Cell<?> cell, float tall, float wide){
+        float[] last = {Float.NaN};
+        return () -> {
+            float pad = !compactHudActive() ? 44f : compactWide() ? wide : tall;
+            if(pad == last[0]) return;
+            last[0] = pad;
+            cell.padTop(pad);
+            table.invalidateHierarchy();
+        };
+    }
+
+    /**
      * @return whether the classic HUD should be visible right now. The compact layout owns
      * Android outside Battle Royale; desktop and 8x8 keep the classic widgets.
      */
     public static boolean classicHudActive(){
         return !compactHudActive();
+    }
+
+    /**
+     * @return whether the movement stick is on screen: touch controls in the 8x8 battle royale,
+     * with a ship being flown. It is the left half of that mode's twin-stick layout, where dragging
+     * only moves the camera, so it has no switch. Every other mode moves the ship by taps (the
+     * tapped-unit bar's Move) or by dragging the map, with no stick.
+     */
+    public static boolean analogStickShown(){
+        return mobile && BattleRoyaleMode.active() && ui.hudfrag != null && ui.hudfrag.shown() && state.isGame()
+            && !state.isEditor() && !player.dead();
+    }
+
+    /**
+     * @return the height of the open compact module strip at the bottom edge, in ui units; 0 when
+     * closed, and on a horizontal screen, where it sits beside the corner buttons instead.
+     */
+    private float compactStripHeight(){
+        if(compactWide()) return 0f;
+        if(!compactHudActive() || !orbital.input.TestFeaturesMoveControl.moduleBarOpen() || compactModuleBarTable == null
+            || !compactModuleBarTable.visible || !compactModuleBarTable.hasChildren()) return 0f;
+        return compactModuleBarTable.getChildren().first().getHeight() / Math.max(0.01f, Scl.scl(1f)) + 8f;
     }
 
     /** @return whether the tap-opened module bar is currently shown. */
@@ -503,22 +550,8 @@ public class HudFragment{
                     .name("research-pinned")
                     .tooltip("@research");
 
-                addNamedButton(tools, Icon.lockOpen, "FIXA", Styles.clearNoneTogglei, iconSize,
-                    orbital.input.FixedCameraControl::toggle)
-                    .name("fixed-camera-toggle")
-                    .visible(() -> !TestNewFeaturesMode.active())
-                    .tooltip("@fixedcamera.toggle")
-                    .update(b -> b.setChecked(orbital.input.FixedCameraControl.enabled()));
-
-                addNamedButton(tools, Icon.move, "MOVER", Styles.clearNonei, iconSize,
-                    orbital.input.FixedCameraControl::armMove)
-                    .name("fixed-camera-move")
-                    .tooltip("@fixedcamera.move")
-                    .visible(() -> !TestNewFeaturesMode.active()
-                        && orbital.input.FixedCameraControl.enabled()
-                        && orbital.input.FixedCameraControl.selected() != null)
-                    .update(b -> b.setColor(orbital.input.FixedCameraControl.awaitingDestination()
-                        ? Pal.accent : Color.white));
+                //the fixed-camera toggle and its MOVER now live in the command tablet's ship row
+                //(UnitCommandTablet.updateShipBar), the one place for ship controls
 
                 //"menu" button: returns to the main menu (saves first, like the pause menu's quit).
                 //Desktop only: mobile already has one in its top-left button strip.
@@ -955,18 +988,15 @@ public class HudFragment{
             }).padBottom(mobile ? 12f : 8f);
         });
 
-        //analog stick (touch controls only): the hull answers it directly, so dragging the
-        //map with another finger and the stick never fight over the same finger. The switch
-        //lives in the controls menu; with it off, the original drag control is the only one.
-        classicLayer.fill(t -> {
+        //8x8 twin-stick, left half: the movement stick (touch controls only). The hull answers it
+        //directly, and it is the only way to fly there, because dragging moves the camera alone.
+        //No other mode has it: see analogStickShown.
+        Group stickParent = classicLayer.parent != null ? classicLayer.parent : classicLayer;
+        stickParent.fill(t -> {
             t.name = "analogstick";
-            t.bottom().right();
-            //Mirrored in battle royale: stick on the left, hud readout on the right.
-            t.update(() -> alignCorner(t, BattleRoyaleMode.active() ? Align.bottomLeft : Align.bottomRight));
-            //the showcase uses direct taps and the build tools; a movement stick fights them
-            t.visible(() -> mobile && shown() && !state.isMenu() && !state.isEditor() && !player.dead()
-                && !TestNewFeaturesMode.active()
-                && Core.settings.getBool(KeybindDialog.analogKey, true));
+            //left thumb; the aim stick takes the right one
+            t.bottom().left();
+            t.visible(HudFragment::analogStickShown);
             t.touchable = Touchable.childrenOnly;
             //Cell sizes are scaled by Arc once. Passing Scl.scl(...) here scaled the stick a
             //second time on Android, making it reach into the test-tools panel above it.
@@ -987,6 +1017,7 @@ public class HudFragment{
     public void build(Group parent){
         loadFavorites();
         registerEvents();
+        UnitOrders.init();
 
         //shared destination prompt: stays visible while the player zooms/pans to pick a target
         buildMoveHint(parent);
@@ -1021,6 +1052,7 @@ public class HudFragment{
 
         buildTestFeaturesPanel(parent);
         blockfrag.build(parent);
+        buildingStatus.build(parent);
     }
 
     /** Fills the in-game editor palette (teams + block picker), shared by both HUD layouts. */
@@ -1068,7 +1100,7 @@ public class HudFragment{
             t.name = "move-destination-hint";
             t.top().touchable = Touchable.childrenOnly;
             t.visible(() -> shown() && !state.isMenu() && orbital.input.TestFeaturesMoveControl.awaitingDestination());
-            t.table(Styles.black6, box -> {
+            Cell<Table> prompt = t.table(Styles.black6, box -> {
                 box.touchable = Touchable.enabled;
                 box.label(orbital.input.TestFeaturesMoveControl::hintText)
                     .style(Styles.outlineLabel).color(Pal.accent).pad(6f)
@@ -1081,8 +1113,9 @@ public class HudFragment{
                     actions.button("@cancel", Icon.cancel, Styles.defaultt, orbital.input.TestFeaturesMoveControl::cancelMove)
                         .minWidth(120f);
                 }).padTop(4f).padBottom(4f);
-            //sit below the upgrade notice; both share this top-centre slot on the compact HUD
-            }).padTop(compactHudActive() ? 270f : 44f);
+            //sit below the upgrade notice and the friends button of the compact HUD
+            });
+            t.update(followPad(t, prompt, 375f, 180f));
         });
     }
 
@@ -1100,8 +1133,9 @@ public class HudFragment{
             upgradeNotice = new Table();
             //on the compact HUD the top corners hold the status, menu and core readouts;
             //drop the notice below them so it cannot cover those widgets
-            t.add(upgradeNotice).padTop(compactHudActive() ? 210f : 44f);
+            Runnable pad = followPad(t, t.add(upgradeNotice), 210f, 92f);
             t.update(() -> {
+                pad.run();
                 if(upgradeVisibleTimer > 0f){
                     upgradeVisibleTimer = Math.max(0f, upgradeVisibleTimer - Math.min(Core.graphics.getDeltaTime(), 0.1f));
                 }
@@ -1156,109 +1190,36 @@ public class HudFragment{
             t.touchable = Touchable.disabled;
         });
 
-        //top-left: the status table (unit box) with the menu button aligned on its right side
-        parent.fill(t -> {
-            t.name = "compact-status";
-            t.top().left().marginTop(12f).marginLeft(10f);
-            t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu());
-            t.table(row -> {
-                row.add(makeStatusTable(false)).left();
-                //main menu / settings / exit, right next to the unit box instead of the far corner
-                addNamedButton(row, Icon.menu, "MENU", Styles.cleari, 56f, this::showCompactMenu)
-                    .name("compact-menu").tooltip("@menu");
-            }).left().row();
-            //the load of the selected unit, right under the status box
-            addCargoTable(t.table().left().get());
-            t.row();
-            //the expedition deadline and the cargo-collection button, also on Android
-            addExpeditionTable(t.table().left().get());
-            t.row();
-            //build icon with the placement actions attached right under it
-            t.table(actions -> {
-                actions.top().left();
-                addNamedButton(actions, Icon.hammer, "CONSTR", Styles.cleari, 56f, this::openBuildCatalog)
-                    .name("compact-build").tooltip("@settings.constructions")
-                    .update(b -> b.setColor((buildDialog != null && buildDialog.isShown())
-                        || control.input.block != null ? Pal.accent : Color.white)).row();
+        //the vertical and the horizontal screen have their own arrangement of the same widgets;
+        //the layer is rebuilt when the screen changes shape, so the switch needs no restart
+        WidgetGroup compact = new WidgetGroup();
+        compact.name = "compact-hud";
+        compact.setFillParent(true);
+        compact.touchable = Touchable.childrenOnly;
+        parent.addChild(compact);
 
-                actions.table(place -> {
-                    place.visible(() -> control.input.showCancel());
-                    addNamedButton(place, Icon.cancel, "CANC", Styles.cleari, 56f, () -> control.input.cancelPlacement())
-                        .name("compact-cancel").tooltip("@close");
-                    //instead of pausing, this deselects the block and sends the unit to build the placed plans
-                    addNamedButton(place, Icon.ok, "OK", Styles.cleari, 56f, () -> control.input.deselectAndBuild())
-                        .name("compact-ok");
-                }).left();
-            }).top().left().padTop(6f);
-            t.row();
-            buildFriendsWidget(t.table().left().get());
+        boolean[] wide = {compactWide()};
+        buildCompactLayout(compact, wide[0]);
+        compact.update(() -> {
+            //8x8 is always horizontal and hides this layer: keep what the player will come back to
+            if(!compactHudActive() || wide[0] == compactWide()) return;
+            wide[0] = compactWide();
+            stopVoiceCapture();
+            compact.clearChildren();
+            //the module bar is a new table: without this it would wait for another unit
+            compactBarUnit = null;
+            compactBarSignature = Long.MIN_VALUE;
+            buildCompactLayout(compact, wide[0]);
         });
+    }
 
-        //top-right: storage-core readouts, hidden in the editor where there is no core
-        parent.fill(t -> {
-            t.name = "compact-resources";
-            t.top().right().marginTop(12f).marginRight(10f);
-            t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !state.isEditor());
-
-            t.table(Styles.black6, p -> {
-                p.left().margin(6f);
-                Image itemIcon = new Image(new TextureRegionDrawable(Items.petronio.uiIcon));
-                itemIcon.setScaling(Scaling.fit);
-                p.add(itemIcon).size(28f).padRight(6f);
-                Label amount = new Label("0", Styles.outlineLabel);
-                amount.update(() -> {
-                    Building core = player.core();
-                    amount.setText(core == null ? "0" : UI.formatAmount(core.items.get(Items.petronio)));
-                });
-                p.add(amount).left();
-            }).left().row();
-
-            t.table(Styles.black6, p -> {
-                p.left().margin(6f);
-                Image liquidIcon = new Image(Icon.liquid);
-                liquidIcon.setScaling(Scaling.fit);
-                p.add(liquidIcon).size(28f).padRight(6f);
-                Label amount = new Label("0", Styles.outlineLabel);
-                amount.update(() -> {
-                    Building core = player.core();
-                    Liquid best = null;
-                    float value = 0f;
-                    if(core != null && core.liquids != null){
-                        for(Liquid liquid : content.liquids()){
-                            float current = core.liquids.get(liquid);
-                            if(current > value){
-                                value = current;
-                                best = liquid;
-                            }
-                        }
-                    }
-                    if(best == null || best.uiIcon == null){
-                        liquidIcon.setDrawable(Icon.liquid);
-                    }else{
-                        liquidIcon.setDrawable(best.uiIcon);
-                    }
-                    amount.setText(best == null ? "0" : UI.formatAmount((int)value));
-                });
-                p.add(amount).left();
-            }).left().padTop(6f);
-        });
-
-        //bottom-left: research
-        parent.fill(t -> {
-            t.name = "compact-research";
-            t.bottom().left().marginBottom(18f).marginLeft(10f);
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
-            addNamedButton(t, Icon.tree, "PESQ", Styles.cleari, 56f, () -> ui.research.show())
-                .name("compact-research").tooltip("@research")
-                .update(b -> b.setColor(ui.research != null && ui.research.isShown()
-                    ? Pal.accent : Color.white));
-            //spacer row: the fill table's bottom margin alone left the label flush with (and
-            //clipped by) the screen edge on scaled Android UI
-            t.row();
-            t.add().height(14f);
-        });
+    /** Fills the compact layer with the vertical or the horizontal arrangement. */
+    private void buildCompactLayout(Group parent, boolean wide){
+        if(wide){
+            buildCompactWide(parent);
+        }else{
+            buildCompactTall(parent);
+        }
 
         //editor palette is opened by the build button instead of being drawn permanently
         parent.fill(t -> {
@@ -1280,88 +1241,245 @@ public class HudFragment{
                 && !state.isMenu() && orbital.input.TestFeaturesMoveControl.moduleBarOpen());
             compactModuleBarTable = t;
 
-            //full-width strip across the bottom, with the original content-driven height
-            t.table(Styles.black6, panel -> {
-                panel.left().margin(6f);
-                Table header = new Table();
-                header.left();
-                //same order as the classic panel: select the unit, press Move, tap a destination
-                Table moveBox = new Table();
-                moveBox.button(Icon.move, Styles.clearTogglei, orbital.input.TestFeaturesMoveControl::armMoveOrCommand)
-                    .name("testfeatures-move-compact")
-                    .tooltip("@testfeatures.move.tooltip")
-                    .update(b -> {
-                        boolean awaiting = orbital.input.TestFeaturesMoveControl.awaitingDestination() || orbital.input.TestFeaturesMoveControl.awaitingCommandDestination();
-                        b.setChecked(awaiting);
-                        b.setColor(awaiting ? Pal.accent : Color.white);
-                    })
-                    .size(48f);
-                moveBox.row();
-                Label moveLabel = new Label("MOVER", Styles.outlineLabel);
-                moveLabel.setFontScale(0.65f);
-                moveBox.add(moveLabel).center();
-                //always shown while the bar is open: the strip's own visibility already gates this
-                header.add(moveBox).padLeft(8f);
-
-                //ARM has no command tablet: the ore chooser lives here next to Move
-                Table mineBox = new Table();
-                mineBox.button(Icon.icons.get("production", Icon.cancel), Styles.clearNonei, () -> {
-                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
-                    if(unit != null) new MiningOrderDialog(unit, item -> mineCompact(unit, item)).show();
-                }).name("testfeatures-mine-compact")
-                    .tooltip("@tablet.order.mine")
-                    .size(48f);
-                mineBox.row();
-                Label mineLabel = new Label("MINA", Styles.outlineLabel);
-                mineLabel.setFontScale(0.65f);
-                mineBox.add(mineLabel).center();
-                header.add(mineBox).padLeft(8f);
-
-                //take over the bar's unit (it spawns uncontrolled at the core; see CoreBlock)
-                Table controlBox = new Table();
-                controlBox.button(Icon.play, Styles.clearNonei, () -> {
-                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
-                    if(unit != null && unit.isAI() && unit.team == player.team()) orbital.gen.Call.unitControl(player, unit);
-                }).name("unit-control-compact")
-                    .tooltip("@unit.control")
-                    .size(48f);
-                controlBox.row();
-                Label controlLabel = new Label("CONTROLAR", Styles.outlineLabel);
-                controlLabel.setFontScale(0.55f);
-                controlBox.add(controlLabel).center();
-                header.add(controlBox).visible(() -> {
-                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();
-                    return unit != null && unit.isAI() && unit.team == player.team() && unit != player.unit();
-                }).padLeft(8f);
-
-                //DEFENDER: sends every allied combat hull after the enemy units in the sector;
-                //only worth showing while there is something to defend against
-                Table defendBox = new Table();
-                defendBox.button(Icon.icons.get("shielded", Icon.commandAttack), Styles.clearNonei, HudFragment::defendAllies)
-                    .name("unit-defend-compact")
-                    .tooltip("@command.defend")
-                    .size(48f);
-                defendBox.row();
-                Label defendLabel = new Label("DEFENDER", Styles.outlineLabel);
-                defendLabel.setFontScale(0.55f);
-                defendBox.add(defendLabel).center();
-                header.add(defendBox).visible(() -> !net.active() && HintsFragment.hasHostileUnits()).padLeft(8f);
-                panel.add(header).left().row();
-
-                Table bar = new Table();
-                bar.left();
-                panel.add(bar).left();
-                bar.update(() -> {
-                    Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarOpen() ? orbital.input.TestFeaturesMoveControl.moduleBarUnit() : null;
-                    long signature = unit == null ? Long.MIN_VALUE : turretSignature(unit);
-                    if(unit != compactBarUnit || signature != compactBarSignature){
-                        compactBarUnit = unit;
-                        compactBarSignature = signature;
-                        rebuildTurretBar(bar, unit);
-                    }
-                });
-            }).growX().left().padBottom(8f);
+            //vertical: across the whole bottom edge. Horizontal: only as wide as its content
+            UnitCommandPanel panel = new UnitCommandPanel(wide, this::rebuildCompactModules, this::mineCompact);
+            t.marginLeft(6f).marginRight(6f).marginBottom(8f);
+            t.add(panel).left();
+            float[] last = {Float.NaN};
+            t.update(() -> {
+                //the Novidades tools panel keeps the bottom-right corner: stop short of it
+                float tools = !wide || testFeaturesPanel == null ? 0f : testFeaturesPanel.getWidth();
+                float room = (Core.scene.getWidth() - tools) / Math.max(0.01f, Scl.scl(1f)) - 12f;
+                if(Math.abs(room - last[0]) < 0.5f) return;
+                last[0] = room;
+                panel.setRoom(Math.max(240f, room));
+            });
         });
+    }
+
+    /** The module strip of the touch panel: filled on its own signature, since a mount may change while it is open. */
+    private void rebuildCompactModules(Table strip, Unit unit){
+        compactBarUnit = null;
+        strip.left();
+        strip.update(() -> {
+            long signature = turretSignature(unit);
+            if(unit == compactBarUnit && signature == compactBarSignature) return;
+            compactBarUnit = unit;
+            compactBarSignature = signature;
+            rebuildTurretBar(strip, unit);
+        });
+    }
+
+    /** Vertical screen: one widget group per corner, actions stacked under the status box. */
+    private void buildCompactTall(Group parent){
+        //top-left: the status table (unit box) with the menu button aligned on its right side
+        parent.fill(t -> {
+            t.name = "compact-status";
+            t.top().left().marginTop(12f).marginLeft(10f);
+            t.touchable = Touchable.childrenOnly;
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu());
+            addCompactStatus(t);
+            //build icon with the placement actions attached right under it
+            t.table(actions -> {
+                actions.top().left();
+                addBuildButton(actions);
+                actions.row();
+
+                actions.table(place -> {
+                    place.visible(() -> control.input.showCancel());
+                    addPlacementButtons(place);
+                }).left();
+                //red line while the armed block costs more than the core holds (plans still wait for items)
+                actions.row();
+                addMissingLabel(actions, 170f, Align.left);
+            }).top().left().padTop(6f);
+            t.row();
+            buildFriendsWidget(t.table().left().get());
+        });
+
+        //top-right: storage-core readouts, hidden in the editor where there is no core
+        parent.fill(t -> {
+            t.name = "compact-resources";
+            t.top().right().marginTop(12f).marginRight(10f);
+            t.touchable = Touchable.childrenOnly;
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !state.isEditor());
+
+            t.table(Styles.black6, this::fillCoreItem).left().row();
+
+            t.table(Styles.black6, this::fillCoreLiquid).left().padTop(6f);
+        });
+
+        //bottom-left: the ship corner buttons and research under them
+        parent.fill(t -> {
+            t.name = "compact-research";
+            t.bottom().left().marginBottom(18f).marginLeft(10f);
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+            //one column: keep the ship row and the research button on the left edge
+            t.defaults().left();
+            addShipCorner(t);
+            t.row();
+            t.table(this::addResearchButton).left();
+            //spacer row: the fill table's bottom margin alone left the label flush with (and
+            //clipped by) the screen edge on scaled Android UI
+            t.row();
+            t.add().height(14f);
+        });
+    }
+
+    /**
+     * Horizontal screen: the status is on the left, the actions are one row in the top-right corner,
+     * the ship corner buttons sit at the bottom-left and the module bar takes their place while it
+     * is open, only as wide as its content instead of across the whole edge.
+     */
+    private void buildCompactWide(Group parent){
+        parent.fill(t -> {
+            t.name = "compact-status";
+            t.top().left().marginTop(8f).marginLeft(10f);
+            t.touchable = Touchable.childrenOnly;
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu());
+            t.table(status -> {
+                status.top().left();
+                addCompactStatus(status);
+            }).top().left();
+            //beside the status, not under it: the conversation opens downwards and the screen is short
+            t.table(this::buildFriendsWidget).top().left().padLeft(6f);
+        });
+
+        parent.fill(t -> {
+            t.name = "compact-actions";
+            t.top().right().marginTop(8f).marginRight(10f);
+            t.touchable = Touchable.childrenOnly;
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu());
+
+            t.table(row -> {
+                row.top().right();
+                //in the editor there is no core to read
+                row.collapser(core -> {
+                    core.table(Styles.black6, this::fillCoreItem).padRight(6f);
+                    core.table(Styles.black6, this::fillCoreLiquid).padRight(6f);
+                }, () -> !state.isEditor()).top().name("compact-resources");
+                row.collapser(this::addPlacementButtons, () -> control.input.showCancel()).top();
+                row.table(this::addBuildButton).top();
+                row.table(this::addResearchButton).top();
+            }).right().row();
+            addMissingLabel(t, 300f, Align.right);
+        });
+
+        //bottom-left: the ship corner buttons, yielding to the module bar while it is open
+        parent.fill(t -> {
+            t.name = "compact-ship";
+            t.bottom().left().marginBottom(18f).marginLeft(10f);
+            t.touchable = Touchable.childrenOnly;
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+            addShipCorner(t);
+        });
+    }
+
+    /**
+     * The ship buttons that must stay in reach with no unit bar open (ARM has no command tablet):
+     * TAKE while the player has no ship and one is waiting, so they can fly again and tap it for
+     * its bar, and CENTRE to bring the camera back to the ship, which is how it is found to be
+     * tapped. Same buttons and logic as the x86 tablet; empty while neither applies.
+     */
+    private void addShipCorner(Table t){
+        Table ship = new Table();
+        int[] signature = {-1};
+        ship.update(() -> signature[0] = UnitCommandTablet.fillShipBar(ship, signature[0], UnitCommandTablet.ShipRow.corner));
+        t.add(ship).left();
+    }
+
+    /** Status box with the menu button beside it, the unit's load and the expedition deadline. */
+    private void addCompactStatus(Table t){
+        t.table(row -> {
+            row.add(makeStatusTable(false)).left();
+            //main menu / settings / exit, right next to the unit box instead of the far corner
+            addNamedButton(row, Icon.menu, "MENU", Styles.cleari, 56f, this::showCompactMenu)
+                .name("compact-menu").tooltip("@menu");
+        }).left().row();
+        //the load of the selected unit, right under the status box
+        addCargoTable(t.table().left().get());
+        t.row();
+        //the expedition deadline and the cargo-collection button, also on Android
+        addExpeditionTable(t.table().left().get());
+        t.row();
+    }
+
+    private void addBuildButton(Table t){
+        addNamedButton(t, Icon.hammer, "CONSTR", Styles.cleari, 56f, this::openBuildCatalog)
+            .name("compact-build").tooltip("@settings.constructions")
+            .update(b -> b.setColor((buildDialog != null && buildDialog.isShown())
+                || control.input.block != null ? Pal.accent : Color.white));
+    }
+
+    private void addResearchButton(Table t){
+        addNamedButton(t, Icon.tree, "PESQ", Styles.cleari, 56f, () -> ui.research.show())
+            .name("compact-research").tooltip("@research")
+            .update(b -> b.setColor(ui.research != null && ui.research.isShown()
+                ? Pal.accent : Color.white));
+    }
+
+    private void addPlacementButtons(Table t){
+        addNamedButton(t, Icon.cancel, "CANC", Styles.cleari, 56f, () -> control.input.cancelPlacement())
+            .name("compact-cancel").tooltip("@close");
+        //instead of pausing, this deselects the block and sends the unit to build the placed plans
+        addNamedButton(t, Icon.ok, "OK", Styles.cleari, 56f, () -> control.input.deselectAndBuild())
+            .name("compact-ok");
+    }
+
+    /** Red line while the armed block costs more than the core holds (plans still wait for items). */
+    private void addMissingLabel(Table t, float width, int align){
+        t.label(() -> control.input.block == null ? "" : ConstructionCost.missingText(control.input.block))
+            .color(Color.scarlet).fontScale(0.75f).wrap().width(width).align(align).labelAlign(align).name("compact-missing")
+            .with(l -> l.visible(() -> control.input.block != null && !ConstructionCost.missing(control.input.block).isEmpty()));
+    }
+
+    /** Petronio held by the core, against its capacity. */
+    private void fillCoreItem(Table p){
+        p.left().margin(6f);
+        Image itemIcon = new Image(new TextureRegionDrawable(Items.petronio.uiIcon));
+        itemIcon.setScaling(Scaling.fit);
+        p.add(itemIcon).size(28f).padRight(6f);
+        Label amount = new Label("0", Styles.outlineLabel);
+        amount.update(() -> {
+            orbital.world.blocks.storage.CoreBlock.CoreBuild core = player.core();
+            //amount/capacity; containers and vaults next to the core raise the capacity
+            amount.setText(core == null ? "0" : UI.formatAmount(core.items.get(Items.petronio)) + "/" + UI.formatAmount(core.storageCapacity));
+            amount.setColor(core != null && core.storageCapacity > 0 && core.items.get(Items.petronio) >= core.storageCapacity ? Pal.remove : Color.white);
+        });
+        p.add(amount).left();
+    }
+
+    /** The most plentiful liquid of the core, against its capacity. */
+    private void fillCoreLiquid(Table p){
+        p.left().margin(6f);
+        Image liquidIcon = new Image(Icon.liquid);
+        liquidIcon.setScaling(Scaling.fit);
+        p.add(liquidIcon).size(28f).padRight(6f);
+        Label amount = new Label("0", Styles.outlineLabel);
+        amount.update(() -> {
+            orbital.world.blocks.storage.CoreBlock.CoreBuild core = player.core();
+            Liquid best = null;
+            float value = 0f;
+            if(core != null && core.liquids != null){
+                for(Liquid liquid : content.liquids()){
+                    float current = core.liquids.get(liquid);
+                    if(current > value){
+                        value = current;
+                        best = liquid;
+                    }
+                }
+            }
+            if(best == null || best.uiIcon == null){
+                liquidIcon.setDrawable(Icon.liquid);
+            }else{
+                liquidIcon.setDrawable(best.uiIcon);
+            }
+            //amount/capacity; liquid containers and tanks next to the core raise the capacity
+            long capacity = core == null ? 0 : (long)core.liquidStorageCapacity;
+            amount.setText((best == null ? "0" : UI.formatAmount((long)value)) + "/" + UI.formatAmount(capacity));
+            amount.setColor(best != null && capacity > 0 && value >= capacity - 0.5f ? Pal.remove : Color.white);
+        });
+        p.add(amount).left();
     }
 
     /** Points the selected Novidades unit at the chosen ore, without a command tablet. */
@@ -1433,8 +1551,29 @@ public class HudFragment{
         dialog.show();
     }
 
-    /** Collapsible tablet-style command deck, always available in-game. */
+    /**
+     * Collapsible tablet-style command deck of the x86 (desktop) interface, always available
+     * in-game there. The touch interface never adds it to the HUD (see {@link #rebuildHudStack}):
+     * a tap on a unit opens its bar with the same ship controls, so it never acts, reserves room
+     * or holds an armed order there.
+     */
     private final UnitCommandTablet unitCommandTablet = new UnitCommandTablet();
+
+    /** @return the command tablet, for panels that must not cover it; never on the stage on touch. */
+    UnitCommandTablet commandTablet(){
+        return unitCommandTablet;
+    }
+
+    /**
+     * @return the top of the command tablet while it shows somewhere between the two x positions,
+     * otherwise 0. Popups of a building low on the screen stay above it, or it hides their buttons.
+     */
+    float commandTabletTop(float left, float right){
+        if(unitCommandTablet == null || !unitCommandTablet.visible || unitCommandTablet.parent == null || !shown()) return 0f;
+        var pos = unitCommandTablet.localToStageCoordinates(new arc.math.geom.Vec2());
+        float x = pos.x - Core.scene.marginLeft, y = pos.y - Core.scene.marginBottom;
+        return right <= x || left >= x + unitCommandTablet.getWidth() ? 0f : y + unitCommandTablet.getHeight();
+    }
 
     /** @return whether the command tablet waits for a tap on the map to place an order. */
     public boolean awaitingMapOrder(){
@@ -1475,7 +1614,9 @@ public class HudFragment{
                 }else{
                     buildMenuReservation = 0f;
                 }
-                float pad = 4f + buildMenuReservation + 8f;
+                //the open compact module strip spans the bottom edge of a vertical phone: sit above it
+                float strip = compactStripHeight();
+                float pad = 4f + buildMenuReservation + 8f + strip;
 
                 //only rebuild when the set of panels changes. The classic build menu can grow
                 //when its information box appears; clearing the stack at that point made the
@@ -1487,18 +1628,21 @@ public class HudFragment{
                 }
 
                 //the expanded tablet is sized from the real space occupied by the panels below
-                //it. This keeps the menus separate on both desktop and scaled Android ui.
-                float scale = Math.max(0.01f, Scl.scl(1f));
-                float toolsHeight = 0f;
-                if(testFeaturesPanel != null){
-                    toolsHeight = Math.max(testFeaturesPanel.getHeight(), testFeaturesPanel.getPrefHeight()) / scale;
-                    //include the panel's own 8-unit margin on both sides
-                    toolsHeight += 16f;
+                //it. This keeps the menus separate on the desktop and x86 Android ui. The touch
+                //interface has no tablet.
+                if(!mobile){
+                    float scale = Math.max(0.01f, Scl.scl(1f));
+                    float toolsHeight = 0f;
+                    if(testFeaturesPanel != null){
+                        toolsHeight = Math.max(testFeaturesPanel.getHeight(), testFeaturesPanel.getPrefHeight()) / scale;
+                        //include the panel's own 8-unit margin on both sides
+                        toolsHeight += 16f;
+                    }
+                    float sceneHeight = Core.scene.getHeight() / scale;
+                    //12 units above the build menu, 6 between the panels and 8 at the screen top
+                    float availableHeight = sceneHeight - buildMenuReservation - toolsHeight - 26f - strip;
+                    unitCommandTablet.setAvailableHeight(availableHeight);
                 }
-                float sceneHeight = Core.scene.getHeight() / scale;
-                //12 units above the build menu, 6 between the panels and 8 at the screen top
-                float availableHeight = sceneHeight - buildMenuReservation - toolsHeight - 26f;
-                unitCommandTablet.setAvailableHeight(availableHeight);
 
                 if(firstLayout || Math.abs(pad - lastPad[0]) > 0.5f){
                     lastPad[0] = pad;
@@ -2005,6 +2149,10 @@ public class HudFragment{
         Table chatHeader = new Table();
         chatHeader.label(() -> Core.bundle.get("friends.chat.with").replace("{0}", "")).color(theme);
         addEmojiText(chatHeader, friend.name, theme);
+        if(orbital.net.ColonyVisits.canInvite() && friend.puid != null && !friend.puid.isEmpty()){
+            chatHeader.button("@colony.invite", () -> orbital.ui.dialogs.ColonyVisitorsDialog.invite(friend))
+                .height(36f).padLeft(6f);
+        }
         panel.add(chatHeader).left().padTop(6f).row();
         panel.label(() -> {
             if(Friends.isOnline(friend, Friends.connectedNames(), Friends.lobbyPuids())) return Core.bundle.get("friends.chat.onlineNow");
@@ -2265,15 +2413,17 @@ public class HudFragment{
         friendsLastMessageId = lastId;
     }
 
-    /** Rebuilds the right-hand hud stack: the command tablet on top, the unit panel below it. */
+    /** Rebuilds the right-hand hud stack: the command tablet (x86 only) on top, the test-tools panel below it. */
     private void rebuildHudStack(Table stack){
         Table list = new Table();
         list.bottom().right();
 
-        //the command tablet belongs to x86/desktop; ARM compact HUD orders units from the
-        //bottom module bar instead
-        unitCommandTablet.visible(() -> !mobile);
-        list.add(unitCommandTablet).right().row();
+        //the command tablet is exclusive to the x86 interface: on the touch one a tap on a unit
+        //opens its bar, which has the per-unit orders and the ship controls (take, release,
+        //route, recentre). Left off the stage there, it never acts, takes taps or room.
+        if(!mobile){
+            list.add(unitCommandTablet).right().row();
+        }
 
         if(TestNewFeaturesMode.active()){
             testFeaturesContentSignature = Long.MIN_VALUE;
@@ -2296,19 +2446,7 @@ public class HudFragment{
                 testFeaturesContentSignature = Long.MIN_VALUE;
             }).update(i -> i.getStyle().imageUp = testFeaturesPanelExpanded ? Icon.upOpen : Icon.downOpen)
                 .size(mobile ? 48f : 40f).padLeft(6f).padTop(2f);
-            //Novidades on touch: select the unit with a tap, press Move, then tap a destination.
-            //The button lives in the header so it stays reachable with the panel collapsed.
-            header.button(Icon.move, Styles.clearNoneTogglei, orbital.input.TestFeaturesMoveControl::armMove)
-                .name("testfeatures-move")
-                .tooltip("@testfeatures.move.tooltip")
-                //also available on desktop: a left click picks the destination there
-                .visible(() -> orbital.input.TestFeaturesMoveControl.selected())
-                .update(b -> {
-                    boolean awaiting = orbital.input.TestFeaturesMoveControl.awaitingDestination();
-                    b.setChecked(awaiting);
-                    b.setColor(awaiting ? Pal.accent : Color.white);
-                })
-                .size(mobile ? 48f : 40f).padLeft(6f).padTop(2f);
+            //the own-ship Move button moved to the ship row (x86 tablet, touch unit bar)
             panel.add(header).growX().left().padBottom(5f).row();
 
             //the collapsible content: rebuilt only when the expanded flag flips, so the panel
@@ -2358,15 +2496,7 @@ public class HudFragment{
         content.button("@mode.testfeatures.catalog.player", Icon.hammer, () -> openCatalog(false, true))
             .width(width).height(40f).left()
             .update(b -> b.setChecked(EnemyBuildTool.playerBuildToolArmed())).row();
-        //exclusive to this mode: fly and shoot with the selected unit, boss included.
-        //kept at the top of the panel: the bottom rows already overflow small portrait screens
-        content.button("@mode.testfeatures.control", Icon.commandRally, () -> {
-                if(!TestNewFeaturesMode.takeControl(controlTarget())){
-                    ui.showInfoToast(Core.bundle.get("mode.testfeatures.control.invalid"), 3f);
-                }
-            })
-            .width(width).height(40f).left()
-            .disabled(b -> controlTarget() == null).row();
+        //flying the selected unit (boss included) is the ship row's TAKE now (x86 tablet, touch corner/unit bar)
         //hold-fire toggle for the controlled unit, boss included; the inputs read it every frame
         content.button("@mode.testfeatures.shoot", Icon.commandAttack, Styles.cleart,
                 () -> TestNewFeaturesMode.testShoot = !TestNewFeaturesMode.testShoot)
@@ -2677,17 +2807,6 @@ public class HudFragment{
      * the player's own hull if one is selected (the player unit sits first in the selection, so
      * plain {@link #selectedUnit()} would always target it), otherwise null.
      */
-    private @Nullable Unit controlTarget(){
-        for(Unit unit : control.input.selectedUnits){
-            if(unit != null && !unit.dead && unit != player.unit()) return unit;
-        }
-        //touch selection keeps the player hull first in the list, so fall back to the nearest
-        //other ship (the boss spawned beside the player is the usual target)
-        if(player.unit() == null) return null;
-        return Units.closest(player.team(), player.x, player.y, 800f,
-            unit -> !unit.dead && unit != player.unit() && !unit.type.internal);
-    }
-
     /** @return the first selected unit, or the unit currently controlled by the player. */
     private @Nullable Unit selectedUnit(){
         if(!control.input.selectedUnits.isEmpty()) return control.input.selectedUnits.first();
@@ -2823,8 +2942,11 @@ public class HudFragment{
         //the bars are read, never clicked, so they take the room of five module cells; the width
         //is set on the cell itself, exactly as a label's is, so the bars growX to fill it
         float supplyWidth = 5f * (cellSize + cellPad * 2f);
-        bars.label(() -> unit.type.localizedName).style(Styles.outlineLabel).wrap()
-            .width(supplyWidth).left().padBottom(4f).name("hud-unit-name").row();
+        //the touch panel already names the hull in its title bar
+        if(!compactHudActive()){
+            bars.label(() -> unit.type.localizedName).style(Styles.outlineLabel).wrap()
+                .width(supplyWidth).left().padBottom(4f).name("hud-unit-name").row();
+        }
         if(!compactHudActive() && !hasTurretBar(unit)){
             table.add(bars).left();
             return;
@@ -2896,12 +3018,19 @@ public class HudFragment{
 
             //DEFENDER only appears while enemy units threaten the sector; the cell updates its
             //own visibility because enemies arriving does not change the mount signature
-            Table defendCell = actionCell(Icon.icons.get("shielded", Icon.commandAttack), "DEFENDER", Core.bundle.get("command.defend"), HudFragment::defendAllies);
-            modules.add(defendCell).visible(() -> !net.active() && HintsFragment.hasHostileUnits())
+            Table defendCell = actionCell(Icon.defense, "DEFENDER", Core.bundle.get("command.defend"), HudFragment::defendAllies);
+            //the touch panel has it among the orders
+            if(!compactHudActive()) modules.add(defendCell).visible(() -> !net.active() && HintsFragment.hasHostileUnits())
                 .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("command.defend"))
                 .name("unit-defend");
         }
 
+        //a vertical phone is wide enough for both side by side, which keeps the panel low
+        if(compactHudActive() && !compactWide()){
+            table.add(modules).left();
+            table.add(bars).left().padLeft(8f);
+            return;
+        }
         //bars above, modules below, both left-aligned in the same column
         table.add(bars).left().row();
         table.add(modules).left().row();
@@ -2932,7 +3061,7 @@ public class HudFragment{
         if(region == null || !region.found()) region = unit.type.uiIcon;
 
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
 
         Stack stack = new Stack();
         BorderImage icon = new BorderImage(region, 2f);
@@ -2985,7 +3114,7 @@ public class HudFragment{
 
     private Table actionCell(Drawable icon, String name, String tooltip, Runnable action){
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
         Table box = new Table();
         box.button(icon, Styles.clearNonei, action).size(40f).tooltip(tooltip);
         box.row();
@@ -3020,9 +3149,6 @@ public class HudFragment{
         ui.showInfoToast("@tablet.sent.defend", 2f);
     }
 
-    /** height of each of the three stacked supply bars: tall enough for the outline font */
-    private static final float barHeight = mobile ? 14f : 18f;
-
     /**
      * The hull's supply cell in the dorsal bar: three stacked bars - ammo, liquid and energy -
      * each labelled with the pool it shows, coloured by that pool's chosen resource (the neutral
@@ -3038,7 +3164,7 @@ public class HudFragment{
         ModuleSupply supply = unit.moduleSupply();
 
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
 
         //one row per pool, with air between the bars and a larger gap under the last one, so
         //the cell reads as three separate meters and not as a single dark block
@@ -3068,8 +3194,10 @@ public class HudFragment{
         Prov<CharSequence> value, String tip, float top){
         //the tooltip carries the resource and the full reading: the bar has room only for the
         //pool name, and the numbers beside it only for the amount
-        cell.add(new Bar(name, color, fraction))
-            .growX().height(barHeight).padTop(top).padLeft(6f).tooltip(tip);
+        Label title = cell.label(name).style(Styles.outlineLabel).left().padLeft(8f).padTop(top).get();
+        title.setFontScale(0.6f);
+        title.setColor(Color.lightGray);
+        cell.add(new TechUI.Meter(fraction, color)).growX().height(8f).padTop(top).padLeft(6f).tooltip(tip);
         cell.add(hudValue(value, color)).left().padLeft(4f).padRight(6f).padTop(top).row();
     }
 
@@ -3210,7 +3338,7 @@ public class HudFragment{
         }
 
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
 
         Stack stack = new Stack();
         BorderImage icon = new BorderImage(region, baseThickness);
@@ -3269,7 +3397,7 @@ public class HudFragment{
             icon.border(selected || (on && removable) ? Pal.accent : Pal.gray);
             icon.thickness = selected ? 4f : baseThickness;
             icon.setColor(on ? Color.white : Color.gray);
-            cell.background(on ? Styles.black3 : Styles.black6);
+            cell.background(TechUI.cell);
         });
         return cell;
     }
@@ -3317,7 +3445,7 @@ public class HudFragment{
         if(region == null || !region.found()) region = unit.type.uiIcon;
 
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
 
         Stack stack = new Stack();
         BorderImage icon = new BorderImage(region, 3f);
@@ -3354,7 +3482,7 @@ public class HudFragment{
         if(region == null || !region.found()) region = unit.type.uiIcon;
 
         Table cell = new Table();
-        cell.background(Styles.black3);
+        cell.background(TechUI.cell);
 
         Stack stack = new Stack();
         BorderImage icon = new BorderImage(region, 3f);
@@ -3397,7 +3525,7 @@ public class HudFragment{
             icon.border(on ? Pal.accent : Pal.gray);
             icon.thickness = on ? 3f : 2f;
             icon.setColor(on ? Color.white : Color.gray);
-            cell.background(on ? Styles.black3 : Styles.black6);
+            cell.background(TechUI.cell);
         });
         return cell;
     }
@@ -3986,8 +4114,13 @@ public class HudFragment{
         table.table(Styles.black6, t -> {
             t.image(Icon.terrain).padLeft(8f).size(18f);
 
-            Label time = t.label(() -> "Expedição " + ExpeditionClock.formattedRemaining()).style(Styles.outlineLabel).pad(8f).get();
-            time.update(() -> time.setColor(ExpeditionClock.lowTime() ? Color.scarlet : Color.white));
+            //one update for text and color: a second update() replaces the one label() installs, and
+            //the clock stayed frozen at 00:00
+            Label time = t.add("Expedição " + ExpeditionClock.formattedRemaining()).style(Styles.outlineLabel).pad(8f).get();
+            time.update(() -> {
+                time.setText("Expedição " + ExpeditionClock.formattedRemaining());
+                time.setColor(ExpeditionClock.lowTime() ? Color.scarlet : Color.white);
+            });
 
             t.button(Icon.download, Styles.clearNonei, () -> {
                 ItemSeq collected = ExpeditionClock.collectCargo();

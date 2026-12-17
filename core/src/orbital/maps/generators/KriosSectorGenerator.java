@@ -4,6 +4,7 @@ import arc.math.*;
 import arc.util.*;
 import arc.util.noise.*;
 import orbital.content.*;
+import orbital.core.World;
 import orbital.game.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -22,16 +23,20 @@ public class KriosSectorGenerator implements WorldGenerator{
     public static final int size = 160;
 
     private final int seed;
+    /** The sector whose visible area bounds the ore; null keeps every deposit. */
+    private final @Nullable Sector area;
     private Tiles tiles;
     private int width, height;
     private Rand rand;
 
     public KriosSectorGenerator(int seed){
         this.seed = seed;
+        this.area = null;
     }
 
     public KriosSectorGenerator(Sector sector){
-        this(sector.id);
+        this.seed = sector.id;
+        this.area = sector;
     }
 
     @Override
@@ -47,6 +52,8 @@ public class KriosSectorGenerator implements WorldGenerator{
         ores();
         starterCore();
         spawns();
+        //strip the ore the sector's darkness hides last, so the random sequence and the visible deposits stay as they were
+        if(area != null) World.removeOresOutside(tiles, area);
     }
 
     /** Desert (star side) to ice abyss (far side), with the rocky terminator band between them. */

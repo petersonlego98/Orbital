@@ -88,7 +88,8 @@ class VulkanGlPortTest{
                 assertFalse(translated.matches("(?s).*\\b(attribute|varying)\\b.*"), shader + " legacy declaration remains");
                 assertFalse(translated.contains("texture2D("), shader + " texture2D remains");
                 assertFalse(translated.contains("gl_FragColor"), shader + " gl_FragColor remains");
-                assertFalse(translated.contains("precision "), shader + " precision qualifier remains");
+                //the statement itself, not the word inside a comment
+                assertFalse(translated.matches("(?sm).*^\\s*precision\\s+\\w+\\s+\\w+\\s*;.*"), shader + " precision qualifier remains");
             }
             assertFalse(result.warnings.stream().anyMatch(w -> w.contains("unsupported uniform type")), shader + " unsupported uniform");
             assertFalse(result.warnings.stream().anyMatch(w -> w.contains("unparsable")), shader + " unparsable array");

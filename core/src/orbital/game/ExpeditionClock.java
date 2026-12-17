@@ -8,6 +8,7 @@ import orbital.content.Items;
 import orbital.content.Planets;
 import orbital.content.WeaponModules;
 import orbital.type.*;
+import orbital.ui.dialogs.VoyageFilm;
 import orbital.world.Block;
 import orbital.world.blocks.defense.turrets.Turret;
 
@@ -59,6 +60,10 @@ public final class ExpeditionClock{
     private static boolean leaving;
     /** Whether the current run was entered via expedition mode (and not normally from the star map). */
     private static boolean expeditionSession;
+    /** Sector whose Expedition pad launched the current run; the withdrawal returns there. */
+    private static @Nullable Sector origin;
+    /** Camera scale from before Gier's zoomed-out start, put back when the unit flies home; 0 if none. */
+    private static float homeScale;
 
     private ExpeditionClock(){
     }
@@ -78,6 +83,15 @@ public final class ExpeditionClock{
         return Core.settings.getBool(padFreeKey, false);
     }
 
+    /**
+     * @return whether {@code block} built by {@code team} is the still-free first Expedition pad.
+     * Construction takes nothing from the core for it, so a new player without titanium can still
+     * build it (it used to be charged in full and refunded only when finished, so it stalled).
+     */
+    public static boolean freePad(@Nullable Block block, @Nullable Team team){
+        return block == Blocks.launchPad && team != null && team == state.rules.defaultTeam && !padFreeUsed();
+    }
+
     /** Marks the free first legacy launch pad as spent. */
     public static void usePadFree(){
         Core.settings.put(padFreeKey, true);
@@ -89,6 +103,8 @@ public final class ExpeditionClock{
      * from {@code origin}, so the pad sends the player's unit and core to the expedition.
      */
     public static void launchExpedition(@Nullable Sector origin){
+        //only a standing Expedition pad calls this, and building one is all Gier needs
+        if(state.isCampaign() && !net.client()) Planets.gier.unlock();
         if(!checkAccess()) return;
         Sector gier = sector();
         if(gier == null) return;
@@ -100,7 +116,17 @@ public final class ExpeditionClock{
 
         if(!active()) start();
         enterSession();
-        control.playSector(origin, gier);
+        ExpeditionClock.origin = origin != null && !isExpedition(origin) ? origin : null;
+        //same as the free launch from the map: no loadout or launch resources left over from an
+        //earlier sector launch may ride along (they would be collected as cargo for free)
+        universe.clearLoadoutInfo();
+        if(renderer != null) homeScale = renderer.getScale();
+        VoyageFilm.play(origin, gier, () -> control.playSector(origin, gier));
+    }
+
+    /** @return the sector the current expedition was launched from by an Expedition pad, if it still has a base. */
+    public static @Nullable Sector origin(){
+        return origin != null && origin.hasBase() ? origin : null;
     }
 
     /** Marks the upcoming/current run as an active expedition session. */
@@ -111,6 +137,7 @@ public final class ExpeditionClock{
     /** Clears the expedition session flag (e.g. when launching a sector normally from the star map). */
     public static void exitSession(){
         expeditionSession = false;
+        origin = null;
         withdrawStartedAt = 0L;
         tracked = false;
         leaving = false;
@@ -152,8 +179,15 @@ public final class ExpeditionClock{
         return (minutes < 10L ? "0" : "") + minutes + ":" + (seconds < 10L ? "0" : "") + seconds;
     }
 
+    /** @return whether Gier is open; building the Expedition pad (legacy launch pad) is enough. */
     public static boolean checkAccess(){
         if(Planets.gier.unlocked()) return true;
+        //the first Expedition pad finished in an older version (before it opened Gier by itself)
+        //already spent the free pad: that pad earned the expedition too
+        if(padFreeUsed() && !net.client()){
+            Planets.gier.unlock();
+            return true;
+        }
         if(ui != null) ui.showInfo("@expedition.gier.locked");
         return false;
     }
@@ -537,11 +571,14 @@ public final class ExpeditionClock{
         if(sector == null || !inExpedition()) return;
 
         leaving = true;
+        Sector home = origin();
+        origin = null;
 
         Core.app.post(() -> {
+            ItemSeq collected = new ItemSeq();
             if(inExpedition()){
                 //the field is discarded, not saved: drain the core into the global inventory and drop the run
-                collectCargo();
+                collected = collectCargo();
             }
 
             //these dialogs belong to the run that is being closed
@@ -550,6 +587,16 @@ public final class ExpeditionClock{
 
             logic.reset();
             expeditionSession = false;
+
+            //launched by an Expedition pad: the unit flies back to the base that sent it
+            if(home != null){
+                leaving = false;
+                ui.showInfoToast(collected.total > 0 ? "De volta ao setor " + home.name() + ". Carga recolhida: " + GlobalInventory.format(collected) : "De volta ao setor " + home.name() + ".", 6f);
+                if(renderer != null && homeScale > 0f) renderer.setScale(homeScale);
+                homeScale = 0f;
+                control.playSector(home);
+                return;
+            }
 
             //point the planet map at Gier before showing it, so no stale planet is used
             ui.planet.viewPlanet(Planets.gier, false);

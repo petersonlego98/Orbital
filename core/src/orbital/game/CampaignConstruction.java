@@ -2,7 +2,9 @@ package orbital.game;
 
 import orbital.gen.Building;
 import orbital.type.Item;
+import orbital.type.UnitType;
 import orbital.world.Block;
+import orbital.world.blocks.units.UnitFactory;
 
 import static orbital.Vars.*;
 
@@ -44,5 +46,35 @@ public final class CampaignConstruction{
                 block.unlock();
             }
         }
+        refreshUnits(team, core);
+    }
+
+    /**
+     * Units follow the same rule as blocks: there is no tech tree left to research them in, so a
+     * standing factory opens its basic hulls at once, and the stronger ones when its level reaches
+     * their tier and the core can pay for them.
+     */
+    private static void refreshUnits(Team team, Building core){
+        for(Block block : content.blocks()){
+            if(!(block instanceof UnitFactory factory)) continue;
+            var builds = team.data().buildingTypes.get(block);
+            if(builds == null || builds.isEmpty()) continue;
+            int level = 1;
+            for(Building build : builds){
+                if(build instanceof UnitFactory.UnitFactoryBuild made) level = Math.max(level, made.effectiveLevel());
+            }
+            for(var plan : factory.plans){
+                if(plan.unit.unlockedHost() || plan.unit.isBanned() || plan.unit.tier > level) continue;
+                if(basic(factory, plan.unit) || GlobalInventory.canPay(core.items, plan.requirements, state.rules.unitCost(team), team)){
+                    plan.unit.unlock();
+                }
+            }
+        }
+    }
+
+    /** @return whether the unit starts one of the factory's lines, so any standing factory can make it. */
+    private static boolean basic(UnitFactory factory, UnitType unit){
+        if(factory.evolutionChains.isEmpty()) return unit.tier <= 1;
+        return factory.evolutionChains.contains(chain -> chain[0] == unit);
     }
 }

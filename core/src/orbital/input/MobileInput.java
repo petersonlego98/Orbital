@@ -80,6 +80,8 @@ public class MobileInput extends InputHandler implements GestureListener{
     public boolean analogActive;
     /** Reused scratch vector for the direct-steering read, so no vector is allocated per frame. */
     private final Vec2 directVec = new Vec2();
+    /** Reused drag delta of {@link #pan}. */
+    private final Vec2 panDelta = new Vec2();
 
     /**
      * Right-hand stick (battle royale): aims and fires the hull's weapons while a finger is on
@@ -91,7 +93,10 @@ public class MobileInput extends InputHandler implements GestureListener{
 
     /** Called by the stick widget when a finger lands on it or leaves it. */
     public void syncAnalog(){
+        boolean was = analogActive;
         analogActive = analogVector.len2() > 0.0001f;
+        //steering again hands the camera back to the follow, after a manual drag or pinch
+        if(analogActive && !was) cameraHeld = false;
     }
 
     /** Called by the aim stick widget when a finger lands on it or leaves it. */
@@ -132,23 +137,28 @@ public class MobileInput extends InputHandler implements GestureListener{
     /**
      * Keeps the hull inside the camera while it is steered directly.
      *
-     * <p>The camera only moves once the hull leaves a box in the middle of the screen, so it
-     * never lags behind the finger and dragging the map with another finger is never fought
-     * by a follow-the-unit correction.</p>
+     * <p>The camera only moves once the hull leaves a box in the middle of the screen, and then
+     * by exactly the overshoot (it used to ease in with a 0.25 lerp per frame, so the hull ran
+     * ahead of the view). A camera the player dragged or pinched stays where it was put
+     * ({@link #cameraHeld}) until the stick is touched again - or until the hull leaves the
+     * view while no other finger is on the screen, so the ship is never steered blind.</p>
      */
     protected void followCameraBox(Posc unit){
+        if(!releaseHeldCamera(unit)) return;
         Vec2 cameraPos = Core.camera.position;
         float limitX = Core.camera.width * 0.28f, limitY = Core.camera.height * 0.28f;
+        cameraPos.set(CameraGestures.followBox(cameraPos.x, unit.getX(), limitX), CameraGestures.followBox(cameraPos.y, unit.getY(), limitY));
+    }
 
-        float dx = unit.getX() - cameraPos.x, dy = unit.getY() - cameraPos.y;
-        //clamping the offset keeps the dead zone: inside the box the excess is zero
-        float ex = Mathf.clamp(dx, -limitX, limitX), ey = Mathf.clamp(dy, -limitY, limitY);
-        float targetX = cameraPos.x + (dx - ex), targetY = cameraPos.y + (dy - ey);
-
-        //only when there is an excess: the common case (hull inside the box) skips the write
-        if(targetX != cameraPos.x || targetY != cameraPos.y){
-            cameraPos.lerp(Tmp.v3.set(targetX, targetY), 0.25f);
+    /** @return whether the follow camera may move this frame; drops a stale manual hold first. */
+    private boolean releaseHeldCamera(Posc unit){
+        if(!cameraHeld) return true;
+        int fingers = (Core.input.isTouched(0) ? 1 : 0) + (Core.input.isTouched(1) ? 1 : 0) + (Core.input.isTouched(2) ? 1 : 0);
+        if(fingers <= 1 && !Core.camera.bounds(Tmp.r1).contains(unit.getX(), unit.getY())){
+            cameraHeld = false;
+            return true;
         }
+        return false;
     }
 
     /** Current thing being shot at. */
@@ -778,16 +788,28 @@ public class MobileInput extends InputHandler implements GestureListener{
     public boolean tap(float x, float y, int count, KeyCode button){
         if(state.isMenu() || lineMode || locked()) return false;
 
+        //only a drag from the ship drops its cargo. A tap handled below never reaches touchUp, which
+        //would otherwise leave the drop armed: the next drag threw the cargo away instead of panning
+        droppingItem = false;
+
         float worldx = Core.input.mouseWorld(x, y).x, worldy = Core.input.mouseWorld(x, y).y;
 
-        //a tap anywhere on a big block's drawn sprite (arrows/glow overflow the footprint) opens
-        //its config, before unit/build-plan handling can swallow the tap (Novidades move taps included);
-        //taps on the player unit itself still select the unit first, and taps on mineable ore still mine.
-        //While a popup is open, a tap outside every visual area just closes it.
-        if(count == 1 && !isPlacing() && mode != breaking && !Core.scene.hasMouse(x, y) && !TestFeaturesMoveControl.awaitingCommandDestination()){
+        //an order armed on the command tablet owns this tap (the tablet reads it itself): the
+        //map under it must not open a building or move the unit as well
+        if(ui != null && ui.hudfrag != null && ui.hudfrag.awaitingMapOrder() && !Core.scene.hasMouse(x, y)) return true;
+
+        //a tap on a building's own tiles opens its config, before unit/build-plan handling can
+        //swallow the tap (Novidades move taps included); taps on the player unit itself still
+        //select the unit first, and taps on mineable ore still mine. The hit test is
+        //InputHandler.tapBuilding (no margin around the footprint). A quick second tap on the
+        //same spot arrives as count 2 and is still a tap on that building.
+        //While a popup is open, a tap on the empty map just closes it.
+        if(count <= 2 && !isPlacing() && mode != breaking && !Core.scene.hasMouse(x, y) && !TestFeaturesMoveControl.awaitingCommandDestination()
+            //with MOVE armed the building is the destination, not something to open
+            && !TestFeaturesMoveControl.awaitingDestination()){
             Tile tapTile = tileAt(x, y);
             boolean mineable = tapTile != null && canMine(tapTile);
-            Building visual = buildingAtVisual(worldx, worldy);
+            Building visual = tapBuilding(worldx, worldy);
             if(visual != null && !mineable && !canTapPlayer(worldx, worldy) && tileTapped(visual)) return true;
             if(config.isShown()){
                 config.hideConfig();
@@ -807,17 +829,8 @@ public class MobileInput extends InputHandler implements GestureListener{
             return true;
         }
 
-        //Fixed-camera mode: tap picks the move destination or an allied unit.
-        if(FixedCameraControl.enabled() && !TestNewFeaturesMode.active() && !Core.scene.hasMouse(x, y) && count < 2){
-            arc.math.geom.Vec2 world = Core.input.mouseWorld(x, y).cpy();
-            if(FixedCameraControl.awaitingDestination()){
-                FixedCameraControl.moveTo(world);
-                return true;
-            }
-            Unit tapped = selectedCommandUnit(worldx, worldy);
-            FixedCameraControl.select(tapped);
-            if(tapped != null) return true;
-        }
+        //No fixed-camera mode on touch: its switch and MOVE lived in the x86-only command tablet.
+        //A tap on an ally selects it and opens its bar (tapCommandUnit below), whose Move orders it.
 
         //8x8: a short tap on a dropped module installs it. Double tap (possession) and
         //triple tap (ping) keep their original behaviour.
@@ -890,8 +903,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             buildingTapped = selectedControlBuild();
 
             //tap on another area: confirm the placed plans and send the unit to build the nearest one
-            //(but not when the tap lands on a big sprite's overflow: that tap is meant for its popup)
-            if(!isPlacing() && mode != breaking && linked.build == null && !player.dead() && !canTapPlayer(worldx, worldy) && !checkConfigTap() && nearbyConfigurable() == null
+            if(!isPlacing() && mode != breaking && linked.build == null && !player.dead() && !canTapPlayer(worldx, worldy) && !checkConfigTap()
                 && buildNearestPlan()){
                 return false;
             }
@@ -981,7 +993,7 @@ public class MobileInput extends InputHandler implements GestureListener{
             && Math.abs(Core.input.axisTap(Binding.zoom)) > 0 && !Core.input.keyDown(Binding.rotatePlaced)
             && (Core.input.keyDown(Binding.diagonalPlacement)
             || ((!player.isBuilder() || !isPlacing() || !block.rotate) && selectPlans.isEmpty()))){
-            renderer.scaleCamera(Core.input.axisTap(Binding.zoom));
+            zoomStepAt(Core.input.mouseX(), Core.input.mouseY(), Core.input.axisTap(Binding.zoom));
         }
 
         if(!Core.settings.getBool("keyboard") && !locked && !scene.hasKeyboard()){
@@ -1117,11 +1129,13 @@ public class MobileInput extends InputHandler implements GestureListener{
 
     @Override
     public boolean pan(float x, float y, float deltaX, float deltaY){
+        //measured before any early return, so a drag that resumes later never jumps
+        Vec2 drag = dragDelta(x, y, deltaX, deltaY, panDelta);
         if(Core.scene == null || Core.scene.hasDialog() || Core.settings.getBool("keyboard") || locked() || commandRect) return false;
 
         float scale = Core.camera.width / Core.graphics.getWidth();
-        deltaX *= scale;
-        deltaY *= scale;
+        deltaX = drag.x * scale;
+        deltaY = drag.y * scale;
 
         //can't pan in line mode with one finger or while dropping items!
         if((lineMode && !Core.input.isTouched(1)) || droppingItem){
@@ -1151,13 +1165,9 @@ public class MobileInput extends InputHandler implements GestureListener{
                 shiftDeltaY %= tilesize;
             }
         }else{
-            //pan player
-            Core.camera.position.x -= deltaX;
-            Core.camera.position.y -= deltaY;
-            spectating = null;
+            //pan the camera 1:1 with the finger (clamped to the map, held against the follow)
+            dragCamera(drag.x, drag.y);
         }
-
-        camera.position.clamp(-camera.width/4f, -camera.height/4f, world.unitWidth() + camera.width/4f, world.unitHeight() + camera.height/4f);
 
         return false;
     }
@@ -1186,7 +1196,8 @@ public class MobileInput extends InputHandler implements GestureListener{
             if(Core.input.keyDown(Binding.rotatePlaced)) return false;
             if(!Core.input.keyDown(Binding.diagonalPlacement)
                 && (player.isBuilder() && isPlacing() && block != null && block.rotate || !selectPlans.isEmpty())) return false;
-            renderer.scaleCamera(wheel);
+            //towards the cursor, at once
+            zoomStepAt(Core.input.mouseX(), Core.input.mouseY(), wheel);
             return true;
         }
     };
@@ -1198,15 +1209,10 @@ public class MobileInput extends InputHandler implements GestureListener{
         Core.input.getInputProcessors().insert(0, wheelZoom);
     }
 
+    /** The pinch is handled by {@link InputHandler#pinch}: anchored between the fingers and applied at once. */
     @Override
     public boolean zoom(float initialDistance, float distance){
-        if(Core.settings.getBool("keyboard")) return false;
-        if(lastZoom < 0){
-            lastZoom = renderer.getScale();
-        }
-
-        renderer.setScale(distance / initialDistance * lastZoom);
-        return true;
+        return false;
     }
 
     //endregion
@@ -1278,16 +1284,16 @@ public class MobileInput extends InputHandler implements GestureListener{
             directVector(directVec);
             float tilt = Math.min(directVec.len(), 1f);
             movement.set(directVec).setLength(speed * tilt);
-            //8x8: the stick is the only way to move, so the camera follows the unit while it
-            //is being steered - the player does not have to drag the map to keep it in view.
-            //The other modes keep the dead-zone follow, which leaves the middle of the screen
-            //free for the finger that is dragging.
+            //8x8: the stick is the only way to move, so the camera is locked on the unit while it
+            //is being steered (it used to ease in with a 0.25 lerp, trailing the hull).
+            //The other modes, star-map sectors included, keep the dead-zone follow, which leaves
+            //the middle of the screen free for the finger that is dragging. A camera moved by
+            //hand is never pulled back until the stick is touched again (cameraHeld).
             if(BattleRoyaleMode.active()){
-                Core.camera.position.lerp(Tmp.v3.set(unit.getX(), unit.getY()), 0.25f);
-            }else if(state.rules.sector == null){
+                if(releaseHeldCamera(unit)) Core.camera.position.set(unit.getX(), unit.getY());
+            }else{
                 followCameraBox(unit);
             }
-            //sectors opened from the star map keep a free camera; the stick never drags it along
         }else if(LocalMiningOrder.active(unit)){
             movement.setZero();
         }else if(BattleRoyaleMode.active()){

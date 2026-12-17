@@ -5,7 +5,7 @@ import arc.Events;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.*;
 import arc.math.geom.Vec2;
-import arc.struct.Seq;
+import arc.struct.*;
 import arc.util.*;
 import arc.util.Nullable;
 import orbital.core.World;
@@ -49,6 +49,8 @@ public final class TestFeaturesMoveControl{
     private static @Nullable Unit barUnit;
     /** Whether the next map tap issues a move order to the bar's allied unit. */
     private static boolean awaitingCommand;
+    private static UnitOrders.MapOrder armedOrder = UnitOrders.MapOrder.move;
+    private static final IntSeq armedUnits = new IntSeq();
 
     private TestFeaturesMoveControl(){
     }
@@ -104,16 +106,30 @@ public final class TestFeaturesMoveControl{
         return awaitingCommand && moduleBarUnit() != null;
     }
 
-    /** Arms a move order for the bar's allied unit: the next map tap sends the selection there. */
-    public static void armCommandMove(){
-        if(moduleBarUnit() != null) awaitingCommand = true;
+    /**
+     * Arms a map order for these units: the next map tap is its place or target. They are kept
+     * here, not read from the selection, which touch empties every frame outside command mode.
+     */
+    public static void armCommand(UnitOrders.MapOrder order, IntSeq units){
+        awaitingDestination = false;
+        armedOrder = order;
+        armedUnits.clear();
+        armedUnits.addAll(units);
+        awaitingCommand = true;
     }
 
-    /** The bar's Move button: routes the player's own unit (Novidades) or orders the allied selection. */
-    public static void armMoveOrCommand(){
-        Unit unit = moduleBarUnit();
-        if(unit != null && unit != playerUnit()) armCommandMove();
-        else armMove();
+    public static void cancelCommand(){
+        awaitingCommand = false;
+    }
+
+    /** @return the order that waits for its map tap, or null. */
+    public static @Nullable UnitOrders.MapOrder armedOrder(){
+        return awaitingCommandDestination() ? armedOrder : null;
+    }
+
+    /** @return whether the own ship is travelling a route right now. */
+    public static boolean walking(){
+        return walkingUnit != null;
     }
 
     /** @return the unit whose modules the bar shows, or the player's unit in Novidades. */
@@ -310,7 +326,13 @@ public final class TestFeaturesMoveControl{
 
         if(awaitingCommandDestination()){
             awaitingCommand = false;
-            if(control != null && control.input != null) control.input.commandTap(x, y);
+            Vec2 point = Core.input.mouseWorld(x, y).cpy();
+            //a move that lands on an enemy is an attack, as a right click is on the desktop
+            if(armedOrder == UnitOrders.MapOrder.move && UnitOrders.attack(armedUnits, point)){
+                ui.showInfoToast("@tablet.sent.attack", 2f);
+            }else{
+                UnitOrders.execute(armedOrder, armedUnits, point);
+            }
             return true;
         }
 
@@ -319,6 +341,8 @@ public final class TestFeaturesMoveControl{
             if(unit != null){
                 Vec2 point = Core.input.mouseWorld(x, y);
                 Vec2 goal = destinationFor(point.x, point.y);
+                //no target under the finger: fly to the tapped spot itself, as the tutorial says
+                if(goal == null && world.tileWorld(point.x, point.y) != null) goal = new Vec2(point);
                 if(goal != null){
                     addStop(goal);
                     //send at once: one destination tap is one move order, no second Move press needed

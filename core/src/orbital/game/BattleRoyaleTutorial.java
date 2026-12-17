@@ -140,17 +140,16 @@ public final class BattleRoyaleTutorial{
 
     private static void startMatch(){
         targetDrop = null;
-        boolean stick = mobile && Core.settings.getBool("analogstick", true);
         Unit unit = player.unit();
         Vec2 origin = new Vec2(unit.x, unit.y);
         int[] baseModules = {-1};
 
-        //no stick on a phone: dragging only moves the camera here (MobileInput), so the step only
-        //says where to turn the stick on and goes away by itself
-        Boolp moveGiveUp = stick ? () -> false : after(mobile ? 8f : 20f);
-        Step move = (stick
+        //touch: the movement stick is always there in 8x8 (dragging only moves the camera), so the
+        //step points at it; the keyboard step only names the keys and goes away by itself
+        Boolp moveGiveUp = mobile ? () -> false : after(20f);
+        Step move = (mobile
             ? Step.element(() -> stick("analogstick"), "tutorial.br.move")
-            : Step.info("tutorial.br.movefree", () -> false))
+            : Step.info("tutorial.br.movefree.desktop", () -> false))
             .tap(false)
             .done(() -> {
                 Unit u = player.unit();

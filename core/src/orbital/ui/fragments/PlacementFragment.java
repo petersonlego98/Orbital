@@ -338,6 +338,7 @@ public class PlacementFragment{
                             }else{
                                 control.input.block = control.input.block == block ? null : block;
                                 selectedBlocks.put(currentCategory, control.input.block);
+                                if(control.input.block == block) ConstructionCost.warnAttempt(block);
                             }
                         });
                         button.resizeImage(iconMed);
@@ -453,7 +454,7 @@ public class PlacementFragment{
                                             if(core == null || state.rules.isInfiniteResources(player.team())) return "*/" + stackamount;
 
                                             int amount = CampaignConstruction.available(stack.item);
-                                            String color = (amount < stackamount / 2f ? "[scarlet]" : amount < stackamount ? "[accent]" : "[white]");
+                                            String color = amount < stackamount ? "[scarlet]" : "[white]";
 
                                             return color + UI.formatAmount(amount) + "[white]/" + stackamount;
                                         }).padLeft(5).wrap(true); //TODO: in practice wrapping does nothing and items will go offscreen, is this fine?
@@ -461,6 +462,14 @@ public class PlacementFragment{
                                     req.row();
                                 }
                             }).growX().left().margin(3);
+
+                            //red line naming what the core lacks; the block can still be planned
+                            topTable.row();
+                            topTable.collapser(b -> {
+                                b.left();
+                                b.marginTop(2f);
+                                b.label(() -> ConstructionCost.missingText(displayBlock)).color(Color.scarlet).width(210f).wrap();
+                            }, () -> !ConstructionCost.missing(displayBlock).isEmpty()).left();
 
                             topTable.row();
                             topTable.collapser(b -> {

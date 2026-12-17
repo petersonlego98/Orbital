@@ -785,6 +785,8 @@ public class SupportLoadoutTest{
     private static String compatibility(UnitType type){
         StringBuilder out = new StringBuilder();
         for(SupportModuleCategory category : SupportModuleCategory.values()){
+            //storage bays fit every hull and use no anchor: StorageModuleTest covers them
+            if(category.internal()) continue;
             Block probe = switch(category){
                 case repair -> Blocks.mender;
                 case overdrive -> Blocks.overdriveProjector;
@@ -797,6 +799,8 @@ public class SupportLoadoutTest{
                 case mining -> Blocks.mechanicalDrill;
                 //walls and ramparts are one armour category; the simplest plate probes it
                 case armor -> Blocks.copperWall;
+                case cargo -> Blocks.container;
+                case tank -> Blocks.liquidTank;
             };
             if(type.create(Team.sharded).canMountSupport(probe)){
                 if(out.length() > 0) out.append('|');

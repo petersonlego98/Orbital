@@ -760,6 +760,8 @@ public class UnitType extends UnlockableContent implements Senseable{
 
     /** @return true if this unit has a support anchor of a category, large enough for a block. */
     public boolean hasAnchorFor(SupportModuleCategory category, int blockSize){
+        //storage bays ride inside the hull: every unit has room for them, whatever its anchors
+        if(category != null && category.internal()) return true;
         return supportAnchors.contains(anchor -> anchor.category == category && anchor.maxSize >= blockSize);
     }
 
@@ -1958,7 +1960,8 @@ public class UnitType extends UnlockableContent implements Senseable{
         float hull = unit.rotation - 90f;
 
         for(SupportMount mount : unit.supportMounts){
-            if(mount == null || mount.block == null) continue;
+            //storage bays are carried inside the hull: nothing to draw on the dorsal
+            if(mount == null || mount.block == null || mount.category.internal()) continue;
 
             float wx = unit.x + Angles.trnsx(hull, mount.x, mount.y);
             float wy = unit.y + Angles.trnsy(hull, mount.x, mount.y);

@@ -439,6 +439,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean canSelect(Sector sector){
+        if(!LunarContent.open(sector)) return false;
         if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return false;
         //Quatia: only the sectors handed out to squads (one per group of 4 players) stay open
         if(!SquadSectorRegistry.quatiaOpen(sector)) return false;
@@ -652,7 +653,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         if(planet.removed || !LaunchPadProgression.visible(planet)) return false;
         if(mode == select) return planet == state.planet;
         if(mode == planetLaunch) return launchSector != null && (launchCandidates.contains(planet) || (planet == launchSector.planet && planet.allowSelfSectorLaunch));
-        if(planet == Planets.krios0 || planet == Planets.gier || planet == Planets.gargantua) return planet.visible;
+        if(orbital.maps.generators.StarGenerator.is(planet)) return planet.visible && orbital.maps.generators.StarGenerator.open(planet);
+        if(planet instanceof ExpeditionWorld || planet == Planets.lumen || planet == Planets.krios0 || planet == Planets.gier || planet == Planets.gargantua) return planet.visible;
         if(mode == look && planet.mapView) return planet.visible;
         return (planet.alwaysUnlocked && planet.isLandable()) || planet.sectors.contains(Sector::hasBase) || debugSelect;
     }
@@ -1187,7 +1189,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     private void updateHoverSelection(){
         if(!state.planet.mapView && state.planet.hasGrid()){
             hovered = Core.scene.getDialog() == this ? state.planet.getSector(planets.cam.getMouseRay(), PlanetRenderer.outlineRad * state.planet.radius) : null;
-        }else if(!state.planet.mapView && state.planet.isLandable()){
+        }else if(!state.systemView && !state.planet.mapView && state.planet.isLandable()){
             boolean wasNull = selected == null;
             //always have the first sector selected.
             //TODO better support for multiple sectors in gridless planets?
@@ -1261,7 +1263,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         }
     }
 
-    void showStats(Sector sector){
+    public void showStats(Sector sector){
         BaseDialog dialog = new BaseDialog(sector.planet == Planets.qatia ? "#" + sector.id : sector.name());
 
         dialog.cont.pane(c -> {
@@ -1524,7 +1526,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     /** Status rows of the selected-sector panel: locked objectives or threat, survived/vulnerable/enemy-base notices and stored resources. */
     private void addSectorStatus(Table stable, Sector sector, boolean locked){
-        if(locked){
+        if(locked && (sector.preset == null || sector.preset.techNode == null)){
+            //closed by the squad/Quatia rules, not by research: there is no objective list to show
+            stable.add("@locked").color(Color.lightGray).row();
+        }else if(locked){
             stable.table(r -> {
                 r.add("@complete").colspan(2).left();
                 r.row();
@@ -1588,12 +1593,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean hasNoCandidate(Sector sector){
+        if((sector.planet == Planets.lumen || sector.planet instanceof ExpeditionWorld) && LunarContent.open(sector)) return false;
         //All Quatia sectors are directly habitable; no base or launch chain is required.
         if(sector.planet == orbital.content.Planets.qatia) return false;
         return sector != sector.planet.getStartSector() && !sector.hasBase() && findLauncher(sector) == null;
     }
 
     boolean isLocked(Sector sector){
+        if(!LunarContent.open(sector)) return true;
         if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return true;
         if(!SquadSectorRegistry.quatiaOpen(sector)) return true;
         return sector.preset != null && sector.preset.locked() && !sector.hasBase() && sector.preset.techNode != null;
@@ -1614,7 +1621,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         Core.settings.put("orbital.starmap-hint-done", true);
 
         //locked map: the selection cannot point at a closed sector
-        if(!SquadSectorRegistry.quatiaOpen(selected)) return;
+        if(!SquadSectorRegistry.quatiaOpen(selected) || !LunarContent.open(selected)) return;
 
         Sector sector = selected;
 
@@ -1674,33 +1681,14 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
                     Events.fire(new SectorLaunchLoadoutEvent(sector, from, loadout));
 
-                    CoreBuild core = player.team().core();
-                    if(core == null || settings.getBool("skipcoreanimation")){
+                    if(settings.getBool("skipcoreanimation")){
                         //just... go there
                         control.playSector(from, sector);
                         //hide only after load screen is shown
                         Time.runTask(8f, this::hide);
                     }else{
-                        //hide immediately so launch sector is visible
                         hide();
-
-                        //allow planet dialog to finish hiding before actually launching
-                        Time.runTask(5f, () -> {
-                            Runnable doLaunch = () -> {
-                                renderer.showLaunch(core);
-                                //run with less delay, as the loading animation is delayed by several frames
-                                Time.runTask(core.launchDuration() - 8f, () -> control.playSector(from, sector));
-                            };
-
-                            //load launchFrom sector right before launching so animation is correct
-                            if(!from.isBeingPlayed()){
-                                //run *after* the loading animation is done
-                                Time.runTask(9f, doLaunch);
-                                control.playSector(from);
-                            }else{
-                                doLaunch.run();
-                            }
-                        });
+                        VoyageFilm.play(from, sector, () -> control.playSector(from, sector));
                     }
                 });
             }

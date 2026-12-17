@@ -36,6 +36,7 @@ public class Administration{
     private ObjectMap<String, IdEncounterInfo> encounteredIDsForIp = new ObjectMap<>();
 
     public Administration(){
+        ColonyVisits.install(this);
         load();
 
         //anti-spam

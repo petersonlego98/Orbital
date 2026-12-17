@@ -31,8 +31,8 @@ public final class SimdSoaBuffer{
         int nextCapacity = Math.max(rows, Math.max(256, capacity + (capacity >> 1)));
         ByteBuffer allocated = ByteBuffer.allocateDirect(columns * nextCapacity * Float.BYTES)
             .order(ByteOrder.nativeOrder());
-        long address = SimdNative.directAddress(allocated);
-        if(address == 0L){
+        long address = AndroidNeon.available() ? 0L : SimdNative.directAddress(allocated);
+        if(address == 0L && !AndroidNeon.available()){
             throw new IllegalStateException("the native SIMD library cannot expose a direct buffer");
         }
 
@@ -64,7 +64,19 @@ public final class SimdSoaBuffer{
     }
 
     public boolean usable(){
-        return buffer != null && base != 0L && views != null;
+        return buffer != null && (base != 0L || AndroidNeon.available()) && views != null;
+    }
+
+    public void integrate(int from, int to, float delta, boolean zero){
+        int length = to - from;
+        if(AndroidNeon.available()){
+            if(!AndroidNeon.step(buffer, capacity, from, length, delta, zero)){
+                throw new IllegalStateException("Invalid NEON slice");
+            }
+        }else{
+            SimdNative.updateUnitsDirect(xAddress(), yAddress(), vxAddress(), vyAddress(), dragAddress(),
+                from, length, delta, zero);
+        }
     }
 
     public int capacity(){

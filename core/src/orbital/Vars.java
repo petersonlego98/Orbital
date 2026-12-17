@@ -85,7 +85,7 @@ public class Vars implements Loadable{
     /** Github API URL. */
     public static final String ghApi = "https://api.github.com";
     /** URL for discord invite. */
-    public static final String discordURL = "https://discord.gg/afBWUZryF";
+    public static final String discordURL = "https://discord.gg/Jh7J7eHCZd";
     /** Link to the wiki's modding guide.*/
     public static final String modGuideURL = "https://orbitalgame.github.io/wiki/modding/1-modding/";
     /** Link to the wiki's patch guide.*/
@@ -377,6 +377,7 @@ public class Vars implements Loadable{
         pathfinder = new Pathfinder();
         controlPath = new ControlPathfinder();
         fogControl = new FogControl();
+        SaveVersion.addCustomChunk(UnitModulesSave.chunkName, new UnitModulesSave());
         bases = new BaseRegistry();
         logicVars = new GlobalVars();
         assetCache = new DataAssetCache();
@@ -573,10 +574,11 @@ public class Vars implements Loadable{
         //only used when no DPI provider exists at all (e.g. headless tests).
         int fallbackScale = Vars.android && !desktopUI ? 125 : 100;
         int uiscale = DpiPreference.available() ? DpiPreference.recommendedScale(fallbackScale) : fallbackScale;
-        //the compact Android HUD uses fixed logical sizes tuned at ~560 units wide; keep the
-        //logical viewport at least that wide or its corner tables overflow on dense phones
+        //the compact Android HUD uses fixed logical sizes tuned at ~560 units; keep the short side
+        //of the logical viewport at least that long or its corner tables overflow on dense phones.
+        //The short side is the same on a vertical and on a horizontal screen, so the scale is too.
         if(Vars.android && !desktopUI && Core.graphics != null){
-            uiscale = DpiPreference.capScaleForLogicalWidth(uiscale, Core.graphics.getWidth(), Core.graphics.getDensity(), 560f);
+            uiscale = DpiPreference.capScaleForLogicalWidth(uiscale, Math.min(Core.graphics.getWidth(), Core.graphics.getHeight()), Core.graphics.getDensity(), 560f);
         }
         settings.put("uiscale", uiscale);
         settings.put(DpiPreference.key, true);

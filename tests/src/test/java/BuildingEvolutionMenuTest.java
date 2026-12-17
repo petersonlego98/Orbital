@@ -65,4 +65,19 @@ public class BuildingEvolutionMenuTest{
         assertTrue(text.contains("addCloseListener()"), "Escape/back closes the menu");
         assertFalse(text.contains("buttons.button(\"@back\""), "no Back button in the footer");
     }
+
+    @Test
+    void theMenuShowsOneCardPerBlockTypeAndEvolvesTheGroup() throws Exception{
+        String text = read("core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java");
+
+        assertTrue(text.contains("BuildingGroup.collect(player.team())"), "cards come from one group per block type");
+        assertTrue(text.contains("buildingCard(BuildingGroup group)"), "a card represents a whole group");
+        assertTrue(text.contains("\\u00d7\" + group.count()"), "the card shows how many copies the group has");
+        assertTrue(text.contains("building.level.range"), "mixed levels show the range");
+        assertTrue(text.contains("group.evolve()"), "the upgrade box evolves the whole group at once");
+        assertFalse(text.contains("BuildingLevels.upgrade(selected"), "no single-building upgrade from the menu");
+        assertFalse(text.contains("for(Building build : Groups.build)"), "the dialog does not scan the map itself");
+        assertTrue(text.contains("refreshTicks"), "the open screen refreshes on a timer, not every frame");
+        assertTrue(text.contains("ConstructionCost.missingText(group.missing())"), "the detail names what is missing in red");
+    }
 }

@@ -118,6 +118,11 @@ public class MenuFragment{
                 Draw.rect(menuLogo(), center, top - logoHeight / 2f, logoWidth, logoHeight);
             }
         }).touchable = Touchable.disabled;
+        if(orbital.ui.dialogs.LumenPreview.enabled){
+            parent.fill(c -> c.top().right().margin(14f)
+                .button("Prévia do universo", Icon.planet, () -> new orbital.ui.dialogs.LumenPreview().show())
+                .height(48f).pad(4f).name("lumen-preview"));
+        }
     }
 
     /** The wordmark cut from the key art, falling back to the atlas logo when the texture is missing. */
@@ -177,20 +182,35 @@ public class MenuFragment{
         float size = 120f;
         float gap = 14f;
 
+        //A horizontal screen is short and wide: the same buttons in a single row, so they stay
+        //large and centred instead of two rows squeezed under the wordmark.
+        boolean wide = !Core.graphics.isPortrait();
+
         Table grid = new Table();
         grid.defaults().size(size).pad(gap / 2f);
         grid.add(testFeatures).left();
         grid.add(battle).center();
         grid.add(starmap).right();
-        grid.row();
+        if(!wide) grid.row();
         grid.add(tools).left();
         grid.add(expedition).center();
         grid.add(ios ? about : exit).right();
 
-        //Saved custom buttons keep their old slot, centred under the mode buttons.
+        //Saved custom buttons keep their old slot, centred under the mode buttons: one per row on a
+        //vertical screen, side by side on a horizontal one, where stacking them runs out of height.
+        Table extras = new Table();
+        extras.defaults().size(size).pad(gap / 2f);
         for(MobileButton button : customButtons.map(b -> new MobileButton(b.icon, b.text, b.runnable == null ? () -> {} : b.runnable))){
+            if(wide){
+                extras.add(button);
+            }else{
+                grid.row();
+                grid.add(button).center().colspan(3);
+            }
+        }
+        if(wide && extras.hasChildren()){
             grid.row();
-            grid.add(button).center().colspan(3);
+            grid.add(extras).center().colspan(6).size(extras.getChildren().size * (size + gap), size + gap).pad(0f);
         }
 
         container.top();

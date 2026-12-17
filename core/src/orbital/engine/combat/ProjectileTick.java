@@ -3,11 +3,12 @@ package orbital.engine.combat;
 import arc.Core;
 import arc.util.Time;
 import orbital.engine.OrbitalEngine;
+import orbital.engine.memory.MovementBatch;
 import orbital.engine.memory.ProjectileData;
 import orbital.engine.memory.UnitData;
 import orbital.engine.simulation.SimulationPipeline;
 import orbital.engine.simulation.SimulationSnapshot;
-import orbital.engine.simd.SimdNative;
+import orbital.engine.simd.AndroidNeon;
 import orbital.engine.simd.SimdOperations;
 import orbital.engine.simd.SimdSoaBuffer;
 import orbital.engine.validation.EngineCalibration;
@@ -52,9 +53,7 @@ public final class ProjectileTick{
     private final SimdSoaBuffer simd = new SimdSoaBuffer();
     private long capturedFrames;
 
-    private Bullet[] refs = new Bullet[0];
-    private float[] drag = new float[0];
-    private Bullet[] flagged = new Bullet[0];
+    private final MovementBatch<Bullet> batch = new MovementBatch<>(Bullet[]::new);
     private int flaggedCount;
 
     private static int thresholdOverride = -1;
@@ -90,7 +89,8 @@ public final class ProjectileTick{
 
     private void clearStaleFlags(){
         for(int i = 0; i < flaggedCount; i++){
-            Bullet bullet = flagged[i];
+            Bullet bullet = batch.refs[i];
+            batch.refs[i] = null;
             if(bullet != null) bullet.engineMoved(false);
         }
         flaggedCount = 0;
@@ -98,56 +98,58 @@ public final class ProjectileTick{
 
     private void run(){
         int total = Groups.bullet.size();
-
-        //One traversal does both the eligibility check and the capture; the old code scanned
-        //Groups.bullet twice on every engaged frame.
-        if(refs.length < total){
-            refs = new Bullet[total];
-            drag = new float[total];
-            flagged = new Bullet[total];
-        }
+        int minimum = threshold();
+        boolean capture = total >= minimum;
         staging.clear();
+        if(capture) batch.reserve(total);
 
         int count = 0;
         for(Bullet bullet : Groups.bullet){
             //bullets still at the muzzle this frame are deliberately left where vanilla put them
             if(bullet.justSpawned()) continue;
 
-            refs[count] = bullet;
-            drag[count] = bullet.type().drag;
+            if(!capture){
+                count++;
+                continue;
+            }
+            batch.refs[count] = bullet;
+            batch.drag[count] = bullet.type().drag;
             //the kernel uses only position, velocity and drag; the other SoA columns stay unused
             staging.add(bullet.id(), bullet.x(), bullet.y(),
                 bullet.vel().x, bullet.vel().y, 0f, 0f, 0, 0);
             count++;
         }
         lastEligibleBullets = count;
-        if(count < threshold()) return;
+        if(count < minimum){
+            if(capture) batch.release(count);
+            return;
+        }
 
         SimulationPipeline pipeline = OrbitalEngine.shared().pipeline();
-
-        float[] dragBuffer = pipeline.buffers().floatScratch(count);
-        System.arraycopy(drag, 0, dragBuffer, 0, count);
+        float[] dragBuffer = batch.drag;
 
         if(snapshot.isOpen()) snapshot.clear();
         pipeline.capture(snapshot, capturedFrames++, emptyUnits, staging);
 
         float delta = Time.delta;
         //prepare() allocates the direct buffer; usable() alone was always false before upload().
-        if(!forceScalar && count >= simdBatch && SimdOperations.capabilities().nativeLoaded() && simd.prepare(count)){
+        if(!forceScalar && count >= simdBatch && (AndroidNeon.available() || SimdOperations.capabilities().nativeLoaded()) && simd.prepare(count)){
             ProjectileData bullets = snapshot.projectiles();
             simd.upload(bullets.x, bullets.y, bullets.velocityX, bullets.velocityY, dragBuffer, count);
             pipeline.simulateRanges(snapshot, "simulation.projectiles.simd", count, simdBatch,
-                (from, to) -> SimdNative.updateUnitsDirect(
-                    simd.xAddress(), simd.yAddress(), simd.vxAddress(), simd.vyAddress(),
-                    simd.dragAddress(), from, to - from, delta, false));
+                (from, to) -> simd.integrate(from, to, delta, false));
             simd.download(bullets.x, bullets.y, bullets.velocityX, bullets.velocityY, count);
         }else{
-            pipeline.simulateProjectiles(snapshot,
-                (state, index) -> ProjectileKernel.integrate(state.projectiles(), dragBuffer, index, delta));
+            var rows = snapshot.projectiles();
+            pipeline.simulateRanges(snapshot, "simulation.projectiles", count, simdBatch, (from, to) -> {
+                for(int i = from; i < to; i++){
+                    ProjectileKernel.integrate(rows, dragBuffer, i, delta);
+                }
+            });
         }
 
         pipeline.commit(snapshot, null, (bullets, index) -> {
-            Bullet bullet = refs[index];
+            Bullet bullet = batch.refs[index];
             bullet.x(bullets.x[index]);
             bullet.y(bullets.y[index]);
             bullet.vel().set(bullets.velocityX[index], bullets.velocityY[index]);
@@ -156,7 +158,6 @@ public final class ProjectileTick{
 
         pipeline.endFrame();
 
-        System.arraycopy(refs, 0, flagged, 0, count);
         flaggedCount = count;
 
         lastEngaged = true;

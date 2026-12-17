@@ -14,6 +14,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.core.*;
+import orbital.game.BuildingGroup;
 import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -23,7 +24,6 @@ import orbital.world.*;
 import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.production.Drill;
-import orbital.world.blocks.units.UnitFactory.UnitFactoryBuild;
 import orbital.world.meta.Stat;
 
 import static orbital.Vars.*;
@@ -34,14 +34,20 @@ import static orbital.Vars.*;
  * <p>Both screens share the same structure: the dark panel, the cyan frames and the {@code framed}
  * boxes come from {@link ResearchDialog}, the whole card rectangle opens the building's detail and
  * the upgrade footer is one big framed button holding the required items and the evolve action.
- * Escape/hardware back closes the dialog. Levels belong to placed buildings, so the first screen
- * lists the player's buildings and the second screen shows one building's data and upgrade action.</p>
+ * Escape/hardware back closes the dialog. The first screen lists one card per block type the
+ * player owns (with the number of copies) and the second screen evolves that whole group at once:
+ * see {@link BuildingGroup} for how mixed levels converge and how the group is paid.</p>
  */
 public class BuildingEvolutionDialog extends BaseDialog{
+    /** Ticks between checks of the open screen; groups are never rescanned every frame. */
+    private static final float refreshTicks = 30f;
+
     private float contentWidth;
     private ScrollPane.ScrollPaneStyle paneStyle;
-    private @Nullable Building selected;
-    private boolean wasEvolving;
+    private @Nullable BuildingGroup selected;
+    private @Nullable ScrollPane listPane;
+    private String signature = "";
+    private float refreshTimer;
 
     public BuildingEvolutionDialog(){
         super("@building.level.evolution");
@@ -57,9 +63,22 @@ public class BuildingEvolutionDialog extends BaseDialog{
         addCloseListener();
         onResize(this::rebuild);
         update(() -> {
-            if(selected != null && wasEvolving && !selected.evolving){
-                wasEvolving = false;
+            refreshTimer += Time.delta;
+            if(refreshTimer < refreshTicks) return;
+            refreshTimer = 0f;
+            //destroyed buildings, finished timers and new resources redraw the screen, but only
+            //when something visible changed, so a long list keeps its scroll position
+            if(selected != null){
+                selected.refresh();
+                if(selected.count() == 0) selected = null;
+                if(!currentSignature().equals(signature)) rebuild();
+            }else if(!currentSignature().equals(signature)){
+                float scroll = listPane == null ? 0f : listPane.getScrollY();
                 rebuild();
+                if(listPane != null){
+                    listPane.layout();
+                    listPane.setScrollYForce(scroll);
+                }
             }
         });
     }
@@ -71,20 +90,42 @@ public class BuildingEvolutionDialog extends BaseDialog{
         return super.show();
     }
 
+    /** @return the groups the list shows: one per block type with a copy still below the maximum. */
+    private Seq<BuildingGroup> listedGroups(){
+        return BuildingGroup.collect(player.team()).select(g -> !g.maxed());
+    }
+
+    private String currentSignature(){
+        if(selected != null) return "detail|" + selected.signature();
+        StringBuilder out = new StringBuilder("list");
+        for(BuildingGroup group : listedGroups()) out.append('|').append(group.signature());
+        return out.toString();
+    }
+
     /** Rebuilds the list or the detail view, exactly as the module menu does. */
     private void rebuild(){
-        if(selected != null && !selected.isValid()) selected = null;
+        if(selected != null){
+            selected.refresh();
+            if(selected.count() == 0) selected = null;
+        }
+        refreshTimer = 0f;
         contentWidth = Core.scene.getWidth() / Scl.scl(1f) - 60f;
         cont.clear();
+        listPane = null;
         cont.background(TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.panel));
         cont.top().left();
         if(selected == null) buildList();
         else buildDetail();
     }
 
-    /** Lists placed buildings the player can evolve. */
+    /** Lists one card per block type the player can evolve, with the number of copies. */
     private void buildList(){
-        cont.pane(paneStyle, pane -> {
+        Seq<BuildingGroup> groups = listedGroups();
+        StringBuilder sig = new StringBuilder("list");
+        for(BuildingGroup group : groups) sig.append('|').append(group.signature());
+        signature = sig.toString();
+
+        listPane = cont.pane(paneStyle, pane -> {
             pane.top().left();
             Table header = new Table();
             header.left();
@@ -93,28 +134,26 @@ public class BuildingEvolutionDialog extends BaseDialog{
             header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
             pane.add(header).width(contentWidth).padBottom(8f).row();
 
-            Seq<Building> buildings = new Seq<>();
-            if(Groups.build != null){
-                for(Building build : Groups.build){
-                    if(build == null || !build.interactable(player.team())) continue;
-                    if(build.level >= BuildingLevels.maxLevel) continue;
-                    buildings.add(build);
-                }
-            }
-
-            if(buildings.isEmpty()){
+            if(groups.isEmpty()){
                 pane.add("@building.level.none").left().padTop(8f);
                 return;
             }
 
-            for(Building build : buildings){
-                pane.add(buildingCard(build)).width(contentWidth).padBottom(4f).row();
+            for(BuildingGroup group : groups){
+                pane.add(buildingCard(group)).width(contentWidth).padBottom(4f).row();
             }
-        }).grow().with(pane -> pane.setScrollingDisabled(true, false));
+        }).grow().with(pane -> pane.setScrollingDisabled(true, false)).get();
     }
 
-    /** @return one building row; the whole rectangle opens the building's information. */
-    private Stack buildingCard(Building build){
+    /** @return the level text of a group: the lowest level, plus the range when copies differ. */
+    static String levelText(BuildingGroup group){
+        return group.lowestLevel == group.highestLevel
+            ? Core.bundle.format("building.level.label", group.lowestLevel, BuildingLevels.maxLevel)
+            : Core.bundle.format("building.level.range", group.lowestLevel, group.highestLevel, BuildingLevels.maxLevel);
+    }
+
+    /** @return one block-type row; the whole rectangle opens the group's information. */
+    private Stack buildingCard(BuildingGroup group){
         Table card = new Table(ResearchDialog.framed(
             TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
         //the whole body must be touchable, not only its icon
@@ -123,18 +162,17 @@ public class BuildingEvolutionDialog extends BaseDialog{
         card.defaults().left();
         card.margin(5f);
 
-        Image icon = new Image(new TextureRegionDrawable(build.block.uiIcon));
+        Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
         icon.setScaling(Scaling.fit);
         icon.touchable = Touchable.disabled;
         card.add(icon).size(42f).padRight(4f);
 
-        card.add(build.block.localizedName == null ? build.block.name : build.block.localizedName)
+        card.add(blockName(group.block) + " [lightgray]\u00d7" + group.count())
             .left().growX().wrap();
-        if(build instanceof UnitFactoryBuild factory ? factory.canLevelUp() : BuildingLevels.canUpgrade(build, player.team())){
+        if(group.badge()){
             card.add(Styles.newBadge()).right().padLeft(6f);
         }
-        card.add(Core.bundle.format("building.level.label", build.level, BuildingLevels.maxLevel))
-            .right().color(Color.lightGray).padLeft(6f);
+        card.add(levelText(group)).right().color(Color.lightGray).padLeft(6f);
 
         //an invisible layer above the whole card catches every tap, including the gaps
         final boolean[] pressed = {false};
@@ -164,8 +202,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
             @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode button){
-                selected = build;
-                wasEvolving = build.evolving;
+                selected = group;
                 rebuild();
             }
         });
@@ -175,8 +212,15 @@ public class BuildingEvolutionDialog extends BaseDialog{
         return stack;
     }
 
-    /** Replaces the list with the building detail view. Top bar and upgrade footer are fixed. */
+    private static String blockName(Block block){
+        return block.localizedName == null ? block.name : block.localizedName;
+    }
+
+    /** Replaces the list with the group detail view. Top bar and upgrade footer are fixed. */
     private void buildDetail(){
+        BuildingGroup group = selected;
+        signature = "detail|" + group.signature();
+
         Table bar = new Table();
         bar.left();
         bar.button("@research.detail.back", Icon.left, () -> {
@@ -193,32 +237,41 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
             Table head = new Table();
             head.left();
-            Image icon = new Image(new TextureRegionDrawable(selected.block.uiIcon));
+            Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
             icon.setScaling(Scaling.fit);
             head.add(icon).size(72f).padRight(10f);
             head.table(info -> {
                 info.left();
-                info.add(selected.block.localizedName == null ? selected.block.name : selected.block.localizedName)
+                info.add(blockName(group.block) + " \u00d7" + group.count())
                     .style(Styles.outlineLabel).color(ResearchDialog.cyan).left().row();
-                info.add(Core.bundle.format("building.level.label", selected.level, BuildingLevels.maxLevel))
-                    .color(Color.lightGray).left().row();
+                info.add(levelText(group)).color(Color.lightGray).left().row();
 
                 //green gain preview, only while there is a next level
-                if(selected.level < BuildingLevels.maxLevel){
+                if(group.targetLevel > 0){
                     Color gainColor = Color.valueOf("8dff9bff");
                     Label gain = new Label(this::gainText);
                     gain.setFontScale(0.9f);
-                    gain.setColor(selected.evolving ? gainColor.cpy().a(0.55f) : gainColor);
+                    gain.setColor(gainColor);
                     info.add(gain).left().padTop(3f);
                 }
             }).growX();
             pane.add(head).width(contentWidth).row();
 
-            if(selected.evolving){
+            //which copies this evolution raises; copies already evolving are left out
+            String scope = group.targetCount > 0
+                ? Core.bundle.format("building.level.group.scope", group.targetCount, group.count(), group.targetLevel, group.targetLevel + 1)
+                : Core.bundle.get("building.level.group.busy");
+            if(group.evolvingCount > 0 && group.targetCount > 0){
+                scope += "\n" + Core.bundle.format("building.level.group.evolvingcount", group.evolvingCount);
+            }
+            pane.add(scope).color(Color.lightGray).wrap().width(contentWidth).left().padTop(6f).row();
+
+            Building sample = group.evolvingSample;
+            if(sample != null){
                 pane.add(new Bar(
-                    () -> Core.bundle.format("building.level.evolving", selected.level, selected.evolveTarget),
+                    () -> Core.bundle.format("building.level.evolving", sample.level, sample.evolveTarget),
                     () -> ResearchDialog.cyan,
-                    () -> Math.max(0f, selected.evolutionProgress())
+                    () -> Math.max(0f, sample.evolutionProgress())
                 )).width(contentWidth).height(18f).padTop(4f).row();
             }
 
@@ -229,12 +282,13 @@ public class BuildingEvolutionDialog extends BaseDialog{
             infoBox.margin(8f);
             infoBox.setClip(true);
             Floatf<Item> mineral = null;
-            if(selected.block instanceof Drill drill){
-                float gain = BuildingLevels.speedMultiplier(selected.level + 1) - BuildingLevels.speedMultiplier(selected.level);
+            int level = level();
+            if(group.block instanceof Drill drill){
+                float gain = BuildingLevels.speedMultiplier(level + 1) - BuildingLevels.speedMultiplier(level);
                 mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
             }
-            new ContentInfoDialog().buildInfo(infoBox, selected.block, contentWidth - 80f, false,
-                mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(selected.level + 1));
+            new ContentInfoDialog().buildInfo(infoBox, group.block, contentWidth - 80f, false,
+                mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1));
             pane.add(infoBox).left().width(contentWidth).padTop(10f).row();
         }).grow().with(pane -> pane.setScrollingDisabled(true, false)).row();
 
@@ -248,22 +302,20 @@ public class BuildingEvolutionDialog extends BaseDialog{
         upgrade.margin(8f);
         addRequirements(upgrade);
 
-        if(selected instanceof UnitFactoryBuild factory ? factory.canLevelUp() : BuildingLevels.canUpgrade(selected, player.team())){
+        if(group.badge()){
             upgrade.add(Styles.newBadge()).left().row();
         }
 
         Label action = new Label(() ->
             Core.bundle.get("research.modules.upgrade") + "\n"
             + Core.bundle.format("research.detail.time",
-                UI.formatTime(BuildingLevels.evolutionDuration(selected.level + 1) * 60f)));
+                UI.formatTime(BuildingLevels.evolutionDuration(level() + 1) * 60f)));
         action.setStyle(Styles.outlineLabel);
         action.setAlignment(Align.center);
         upgrade.add(action).center().growX().padTop(4f).row();
 
-        upgrade.update(() -> action.setColor(
-            selected.level >= BuildingLevels.maxLevel
-            || selected.evolving
-            || !BuildingLevels.canUpgrade(selected, player.team()) ? Color.gray : Color.white));
+        //the cached group decides the color: no rescan of the map on every frame
+        upgrade.update(() -> action.setColor(group.canEvolve() ? Color.white : Color.gray));
 
         Stack button = new Stack();
         button.add(upgrade);
@@ -272,10 +324,11 @@ public class BuildingEvolutionDialog extends BaseDialog{
         hit.addListener(new ElementGestureListener(){
             @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode key){
-                if(selected.level >= BuildingLevels.maxLevel || selected.evolving) return;
-                if(BuildingLevels.upgrade(selected, player.team())){
-                    wasEvolving = true;
+                //atomic: checks the total, charges once and starts every timer, or does nothing
+                if(group.evolve() > 0){
                     rebuild();
+                }else if(group.targetCount > 0){
+                    ConstructionCost.warn(ConstructionCost.missingText(group.missing()));
                 }
             }
         });
@@ -284,29 +337,51 @@ public class BuildingEvolutionDialog extends BaseDialog{
         cont.add(footer).growX();
     }
 
-    /** Adds the next level's required items, exactly like the module menu does. */
+    /** @return the level the next evolution starts from (the lowest idle copy). */
+    private int level(){
+        return selected == null ? 1 : selected.displayLevel();
+    }
+
+    /**
+     * Adds the next level's required items: per-building cost times the copies it raises, with
+     * the totals the core cannot cover in red and a red line naming what is missing.
+     */
     private void addRequirements(Table table){
+        BuildingGroup group = selected;
         table.add("@research.detail.requirements").style(Styles.outlineLabel).color(ResearchDialog.cyan).left().row();
-        ItemStack[] cost = BuildingLevels.upgradeCost(selected.block, selected.level + 1);
-        if(cost.length == 0){
-            table.add("@building.level.free").color(Color.lightGray).left().row();
+        ItemStack[] unit = group.unitCost();
+        if(group.targetCount <= 0 || unit.length == 0){
+            table.add(group.targetCount > 0 ? "@building.level.free" : "@building.level.group.busy").color(Color.lightGray).left().wrap().growX().row();
             return;
         }
-        for(ItemStack stack : cost){
-            Label name = new Label(stack.item.emoji() + " " + stack.item.localizedName
-                + " x" + ResearchDialog.full(stack.amount));
+        int copies = group.targetCount;
+        for(ItemStack stack : unit){
+            int total = stack.amount * copies;
+            Label name = new Label(() -> {
+                Building core = player.core();
+                boolean enough = core != null && core.items.get(stack.item) >= total;
+                return stack.item.emoji() + " " + stack.item.localizedName + " "
+                    + (copies > 1 ? ResearchDialog.full(stack.amount) + " \u00d7 " + copies + " = " : "x")
+                    + (enough ? "[lightgray]" : "[scarlet]") + ResearchDialog.full(total);
+            });
             name.setFontScale(0.85f);
             name.setAlignment(Align.left);
             name.setWrap(true);
             name.setWidth(Math.min(180f, contentWidth - 40f));
             table.add(name).color(Color.lightGray).left().growX().row();
         }
+        Label missing = new Label(() -> group.canEvolve() ? "" : ConstructionCost.missingText(group.missing()));
+        missing.setFontScale(0.85f);
+        missing.setWrap(true);
+        missing.setColor(Color.scarlet);
+        missing.visible(() -> !group.canEvolve() && group.targetCount > 0);
+        table.add(missing).left().growX().row();
     }
 
     /** @return the next-level gain of the building's main attribute, like the module menu. */
     private String gainText(){
         Block block = selected.block;
-        int level = selected.level;
+        int level = level();
         float factor;
         String attribute;
         if(block instanceof Drill){
@@ -328,7 +403,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
     /** @return green absolute gains for the stats shown in the info panel. */
     private Floatf<Stat> statGains(){
         Block block = selected.block;
-        int level = selected.level;
+        int level = level();
         float health = block.health * (BuildingLevels.healthMultiplier(level + 1) - BuildingLevels.healthMultiplier(level));
         float capacity = BuildingLevels.capacityMultiplier(level + 1) - BuildingLevels.capacityMultiplier(level);
         float damage = BuildingLevels.damageMultiplier(level + 1) - BuildingLevels.damageMultiplier(level);
@@ -356,7 +431,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
     /** @return current-level multipliers applied to the displayed stat values. */
     private Floatf<Stat> statScales(){
-        int level = selected.level;
+        int level = level();
         return stat -> switch(stat.name){
             case "health", "shieldHealth" -> BuildingLevels.healthMultiplier(level);
             case "itemCapacity", "liquidCapacity", "ammoCapacity" -> BuildingLevels.capacityMultiplier(level);

@@ -374,9 +374,9 @@ public class SettingsMenuDialog extends BaseDialog{
         menu.button("@settings.advancedgraphics", Icon.terminal, style, isize, () -> visible(3)).marginLeft(marg).row();
         menu.button("@settings.sound", Icon.volumeUp, style, isize, () -> visible(4)).marginLeft(marg).row();
         menu.button("@settings.language", Icon.chat, style, isize, ui.language::show).marginLeft(marg).row();
-        //the controls menu is now relevant on the phone too: the analog stick, the module
-        //number keys and the gamepad switches live there, and a Bluetooth keyboard or a
-        //controller is the only thing missing to rebind
+        //the controls menu is now relevant on the phone too: the module number keys and the
+        //gamepad switches live there, and a Bluetooth keyboard or a controller is the only
+        //thing missing to rebind
         menu.button("@settings.controls", Icon.move, style, isize, ui.controls::show).marginLeft(marg).row();
 
         menu.button("@settings.data", Icon.save, style, isize, () -> dataDialog.show()).marginLeft(marg).row();
@@ -549,11 +549,11 @@ public class SettingsMenuDialog extends BaseDialog{
 
     /** Advanced graphics rows: UI layout switch, desktop window/renderer options and Orbital engine workers/parallel toggles. */
     private void addAdvancedGraphicsSettings(){
-        //layout switch is available on every platform: ARM and x86 are explicit choices, with
-        //auto keeping the launcher's ABI detection. Both interfaces need a restart to rebuild.
+        //layout switch is available on every platform, with auto keeping the launcher's ABI
+        //detection. Vertical and horizontal switch at once; only touch <-> desktop needs a restart.
         advancedgraphics.pref(new SettingsTable.OptionsSetting(UiLayoutPreference.key, UiLayoutPreference.auto,
-            new String[]{UiLayoutPreference.auto, UiLayoutPreference.arm, UiLayoutPreference.x86}, value -> {
-                ui.showInfo(bundle.get("settings.uilayout.restart"));
+            new String[]{UiLayoutPreference.auto, UiLayoutPreference.arm, UiLayoutPreference.landscape, UiLayoutPreference.x86}, value -> {
+                if(UiLayoutPreference.requiresRestart(value)) ui.showInfo(bundle.get("settings.uilayout.restart"));
             }));
 
         if(!mobile){
@@ -598,8 +598,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 }));
         }
 
-        //renderer choice is desktop-only: Vulkan has no mobile backend and the preference has to be
-        //read by the launcher before the window exists, so the row registers nothing elsewhere.
+        // Window renderer selection is separate from Android's optional particle compute device.
         if(!mobile){
             advancedgraphics.pref(new SettingsTable.OptionsSetting(RendererPreference.key, RendererPreference.opengl,
             Seq.with(RendererPreference.opengl, RendererPreference.vulkan).toArray(String.class), value -> {
@@ -612,6 +611,9 @@ public class SettingsMenuDialog extends BaseDialog{
                 }
             }));
 
+        }
+
+        if(!mobile || arc.util.OS.isAndroid){
             // Worker count for the Orbital engine. 0 means automatic and keeps one logical
             // processor for the game thread. The slider is built by SettingsTable, which fires
             // its callback once while constructing the row; only an actual change drains and
@@ -632,6 +634,9 @@ public class SettingsMenuDialog extends BaseDialog{
             //Android keeps the engine sequential unless this is on; the per-subsystem toggles below
             //only take effect while it is enabled, so the log can compare each one on its own
             if(arc.util.OS.isAndroid){
+                advancedgraphics.checkPref(orbital.engine.particles.ParticleAcceleration.gpuKey, false);
+                advancedgraphics.checkPref(orbital.engine.particles.ParticleAcceleration.vulkanKey, false);
+                advancedgraphics.checkPref(orbital.engine.particles.ParticleAcceleration.thermalKey, false);
                 advancedgraphics.checkPref(OrbitalEngine.androidParallelKey, false, value -> {
                     if(value && !OrbitalEngine.parallelCapable()){
                         ui.showInfo(bundle.get("settings.orbitalparallelai.unavailable"));

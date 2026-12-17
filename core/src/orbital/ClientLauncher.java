@@ -277,7 +277,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void update(){
         PerfCounter.update.begin();
 
-        //the layout decides the orientation (ARM portrait, x86 landscape, auto by ABI); 8x8 overrides it
+        //the layout decides the orientation (vertical, horizontal, desktop, or auto by ABI); 8x8 overrides it
         boolean landscape = BattleRoyaleMode.active() || UiLayoutPreference.isLandscape();
         if(lastLandscape == null || landscape != lastLandscape){
             lastLandscape = landscape;

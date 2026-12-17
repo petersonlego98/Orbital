@@ -26,7 +26,7 @@ import static orbital.Vars.*;
 
 /** Full-screen 3D battlefield reached through the portal next to Quatia. Never touches campaign data. */
 public class SpaceBattleDialog extends BaseDialog{
-    private static final String bestKey = "orbital.portal-best-wave", lightKey = "orbital.portal-light-graphics";
+    private static final String bestKey = "orbital.portal-best-wave", lightKey = SpaceBattleRenderer.lightKey;
     private static final float stickRadius = 70f, stickHome = 110f, warpTime = 1.3f;
     /** Camera: degrees per pixel of mouse, and degrees per second of a full stick or of the cursor on a border. */
     private static final float mouseTurn = 0.16f, stickYaw = 150f, stickPitch = 85f, edgeTurn = 110f;

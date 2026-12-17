@@ -46,30 +46,23 @@ public final class UpgradeAvailability{
 
         ObjectSet<String> seen = new ObjectSet<>();
 
-        //placed buildings: leveled factories have their own cost, the rest use BuildingLevels
-        for(Building build : Groups.build){
-            if(build == null || build.block == null || build.team() != team || build.evolving) continue;
-            String name = build.block.name;
+        //placed buildings, one entry per block type: the evolution menu evolves the whole group, so
+        //it is listed only when the core pays every copy at once (or a leveled factory can grow)
+        for(BuildingGroup group : BuildingGroup.collect(team)){
+            String name = group.block.name;
             if(seen.contains(name)) continue;
-
-            boolean available;
-            if(build instanceof UnitFactoryBuild factory){
-                available = factory.canLevelUp();
-            }else{
-                if(build.level >= BuildingLevels.maxLevel) continue;
-                ItemStack[] cost = BuildingLevels.upgradeCost(build.block, build.level + 1);
-                available = cost.length > 0 && core.items.has(cost, 1f);
-            }
+            boolean available = group.unitCost().length > 0 ? group.badge() : group.buildings.contains(b -> b instanceof UnitFactoryBuild f && f.canLevelUp());
 
             if(available){
                 seen.add(name);
-                out.add(new Option(build.block.localizedName, icon(build.block), false));
+                out.add(new Option(group.block.localizedName, icon(group.block), false));
             }
         }
 
         //module blocks upgraded from the research screen
         for(Block block : content.blocks()){
-            if(block == null || !block.moduleOnly || seen.contains(block.name)) continue;
+            //storage bays are modules too, though their blocks stay buildable (not moduleOnly)
+            if(block == null || !(block.moduleOnly || SupportModuleCategory.isStorage(block)) || seen.contains(block.name)) continue;
             if(canLevelModule(block.name, block, core.items)){
                 seen.add(block.name);
                 out.add(new Option(block.localizedName, icon(block), true));

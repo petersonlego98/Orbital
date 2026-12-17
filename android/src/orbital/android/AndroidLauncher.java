@@ -14,6 +14,7 @@ import android.media.AudioManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
+import android.media.AudioFocusRequest;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Build.*;
@@ -29,6 +30,8 @@ import arc.struct.*;
 import arc.util.*;
 import dalvik.system.*;
 import orbital.*;
+import orbital.audio.AudioFocus;
+import orbital.audio.SoundControl;
 import orbital.core.UiLayoutPreference;
 import orbital.game.BattleRoyaleMode;
 import orbital.game.EventType.*;
@@ -331,6 +334,60 @@ public class AndroidLauncher extends AndroidApplication{
         }
     }
 
+    /**
+     * Lets the game hold the audio focus while it plays music (see AudioFocus): a notification ducks
+     * the game, a call pauses it and it resumes afterwards. The game requests the focus from its own
+     * thread; the changes arrive on the main thread.
+     */
+    private void setupAudioFocus(){
+        try{
+            AudioManager audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio == null) return;
+            AudioManager.OnAudioFocusChangeListener listener = SoundControl.focus::changed;
+
+            if(Build.VERSION.SDK_INT >= 26){
+                AudioFocusRequest request = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                    //during a call the focus comes later instead of being refused
+                    .setAcceptsDelayedFocusGain(true)
+                    //the system may duck the game by itself; otherwise the game lowers its own volume
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(listener, new Handler(Looper.getMainLooper()))
+                    .build();
+                SoundControl.focus.platform = new AudioFocus.Platform(){
+                    @Override
+                    public int request(){
+                        return audio.requestAudioFocus(request);
+                    }
+
+                    @Override
+                    public void abandon(){
+                        audio.abandonAudioFocusRequest(request);
+                    }
+                };
+            }else{
+                SoundControl.focus.platform = new AudioFocus.Platform(){
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public int request(){
+                        return audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                    }
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public void abandon(){
+                        audio.abandonAudioFocus(listener);
+                    }
+                };
+            }
+        }catch(Throwable t){
+            Log.warn("[audio] Audio focus unavailable: @", t.toString());
+        }
+    }
+
     /** Tells EOS when the device goes offline or back online (EOS_ENetworkStatus 1 offline, 2 online), e.g. on a wifi/4G switch. */
     private void watchNetworkForEos(){
         try{
@@ -379,6 +436,7 @@ public class AndroidLauncher extends AndroidApplication{
         });
 
         super.onCreate(savedInstanceState);
+        LumenPreview.enabled = BuildConfig.DEBUG;
 
         //x86/x64 Android devices (Chromebooks, x86 handhelds, emulators) are desktop-class:
         //use the desktop UI layout that already lives in core/ and keep the touch UI on ARM.
@@ -491,7 +549,26 @@ public class AndroidLauncher extends AndroidApplication{
             AndroidDpiSupport.install(this, tablet);
         }
 
+        setupAudioFocus();
+
+        var particleRenderer = new orbital.android.acceleration.AndroidParticles(
+            (android.os.PowerManager)getSystemService(POWER_SERVICE));
+        orbital.graphics.g3d.Fx3D.acceleration = particleRenderer;
         initialize(new ClientLauncher(){
+            @Override
+            public void pause(){
+                particleRenderer.close();
+                super.pause();
+            }
+
+            @Override
+            public void dispose(){
+                particleRenderer.close();
+                if(orbital.graphics.g3d.Fx3D.acceleration == particleRenderer){
+                    orbital.graphics.g3d.Fx3D.acceleration = null;
+                }
+                super.dispose();
+            }
 
             /** Match the game's frame cap to the MAXIMUM refresh rate the screen supports. */
             @Override
@@ -908,7 +985,38 @@ public class AndroidLauncher extends AndroidApplication{
         //push-to-talk must not keep the microphone open in the background. EOS itself hears
         //about pause/resume from EosNetProvider, on the thread that ticks it.
         stopVoice();
+        //the voices are paused in the background anyway; other apps get the focus back
+        SoundControl.focus.appPaused();
         super.onPause();
+    }
+
+    /**
+     * Rotating the screen (layout switch, 8x8) brings the navigation bar back over the bottom of
+     * the game, and arc only hides it again when the window regains focus.
+     */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        hideSystemBars();
+        //the bar can still return while the rotation animation runs
+        getWindow().getDecorView().postDelayed(this::hideSystemBars, 500);
+    }
+
+    private void hideSystemBars(){
+        if(isFinishing()) return;
+        View decor = getWindow().getDecorView();
+        if(Build.VERSION.SDK_INT >= 30){
+            //the legacy flags did not change, so setting them again would do nothing
+            WindowInsetsController bars = decor.getWindowInsetsController();
+            if(bars != null) bars.hide(WindowInsets.Type.systemBars());
+        }
+        useImmersiveMode(true);
+    }
+
+    @Override
+    protected void onResume(){
+        SoundControl.focus.appResumed();
+        super.onResume();
     }
 
     @Override

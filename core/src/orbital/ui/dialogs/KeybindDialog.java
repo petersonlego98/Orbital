@@ -21,7 +21,6 @@ import static arc.Core.*;
 public class KeybindDialog extends BaseDialog{
     /** Settings keys of Orbital's own control switches, shown at the top of this dialog. */
     public static final String
-        analogKey = "analogstick",
         moduleHotkeysKey = "module-hotkeys",
         controllerKey = ControllerInput.enabledKey;
 
@@ -48,13 +47,12 @@ public class KeybindDialog extends BaseDialog{
         top();
 
         //Orbital's own control switches, above the rebindable keys: they belong to the same
-        //menu, because a player looking for "how do I move" also wants the analog stick, the
-        //module hotkeys and the controller here.
+        //menu, because a player looking for the module hotkeys or the controller looks here.
+        //The touch movement stick has no switch: it exists only in the 8x8 battle royale.
         cont.table(Styles.grayPanel, settings -> {
             settings.left().margin(6f);
             settings.add(bundle.get("controls.orbital.title")).style(Styles.outlineLabel).left().padBottom(4f).row();
 
-            check(settings, "analogstick");
             check(settings, "module-hotkeys");
             check(settings, "gamepad");
 
@@ -102,7 +100,7 @@ public class KeybindDialog extends BaseDialog{
      * {@code SettingsMenuDialog.SettingsTable#checkPref} does.
      */
     private void check(Table table, String key){
-        //all three switches ship on: a player turns one off only on purpose
+        //both switches ship on: a player turns one off only on purpose
         boolean def = true;
         settings.defaults(key, def);
 

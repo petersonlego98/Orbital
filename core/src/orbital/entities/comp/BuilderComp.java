@@ -163,7 +163,7 @@ abstract class BuilderComp implements Posc, Statusc, Teamc, Rotc{
             if(!(tile.build instanceof ConstructBuild cb)){
                 if(!current.initialized && !current.breaking && Build.validPlaceIgnoreUnits(current.block, team, current.x, current.y, current.rotation, true, true) && allowBuildCurrent){
                     if(Build.checkNoUnitOverlap(current.block, current.x, current.y)){
-                        boolean hasAll = infinite || current.isRotation(team) ||
+                        boolean hasAll = infinite || current.isRotation(team) || orbital.game.ExpeditionClock.freePad(current.block, team) ||
                         //derelict repair
                         (tile.team() == Team.derelict && tile.block() == current.block && tile.build != null && tile.block().allowDerelictRepair && state.rules.derelictRepair) ||
                         //make sure there's at least 1 item of each type first
@@ -244,7 +244,8 @@ abstract class BuilderComp implements Posc, Statusc, Teamc, Rotc{
 
     /** @return whether this plan should be skipped, in favor of the next one. */
     boolean shouldSkip(BuildPlan plan, @Nullable Building core){
-        if(state.rules.infiniteResources || team.rules().infiniteResources || plan.breaking || core == null || plan.isRotation(team) || plan.isDerelictRepair()) return false;
+        if(state.rules.infiniteResources || team.rules().infiniteResources || plan.breaking || core == null || plan.isRotation(team) || plan.isDerelictRepair()
+            || orbital.game.ExpeditionClock.freePad(plan.block, team)) return false;
 
         return (plan.stuck && !GlobalInventory.canPay(core.items, plan.block.requirements, 1f, team)) ||
             (Structs.contains(plan.block.requirements, i -> !GlobalInventory.canPay(core.items, i.item, Math.min(i.amount, 15), team) && Mathf.round(i.amount * state.rules.buildCostMultiplier) > 0));

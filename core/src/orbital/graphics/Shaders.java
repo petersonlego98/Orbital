@@ -28,6 +28,7 @@ public class Shaders{
     public static LightShader light;
     public static SurfaceShader water, mud, tar, slag, cryofluid, space, caustics, arkycite;
     public static PlanetShader planet;
+    public static Shader lunar, worldSurface, cloudShell, ring, blackHole;
     public static CloudShader clouds;
     public static PlanetGridShader planetGrid;
     public static AtmosphereShader atmosphere;
@@ -66,6 +67,13 @@ public class Shaders{
             }
         };
         planet = new PlanetShader();
+        String surfaceVertex = getShaderFi("lunar.vert").readString();
+        String noise = getShaderFi("surface-noise.glsl").readString() + "\n";
+        lunar = new Shader(surfaceVertex, noise + getShaderFi("lunar.frag").readString());
+        worldSurface = new Shader(surfaceVertex, noise + getShaderFi("worldsurface.frag").readString());
+        cloudShell = new Shader(surfaceVertex, noise + getShaderFi("cloudshell.frag").readString());
+        ring = new Shader(surfaceVertex, noise + getShaderFi("ring3d.frag").readString());
+        blackHole = new Shader(surfaceVertex, noise + getShaderFi("blackhole.frag").readString());
         clouds = new CloudShader();
         planetGrid = new PlanetGridShader();
         atmosphere = new AtmosphereShader();
@@ -96,6 +104,7 @@ public class Shaders{
             setUniformf("u_rcampos", Tmp.v31.set(camera.position).sub(planet.position));
             setUniformf("u_light", planet.getLightNormal());
             setUniformf("u_color", planet.atmosphereColor.r, planet.atmosphereColor.g, planet.atmosphereColor.b);
+            setUniformf("u_scatterGain", planet.parent != null && planet.mesh instanceof orbital.graphics.g3d.WorldMesh ? 0.28f : 1f);
             setUniformf("u_innerRadius", planet.radius + planet.atmosphereRadIn);
             setUniformf("u_outerRadius", planet.radius + planet.atmosphereRadOut);
 

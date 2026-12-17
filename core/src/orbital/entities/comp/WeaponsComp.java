@@ -9,6 +9,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.ctype.UnlockableContent;
 import orbital.entities.abilities.MiningModuleAbility;
+import orbital.entities.abilities.StorageModuleAbility;
 import orbital.entities.units.*;
 import orbital.game.ModuleLevels;
 import orbital.game.TestNewFeaturesMode;
@@ -29,7 +30,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
     @SyncLocal WeaponMount[] mounts = {};
     /**
      * Runtime-only support mounts. Each one drives a gameplay effect derived from its block.
-     * Deliberately transient: the loadout is session-only, with no save or network serialization.
+     * Deliberately transient: saved by {@link orbital.game.UnitModulesSave}, never synchronized.
      */
     transient SupportMount[] supportMounts = {};
     /**
@@ -419,6 +420,19 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         return result;
     }
 
+    /**
+     * @return items added to the unit's capacity by its cargo bays. Counted whether or not the
+     * module is switched on: the bay is physical room, and switching it off must never drop
+     * what the hull is carrying.
+     */
+    public int storageItemBonus(){
+        int result = 0;
+        for(SupportMount mount : supports()){
+            if(mount != null && mount.ability instanceof StorageModuleAbility storage) result += storage.itemBonus;
+        }
+        return result;
+    }
+
     /** @return the active drill block whose footprint the laser mines, or null with no drill. */
     public @Nullable Block miningDrill(){
         for(SupportMount mount : supports()){
@@ -603,7 +617,19 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
 
     /** @return true if this support block has a distinct, non-overlapping anchor available. */
     public boolean canMountSupport(Block block){
+        SupportModuleCategory category = SupportModuleCategory.of(block);
+        if(category != null && category.internal()) return canMountBay(block);
         return findSupportAnchor(block) >= 0;
+    }
+
+    /**
+     * @return true when this storage module can go into the hull right now. Storage bays ride
+     * inside the hull, so every unit has room for one cargo bay and one liquid bay, whatever its
+     * dorsal anchors: only the one-per-category rule applies.
+     */
+    public boolean canMountBay(Block block){
+        SupportModuleCategory category = SupportModuleCategory.of(block);
+        return type != null && category != null && category.internal() && !hasSupportCategory(category);
     }
 
     /** @return the first free support anchor for this block, or -1 if it cannot be mounted. */
@@ -626,6 +652,8 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
     public boolean canMountSupportAt(Block block, int anchorIndex){
         //wall plates take turret space, not a support anchor; they mount through mountWall()
         if(SupportModuleCategory.isWallModule(block)) return false;
+        //storage bays have no anchor; they mount through mountSupport() into the hull
+        if(SupportModuleCategory.isStorage(block)) return false;
         if(type == null || anchorIndex < 0 || anchorIndex >= type.supportAnchors.size) return false;
 
         SupportModuleCategory category = SupportModuleCategory.of(block);
@@ -647,7 +675,21 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      * Exactly one block per category is allowed; different categories may coexist if anchors are free.
      */
     public @Nullable SupportMount mountSupport(Block block){
+        if(SupportModuleCategory.isStorage(block)) return mountBay(block);
         return mountSupportOn(block, findSupportAnchor(block));
+    }
+
+    /** Puts a storage module inside the hull: no anchor, hull centre, never drawn on the hull. */
+    private @Nullable SupportMount mountBay(Block block){
+        if(!canMountBay(block)) return null;
+        SupportMount mount = new SupportMount(block, SupportModuleCategory.of(block), -1, 0f, 0f, 1f);
+        SupportMount[] current = supports();
+        SupportMount[] next = java.util.Arrays.copyOf(current, current.length + 1);
+        next[current.length] = mount;
+        supportMounts = next;
+        mount.created(self());
+        refreshModuleSupply();
+        return mount;
     }
 
     /** Mounts a support block on one specific anchor, or nothing when that anchor does not take it. */
@@ -695,6 +737,12 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
         //has been updated, so removed() can see whether another module still owns it
         mount.removed(self());
         refreshModuleSupply();
+        //a cargo bay leaving shrinks the capacity: whatever no longer fits is dropped, never kept
+        //over the limit (and never duplicated)
+        Unit unit = self();
+        if(unit.stack() != null && unit.stack().amount > unit.itemCapacity()){
+            unit.stack().amount = Math.max(0, unit.itemCapacity());
+        }
         return true;
     }
 
@@ -725,7 +773,7 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
 
     private boolean overlapsSupportMounts(float x, float y, float visualFootprint){
         for(SupportMount mount : supports()){
-            if(mount == null || mount.block == null) continue;
+            if(mount == null || mount.block == null || mount.category.internal()) continue;
             if(DorsalGeometry.overlaps(x, y, visualFootprint, mount.x, mount.y, mount.visualWidth())) return true;
         }
         return false;
@@ -844,7 +892,20 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
      */
     public @Nullable TurretWeapon mountTurret(Turret turret, int slotIndex){
         if(!canMountAt(turret, slotIndex)) return null;
+        return installTurret(turret, slotIndex);
+    }
 
+    /**
+     * Puts a saved turret back. Same rules as {@link #mountTurret(Turret, int)} except the ammo
+     * one, which depends on the order the modules were installed and removed in: a loadout that
+     * already existed must come back whole.
+     */
+    public @Nullable TurretWeapon restoreTurret(Turret turret, int slotIndex){
+        if(!turretFitsAt(turret, slotIndex)) return null;
+        return installTurret(turret, slotIndex);
+    }
+
+    private TurretWeapon installTurret(Turret turret, int slotIndex){
         TurretWeapon weapon = TurretWeapon.of(turret);
         //runtime weapons are not covered by UnitType's content init, so load sprites and init here.
         //Headless runs have no Core.atlas; skip sprite lookup there and keep the deterministic
@@ -865,8 +926,11 @@ abstract class WeaponsComp implements Teamc, Posc, Rotc, Velc, Statusc{
 
     /** @return true if this exact dorsal slot accepts the turret right now. */
     public boolean canMountAt(Turret turret, int slotIndex){
+        return turretFitsAt(turret, slotIndex) && ammoCompatible(turret);
+    }
+
+    private boolean turretFitsAt(Turret turret, int slotIndex){
         if(turret == null || !TurretWeapon.canAdapt(turret) || type == null) return false;
-        if(!ammoCompatible(turret)) return false;
         if(slotIndex < 0 || slotIndex >= type.turretSlots.size) return false;
         if(!type.hasSlotFor(turret.size) || !type.fitsSilhouette(turret.size)) return false;
         if(loadoutCost() + turret.size * TurretSlot.pxTile * turret.size * TurretSlot.pxTile > type.dorsalBudget()) return false;

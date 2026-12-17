@@ -17,6 +17,10 @@ import java.util.*;
 import static orbital.Vars.*;
 
 public class SectorInfo{
+    public boolean colonyHub;
+    public FreightTrip freight;
+    /** Packed tiles of the ships parked in the sector; null until the first one is placed. */
+    public @Nullable int[] ships;
     /** average window size in samples */
     private static final int valueWindow = 60;
     /** refresh period of export in ticks */
@@ -209,6 +213,7 @@ public class SectorInfo{
 
     /** Prepare data for writing to a save. */
     public void prepare(Sector sector){
+        colonyHub = state.rules.defaultTeam.data().buildings.contains(b -> b.block == Blocks.colonyCommand);
         //update core items
         items.clear();
 

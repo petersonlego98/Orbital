@@ -11,14 +11,16 @@ import arc.util.*;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.blocks.logic.LogicBlock;
+import orbital.world.blocks.logic.SpaceScan;
 
 import static orbital.Vars.*;
 
 /**
  * Full-quality space scan screen of the micro-processor (see docs/ESCANEAMENTO_ESPACIAL.md).
  * Matrix-green terminal: sketchy wireframe of the current planet, signal wait/send choice,
- * and the revealed sector + player. Closing the dialog never stops the scan: the state lives
- * in the processor build and keeps ticking in the background (and on the logic monitor).
+ * and the revealed sector with data read from the game ({@link SpaceScan#report}) + player.
+ * Closing the dialog never stops the scan: the state lives in the processor build and keeps
+ * ticking in the background (and on the logic monitor).
  */
 public class SpaceScanDialog extends BaseDialog{
     public static final Color green = Color.valueOf("00ff41");
@@ -26,6 +28,10 @@ public class SpaceScanDialog extends BaseDialog{
     protected final LogicBlock.LogicBuild build;
     protected Table buttons;
     protected @Nullable Button scanButton;
+    /** The report reads sector data; rebuilt when the result changes and once a second (players come and go). */
+    protected String report = "";
+    protected int reportFor = -1;
+    protected long reportAt;
 
     public SpaceScanDialog(LogicBlock.LogicBuild build){
         super("@scan.title");
@@ -36,7 +42,10 @@ public class SpaceScanDialog extends BaseDialog{
         cont.margin(18f);
 
         Table root = new Table();
-        cont.add(root);
+        //the revealed data adds several lines: scroll instead of overflowing short screens
+        ScrollPane pane = new ScrollPane(root);
+        pane.setFadeScrollBars(false);
+        cont.add(pane).grow();
 
         //the sketch and progress bar share one width, capped by the screen: the fixed 340x260
         //art overflowed short landscape screens (the whole column is ~470 units tall)
@@ -47,7 +56,8 @@ public class SpaceScanDialog extends BaseDialog{
         root.label(() -> "[#00ff41]" + Core.bundle.get("scan.micro.ok") + "[]").left().row();
         root.label(() -> build.hasLogicMonitor()
             ? "[#00ff41]" + Core.bundle.get("scan.monitor.ok") + "[]"
-            : "[#ff5252]" + Core.bundle.get("scan.monitor.missing") + "[]").left().row();
+            : "[#ff5252]" + Core.bundle.get("scan.monitor.missing") + "[]\n[#ff5252]" + Core.bundle.get("scan.monitor.howto") + "[]")
+            .left().wrap().width(sketchW).row();
 
         //wireframe planet nobody filled in: strokes only, sketchy double outline
         root.add(new PlanetSketch()).size(sketchW, sketchH).padTop(10f).row();
@@ -56,11 +66,14 @@ public class SpaceScanDialog extends BaseDialog{
         root.label(() -> {
             if(build.scanning()){
                 return "[#00ff41]" + Core.bundle.get("scan.waiting") + "[]\n[#00ff41]" + Core.bundle.get("scan.question") + "[]";
-            }else if(build.scanTargetSectorId >= 0 && build.scanStartMillis > 0){
-                String player = build.scanTargetPlayer.isEmpty() ? Core.bundle.get("scan.none") : build.scanTargetPlayer;
-                return "[#00ff41]" + Core.bundle.get("scan.done") + "[]\n"
-                    + Core.bundle.format("scan.sector", build.scanTargetSectorId) + "\n"
-                    + Core.bundle.format("scan.player", player);
+            }else if(build.scanDone()){
+                long now = System.currentTimeMillis();
+                if(reportFor != build.scanTargetSectorId || now - reportAt >= 1000L){
+                    report = SpaceScan.report(build.scanTargetSectorId, build.scanTargetPlayer);
+                    reportFor = build.scanTargetSectorId;
+                    reportAt = now;
+                }
+                return "[#00ff41]" + Core.bundle.get("scan.done") + "[]\n" + report;
             }
             return "[#00ff41]" + Core.bundle.get("scan.ready") + "[]";
         }).padTop(8f).wrap().width(sketchW).row();
@@ -83,7 +96,6 @@ public class SpaceScanDialog extends BaseDialog{
         cont.update(() -> {
             build.finishScanIfDone();
             refreshButtons();
-            if(scanButton != null) scanButton.setDisabled(!build.hasLogicMonitor());
         });
     }
 
@@ -92,25 +104,37 @@ public class SpaceScanDialog extends BaseDialog{
         scanButton = null;
         if(build.scanning()){
             buttons.button("@scan.wait", () -> hide()).width(160f).height(44f).padRight(8f);
-            buttons.button("@scan.send", () -> build.sendSignal()).width(180f).height(44f);
-        }else if(build.scanStartMillis > 0 && build.scanTargetSectorId >= 0){
-            buttons.button("@scan.again", () -> {
-                build.startScan();
-                rebuildButtons();
-            }).width(220f).height(44f);
+            buttons.button("@scan.send", () -> build.configure(false)).width(180f).height(44f);
+        }else if(build.scanDone()){
+            Sector target = SpaceScan.target(build.scanTargetSectorId);
+            buttons.button("@scan.again", this::start).width(220f).height(44f);
+            if(target != null){
+                buttons.button("@scan.showmap", Icon.map, () -> {
+                    hide();
+                    ui.planet.show();
+                    ui.planet.lookAt(target);
+                    ui.planet.selectSector(target);
+                }).width(220f).height(44f).padLeft(8f);
+            }
         }else{
-            scanButton = buttons.button("@scan.button", () -> {
-                build.startScan();
-                rebuildButtons();
-            }).width(260f).height(48f).get();
-            scanButton.setDisabled(!build.hasLogicMonitor());
+            scanButton = buttons.button("@scan.button", this::start).width(260f).height(48f).get();
         }
+    }
+
+    /** Starts a scan through the building config (synced in multiplayer), or says what is missing. */
+    protected void start(){
+        if(!build.hasLogicMonitor()){
+            ui.showInfo("@scan.monitor.needed");
+            return;
+        }
+        build.configure(true);
+        rebuildButtons();
     }
 
     protected int buttonMode = -1;
 
     protected void refreshButtons(){
-        int mode = build.scanning() ? 1 : (build.scanStartMillis > 0 && build.scanTargetSectorId >= 0 ? 2 : 0);
+        int mode = build.scanning() ? 1 : build.scanDone() ? 4 + build.scanTargetSectorId : 0;
         if(mode != buttonMode){
             buttonMode = mode;
             rebuildButtons();
@@ -135,7 +159,7 @@ public class SpaceScanDialog extends BaseDialog{
             float cx = x + width / 2f, cy = y + height / 2f;
             float r = Math.min(width, height) / 2f - 14f;
             float progress = build.scanProgress();
-            boolean done = build.scanStartMillis > 0 && build.scanTargetSectorId >= 0;
+            boolean done = build.scanDone();
 
             Draw.color(green);
             //sketchy double outline: main stroke plus a faint offset pass, like a hand drawing
@@ -194,9 +218,9 @@ public class SpaceScanDialog extends BaseDialog{
         public void draw(){
             float p = build.scanProgress();
             Draw.color(Color.valueOf("003b00"));
-            Fill.rect(x, y, width, height);
+            Fill.crect(x, y, width, height);
             Draw.color(green);
-            Fill.rect(x, y, width * p, height);
+            Fill.crect(x, y, width * p, height);
             Lines.stroke(1f);
             Draw.color(green);
             Lines.rect(x, y, width, height);

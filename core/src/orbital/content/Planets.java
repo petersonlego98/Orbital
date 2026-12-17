@@ -31,7 +31,7 @@ public class Planets{
     qatia,
     gargantua,
     krios,
-    krios0;
+    krios0, lumen;
 
     /** Key of the first procedural planet. Changing this changes its name, mesh and orbit seed. */
     private static final String originKey = "orbital:origin";
@@ -41,23 +41,19 @@ public class Planets{
             bloom = true;
             accessible = false;
 
-            meshLoader = () -> new SunMesh(
-                this, 4,
-                5, 0.3, 1.7, 1.2, 1,
-                1.1f,
-                Color.valueOf("ff7a38"),
-                Color.valueOf("ff9638"),
-                Color.valueOf("ffc64c"),
-                Color.valueOf("ffc64c"),
-                Color.valueOf("ffe371"),
-                Color.valueOf("f4ee8e")
-            );
+            meshLoader = () -> WorldMesh.star(this, Color.valueOf("ff992e"));
         }};
 
         createOrigin();
         createAsteroidField();
         createBlackHole();
         createKriosSystem();
+        lumen = LunarContent.create(qatia);
+        ExpeditionAtlas.load();
+        //every star gets a place to land too; the other bodies bring their own sectors
+        for(Planet body : orbital.Vars.content.planets()){
+            if(body.parent == null && body.sectors.isEmpty()) orbital.maps.generators.StarGenerator.apply(body);
+        }
     }
 
     /**
@@ -79,19 +75,7 @@ public class Planets{
             atmosphereRadIn = 0.02f;
             atmosphereRadOut = 0.55f;
 
-            meshLoader = () -> new SunMesh(
-                this, 4,
-                5, 0.3, 1.7, 0.8, 1.2,
-                1.3f,
-                Color.valueOf("3d0d06"),
-                Color.valueOf("57180c"),
-                Color.valueOf("7d2210"),
-                Color.valueOf("a13413"),
-                Color.valueOf("c4481a"),
-                Color.valueOf("e06624"),
-                Color.valueOf("f06428"),
-                Color.valueOf("ff9a4d")
-            );
+            meshLoader = () -> WorldMesh.star(this, atmosphereColor);
         }};
 
         krios0 = new Planet("krios-0", krios, 1.05f, 1){{
@@ -124,7 +108,7 @@ public class Planets{
             //the ember loop is the ambient voice of the tidally locked world
             ambientMusic = Seq.with(Musics.kriosEmber);
 
-            meshLoader = () -> new TwilightMesh(this, 7, 5);
+            meshLoader = () -> new WorldMesh(this, WorldBiome.dusk);
             //campaign sectors are the presets in SectorPresets (stellar brood waves, see SpawnGroup);
             //LaunchPadProgression unlocks this planet when the advanced launch pad is completed.
         }};
@@ -168,25 +152,7 @@ public class Planets{
                 rules.lighting = false;
             };
 
-            meshLoader = () -> {
-                Seq<GenericMesh> meshes = new Seq<>();
-                meshes.add(new NoiseMesh(
-                    this, 7, 4, radius, 5, 0.35f, 9f, 0.08f,
-                    Color.valueOf("05060a"), Color.valueOf("140a24"), 5, 0.55f, 7.5f, 0.10f
-                ));
-                //tilted accretion-ring fragments around the shadow sphere
-                for(int j = 0; j < 36; j++){
-                    float ang = j / 36f * Mathf.PI * 2f;
-                    Vec3 pos = new Vec3(Mathf.cos(ang) * radius * 1.65f, Mathf.sin(ang) * radius * 1.65f * 0.32f, 0f)
-                        .rotate(Vec3.X, -68f);
-                    meshes.add(new MatMesh(
-                        new NoiseMesh(this, 300 + j, 1, 0.075f, 2, 0.6f, 0.38f, 20f,
-                            Color.valueOf("5a2408"), Color.valueOf("a85a1e"), 3, 0.6f, 0.38f, 0.7f),
-                        new Mat3D().setToTranslation(pos)
-                    ));
-                }
-                return new MultiMesh(meshes.toArray(GenericMesh.class));
-            };
+            meshLoader = () -> WorldMesh.singularity(this);
         }};
     }
 
@@ -231,10 +197,7 @@ public class Planets{
                 Color color = base.mapColor;
                 Rand rand = new Rand(id + 2);
 
-                meshes.add(new NoiseMesh(
-                    this, seed, 2, radius, 2, 0.55f, 0.45f, 14f,
-                    color, tinted, 3, 0.6f, 0.38f, tintThresh
-                ));
+                meshes.add(new WorldMesh(this, WorldBiome.iron));
 
                 for(int j = 0; j < pieces; j++){
                     meshes.add(new MatMesh(
@@ -275,16 +238,7 @@ public class Planets{
             totalRadius = radius;
             orbitTime = Mathf.pow(orbitRadius, 1.5f) * 1000f;
 
-            //Amazon-like rainforest: two shades of green with a thin blue sky.
-            meshLoader = () -> new NoiseMesh(
-            this, 3, 4, 1.1f, 5, 0.55f, 9f, 0.14f,
-            Color.valueOf("2f6b38"),
-            Color.valueOf("4f9a4a"),
-            5, 0.55f, 7.5f, 0.12f
-            );
-            cloudMeshLoader = () -> new HexSkyMesh(
-            this, 2, 0.12f, 0.14f, 4, Color.valueOf("e8f4ff").a(0.55f), 5, 0.5f, 6.5f, 0.42f
-            );
+            meshLoader = () -> new WorldMesh(this, WorldBiome.forest);
 
             atmosphereColor = Color.valueOf("8fd0e8");
             atmosphereRadIn = 0.02f;

@@ -20,6 +20,9 @@ import static orbital.Vars.*;
 
 /** Draws a {@link SpaceBattle}: sky, shadows, models, particles and the reactions of the camera. */
 public class SpaceBattleRenderer{
+    /** Setting of the player for lighter 3D graphics; the trips between worlds follow it too. */
+    public static final String lightKey = "orbital.portal-light-graphics";
+
     private static final Color
         playerRim = Color.valueOf("84f491").a(0.3f), enemyRim = Color.valueOf("ff5a4a").a(0.4f),
         droneTint = Color.valueOf("9a5a50"), ruinTint = Color.valueOf("363c54"), ruinRim = Color.valueOf("6f7fd0").a(0.12f),

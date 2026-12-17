@@ -59,15 +59,9 @@ public class Logic implements ApplicationListener{
                     state.stats.placedBlockCount.increment(event.tile.block());
                     LaunchPadProgression.completed(event.tile.build);
 
-                    //the first legacy launch pad is free: refund its cost once, when the build finishes
+                    //the first Expedition pad (legacy launch pad) was built for free (see ExpeditionClock.freePad)
                     if(event.tile.block() == Blocks.launchPad && !ExpeditionClock.padFreeUsed()){
                         ExpeditionClock.usePadFree();
-                        var core = state.rules.defaultTeam.core();
-                        if(core != null){
-                            for(ItemStack stack : event.tile.block().requirements){
-                                core.items.add(stack.item, Math.round(stack.amount * state.rules.buildCostMultiplier));
-                            }
-                        }
                     }
                 }
             }
@@ -533,6 +527,7 @@ public class Logic implements ApplicationListener{
 
         Events.fire(Trigger.update);
         universe.updateGlobal();
+        FreightNetwork.update();
 
         if(Core.settings.modified() && !state.isPlaying()){
             netServer.admins.forceSave();

@@ -18,6 +18,7 @@ import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.ui.fragments.HudFragment;
 import orbital.world.*;
 
 import java.util.Locale;
@@ -34,7 +35,9 @@ import static orbital.Vars.*;
 public class BuildCatalogDialog extends BaseDialog{
     private final Table preview = new Table(), cats = new Table();
     private final Table list = new Table();
-    private final ScrollPane pane;
+    private final ScrollPane pane, catsPane;
+    /** arrangement on screen: categories beside the blocks instead of above them */
+    private boolean wide;
     private final Table[] categoryCards = new Table[Category.all.length];
     private @Nullable BuildingEvolutionDialog evolutionDialog;
     private @Nullable ConstructionInfoDialog infoDialog;
@@ -44,40 +47,75 @@ public class BuildCatalogDialog extends BaseDialog{
 
     public BuildCatalogDialog(){
         super("@settings.constructions");
-        cont.top();
-
-        //info, evolution and close live in the header; the footer has no Back or X
-        cont.table(header -> {
-            header.top().right();
-            header.button(Icon.info, Styles.clearNonei, this::openConstructionInfo)
-                .size(44f).tooltip("@building.info.title").name("construction-info");
-            header.button(Icon.tree, Styles.clearNonei, this::openEvolution)
-                .size(44f).tooltip("@building.level.evolution");
-            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
-        }).growX().row();
-
-        cont.add(cats).growX().row();
-
-        cont.table(t -> {
-            t.image(Icon.zoom).padRight(8f);
-            t.field("", text -> {
-                search = normalize(text);
-                rebuild();
-            }).growX().maxTextLength(maxNameLength).get().setMessageText("@players.search");
-        }).growX().pad(4f).padBottom(10f).row();
-
-        cont.add(preview).growX().row();
-
         //the catalogue scrolls by touch, but the visible scrollbar strip is removed
         ScrollPane.ScrollPaneStyle paneStyle = new ScrollPane.ScrollPaneStyle(Styles.smallPane);
         paneStyle.vScroll = null;
         paneStyle.vScrollKnob = null;
         pane = new ScrollPane(list, paneStyle);
         pane.setFadeScrollBars(false);
-        cont.add(pane).grow();
+        catsPane = new ScrollPane(cats, paneStyle);
+        catsPane.setFadeScrollBars(false);
+        catsPane.setScrollingDisabled(true, false);
+        arrange();
 
         addCloseListener();
-        onResize(this::rebuild);
+        onResize(() -> {
+            if(wide != HudFragment.compactWide()){
+                arrange();
+                refreshFilters();
+            }
+            rebuild();
+        });
+    }
+
+    /**
+     * Lays the dialog out for the screen. Vertical: categories, search and blocks stacked.
+     * Horizontal: categories in a column of their own and the blocks beside them, because stacked
+     * categories alone would fill the short screen.
+     */
+    private void arrange(){
+        wide = HudFragment.compactWide();
+        cont.clearChildren();
+        cont.top();
+
+        //info, evolution and close live in the header; the footer has no Back or X
+        Table header = new Table();
+        header.top().right();
+        header.button(Icon.info, Styles.clearNonei, this::openConstructionInfo)
+            .size(44f).tooltip("@building.info.title").name("construction-info");
+        header.button(Icon.tree, Styles.clearNonei, this::openEvolution)
+            .size(44f).tooltip("@building.level.evolution");
+        header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
+
+        Table find = new Table();
+        find.image(Icon.zoom).padRight(8f);
+        find.field(search, text -> {
+            search = normalize(text);
+            rebuild();
+        }).growX().maxTextLength(maxNameLength).get().setMessageText("@players.search");
+
+        if(wide){
+            cats.remove();
+            catsPane.setWidget(cats);
+            //two cards of 130 units and their pads
+            cont.add(catsPane).growY().width(276f).padRight(8f);
+            cont.table(blocks -> {
+                blocks.top();
+                blocks.table(top -> {
+                    top.add(find).growX().padRight(8f);
+                    top.add(header);
+                }).growX().padBottom(6f).row();
+                blocks.add(preview).growX().row();
+                blocks.add(pane).grow();
+            }).grow();
+        }else{
+            catsPane.setWidget(null);
+            cont.add(header).growX().row();
+            cont.add(cats).growX().row();
+            cont.add(find).growX().pad(4f).padBottom(10f).row();
+            cont.add(preview).growX().row();
+            cont.add(pane).grow();
+        }
     }
 
     private void refreshFilters(){
@@ -107,7 +145,8 @@ public class BuildCatalogDialog extends BaseDialog{
             cats.add(filter).width(130f).pad(2f);
             categoryCards[picked.ordinal()] = filter;
             //three per row gives each full name room without splitting words
-            if(++shown % 3 == 0) cats.row();
+            //(two in the side column of a horizontal screen)
+            if(wide ? ++shown % 2 == 0 : ++shown % 3 == 0) cats.row();
         }
         if(categoryCards[category.ordinal()] == null) selectCategory(Category.power);
     }
@@ -116,6 +155,7 @@ public class BuildCatalogDialog extends BaseDialog{
     @Override
     public Dialog show(){
         CampaignConstruction.refresh();
+        if(wide != HudFragment.compactWide()) arrange();
         refreshFilters();
         rebuild();
         Dialog result = super.show();
@@ -143,7 +183,7 @@ public class BuildCatalogDialog extends BaseDialog{
         int columns = (int)layout[0];
         //at most four columns on mobile: five squeezed the card names under the info button
         //and broke long block names mid-word at phone widths
-        if(mobile) columns = Math.min(columns, 4);
+        if(mobile && !wide) columns = Math.min(columns, 4);
         float cell = Math.max(1f, Math.min((float)Math.floor(available / columns) - 4f, TestFeaturesCatalogDialog.maxCell));
 
         //the category icons are a real filter: only the chosen category is listed
@@ -187,6 +227,8 @@ public class BuildCatalogDialog extends BaseDialog{
                     return;
                 }
                 control.input.block = control.input.block == block ? null : block;
+                //plans still wait for items, but the player learns right away what is missing
+                if(control.input.block == block) ConstructionCost.warnAttempt(block);
                 hide();
             }
         });

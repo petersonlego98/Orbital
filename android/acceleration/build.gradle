@@ -1,0 +1,46 @@
+// Native C only. This task does not touch the EOS C++ build or its staging directory.
+def ndkHome = androidComponents.sdkComponents.ndkDirectory
+def nativeDir = layout.buildDirectory.dir('generated/acceleration/jni')
+def generated = layout.buildDirectory.dir('generated/acceleration/shaders')
+def shaderFile = file('../core/assets/acceleration/particles.comp')
+def host = org.gradle.internal.os.OperatingSystem.current()
+def platform = host.isWindows() ? 'windows-x86_64' : host.isMacOsX() ? 'darwin-x86_64' : 'linux-x86_64'
+def suffix = host.isWindows() ? '.exe' : ''
+def acceleration = tasks.register('compileOrbitalAcceleration'){
+    inputs.files(fileTree('acceleration'), shaderFile)
+    inputs.property('ndkRevision', android.ndkVersion)
+    outputs.dirs(nativeDir, generated)
+    doLast{
+        def ndk = ndkHome.get().asFile
+        def clang = new File(ndk,"toolchains/llvm/prebuilt/${platform}/bin/clang${suffix}")
+        def glslc = new File(ndk,"shader-tools/${platform}/glslc${suffix}")
+        def headers = generated.get().asFile
+        headers.mkdirs()
+        providers.exec {
+            commandLine glslc, '-std=450', '-mfmt=c', shaderFile, '-o', new File(headers,'particles.inc')
+        }.result.get().assertNormalExitValue()
+        ['arm64-v8a':'aarch64','x86_64':'x86_64','armeabi-v7a':'armv7a','x86':'i686'].each { abi, arch ->
+            def out = new File(nativeDir.get().asFile, abi)
+            out.mkdirs()
+            def buildLibrary = { name, sources ->
+                def invocation = [clang, "--target=${arch}-linux-android${arch == 'armv7a' ? 'eabi' : ''}24",
+                    '-std=c11','-O3','-fPIC','-shared','-ffp-contract=off','-Wall','-Werror',
+                    '-Wl,-z,max-page-size=16384', '-Wl,-z,defs', "-Wl,-soname,lib${name}.so",
+                    "-I${headers}", '-o', new File(out,"lib${name}.so")] + sources
+                def compile = providers.exec {
+                    workingDir projectDir
+                    commandLine invocation
+                    ignoreExitValue = true
+                }
+                if(compile.result.get().exitValue != 0) throw new GradleException(compile.standardError.asText.get())
+            }
+            buildLibrary('orbital_vk', ['acceleration/device.c','acceleration/pipeline.c','acceleration/dispatch.c','-lvulkan','-llog'])
+            if(abi == 'arm64-v8a') buildLibrary('orbital_neon',['acceleration/neon.c'])
+        }
+    }
+}
+//AGP 9 rejects providers here; the dependency on the task is declared below
+android.sourceSets.main.jniLibs.srcDir(nativeDir.get().asFile)
+tasks.matching { it.name == 'preBuild' || it.name.endsWith('JniLibFolders') }.configureEach {
+    dependsOn acceleration
+}

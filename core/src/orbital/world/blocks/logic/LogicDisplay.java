@@ -16,6 +16,7 @@ import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.logic.*;
+import orbital.type.Sector;
 import orbital.ui.*;
 import orbital.world.*;
 import orbital.world.meta.*;
@@ -85,6 +86,8 @@ public class LogicDisplay extends Block{
         group = BlockGroup.logic;
         drawDisabled = false;
         envEnabled = Env.any;
+        //tapping the monitor opens its simplified scan menu, also once it is at the maximum level
+        configurable = true;
     }
 
     @Override
@@ -194,9 +197,10 @@ public class LogicDisplay extends Block{
                     : Core.bundle.get("scan.monitor.offline");
                 var scanner = LogicBlock.findScanner(team);
                 if(scanner == null) return status + "\n" + Core.bundle.get("scan.monitor.idle");
-                if(scanner.scanning()) return status + "\n" + Core.bundle.format("scan.monitor.scanning", (int)(scanner.scanProgress() * 100));
-                String player = scanner.scanTargetPlayer.isEmpty() ? Core.bundle.get("scan.none") : scanner.scanTargetPlayer;
-                return status + "\n" + Core.bundle.format("scan.monitor.done", scanner.scanTargetSectorId, player);
+                if(!scanner.scanDone()) return status + "\n" + Core.bundle.format("scan.monitor.scanning", (int)(scanner.scanProgress() * 100));
+                Sector target = SpaceScan.target(scanner.scanTargetSectorId);
+                if(target == null) return status + "\n" + Core.bundle.get("scan.result.notarget");
+                return status + "\n" + Core.bundle.format("scan.monitor.done", target.name(), SpaceScan.playerLine(scanner.scanTargetPlayer));
             }).update(l -> l.setColor(onlineStatusColor(onlinePlayerCount())));
         }
 

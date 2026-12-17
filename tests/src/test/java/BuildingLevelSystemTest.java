@@ -120,6 +120,125 @@ public class BuildingLevelSystemTest{
         assertEquals(expectedHealth, loaded.health, 0.5f);
     }
 
+    @Test
+    void groupEvolutionRaisesOnlyTheLowestCopiesAndPaysOnce(){
+        Groups.build.clear();
+        place(Blocks.coreShard, 5, 5);
+        //the group pays from the team core, exactly like a single upgrade
+        Building core = Team.sharded.core();
+        core.items.add(Items.copper, 100000);
+        core.items.add(Items.graphite, 100000);
+
+        Building a = place(Blocks.duo, 10, 10), b = place(Blocks.duo, 12, 10), c = place(Blocks.duo, 14, 10);
+        c.setLevel(3);
+
+        BuildingGroup group = BuildingGroup.of(Blocks.duo, Team.sharded);
+        assertNotNull(group);
+        assertEquals(3, group.count(), "one group holds every copy of the block");
+        assertEquals(1, group.lowestLevel);
+        assertEquals(3, group.highestLevel);
+        assertEquals(1, group.targetLevel, "the lowest level decides");
+        assertEquals(2, group.targetCount, "only the copies at the lowest level are raised");
+
+        ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
+        ItemStack[] total = group.totalCost();
+        for(int i = 0; i < unit.length; i++){
+            assertEquals(unit[i].amount * 2, total[i].amount, "cost = per-building cost x copies raised");
+        }
+
+        int copper = core.items.get(Items.copper);
+        assertEquals(2, group.evolve());
+        assertEquals(copper - unit[0].amount * 2, core.items.get(Items.copper), "the whole group is charged once");
+        assertTrue(a.evolving && b.evolving, "every raised copy starts its own timer");
+        assertEquals(2, a.evolveTarget);
+        assertFalse(c.evolving, "the copy above the lowest level waits, so the group converges");
+
+        //the evolving copies count at level 2: nothing idle sits at level 2, so nothing more evolves
+        assertEquals(2, group.targetLevel);
+        assertEquals(0, group.targetCount);
+        assertEquals(0, group.evolve(), "copies already evolving are left out, without charging anything");
+        assertEquals(copper - unit[0].amount * 2, core.items.get(Items.copper));
+
+        Time.setDeltaProvider(() -> 1f);
+        for(int i = 0; i < 1000 && (a.evolving || b.evolving); i++){
+            a.update();
+            b.update();
+        }
+        group.refresh();
+        assertEquals(2, group.lowestLevel);
+        assertEquals(2, group.targetLevel);
+        assertEquals(2, group.targetCount);
+    }
+
+    @Test
+    void groupEvolutionIsAtomicWhenTheCoreCannotPayEveryCopy(){
+        Groups.build.clear();
+        place(Blocks.coreShard, 5, 5);
+        //the group pays from the team core, exactly like a single upgrade
+        Building core = Team.sharded.core();
+        core.items.clear();
+
+        Building a = place(Blocks.duo, 10, 10), b = place(Blocks.duo, 12, 10), c = place(Blocks.duo, 14, 10);
+        ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
+        //enough for two copies, not for three
+        for(ItemStack stack : unit) core.items.add(stack.item, stack.amount * 2);
+
+        BuildingGroup group = BuildingGroup.of(Blocks.duo, Team.sharded);
+        assertTrue(BuildingLevels.canUpgrade(a, Team.sharded), "one copy alone would be affordable");
+        assertFalse(group.canEvolve(), "the group needs the total for every copy");
+        assertFalse(group.missing().isEmpty(), "the missing amounts are reported");
+        assertEquals(unit[0].amount, group.missing().first().amount, "exactly one copy's worth is missing");
+
+        int copper = core.items.get(Items.copper);
+        assertEquals(0, group.evolve());
+        assertEquals(copper, core.items.get(Items.copper), "nothing is charged when the total is not covered");
+        assertFalse(a.evolving || b.evolving || c.evolving, "no timer starts on a partial payment");
+
+        //a destroyed copy leaves the group and the remaining total becomes affordable
+        c.tile.remove();
+        assertTrue(group.refresh(), "refresh drops the destroyed copy");
+        assertEquals(2, group.count());
+        assertTrue(group.canEvolve());
+        assertEquals(2, group.evolve());
+        assertEquals(0, core.items.get(Items.copper));
+    }
+
+    @Test
+    void maxLevelGroupsHaveNothingToEvolve(){
+        Groups.build.clear();
+        place(Blocks.coreShard, 5, 5);
+        //the group pays from the team core, exactly like a single upgrade
+        Building core = Team.sharded.core();
+        core.items.add(Items.copper, 100000);
+        core.items.add(Items.graphite, 100000);
+        Building a = place(Blocks.duo, 10, 10), b = place(Blocks.duo, 12, 10);
+        a.setLevel(BuildingLevels.maxLevel);
+        b.setLevel(BuildingLevels.maxLevel);
+
+        BuildingGroup group = BuildingGroup.of(Blocks.duo, Team.sharded);
+        assertTrue(group.maxed());
+        assertEquals(0, group.targetCount);
+        assertFalse(group.canEvolve());
+        assertEquals(0, group.evolve());
+    }
+
+    @Test
+    void largeGroupsAreCollectedInOnePass(){
+        Groups.build.clear();
+        place(Blocks.coreShard, 2, 2);
+        int placed = 0;
+        for(int x = 6; x < 30; x++){
+            for(int y = 6; y < 30; y++){
+                place(Blocks.conveyor, x, y);
+                placed++;
+            }
+        }
+        BuildingGroup conveyors = BuildingGroup.collect(Team.sharded).find(g -> g.block == Blocks.conveyor);
+        assertNotNull(conveyors);
+        assertEquals(placed, conveyors.count(), "hundreds of conveyors make a single card");
+        assertEquals(placed, conveyors.targetCount);
+    }
+
     private static Building place(Block block, int x, int y){
         Tile tile = world.tile(x, y);
         tile.setBlock(block, Team.sharded);

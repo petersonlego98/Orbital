@@ -291,9 +291,11 @@ public class ConstructBlock extends Block{
                 setConstruct(previous, current);
             }
 
-            boolean infinite = team.rules().infiniteResources || state.rules.infiniteResources;
+            //the first Expedition pad is free: it takes nothing from the core
+            boolean freePad = orbital.game.ExpeditionClock.freePad(current, team);
+            boolean infinite = team.rules().infiniteResources || state.rules.infiniteResources || freePad;
 
-            float maxProgress = core == null || team.rules().infiniteResources ? amount : checkRequired(core.items, amount, false);
+            float maxProgress = core == null || team.rules().infiniteResources || freePad ? amount : checkRequired(core.items, amount, false);
 
             for(int i = 0; i < current.requirements.length; i++){
                 int reqamount = Math.round(state.rules.buildCostMultiplier * current.requirements[i].amount);
@@ -301,9 +303,14 @@ public class ConstructBlock extends Block{
                 totalAccumulator[i] = Math.min(totalAccumulator[i] + reqamount * maxProgress, reqamount);
             }
 
-            maxProgress = core == null || team.rules().infiniteResources ? maxProgress : checkRequired(core.items, maxProgress, true);
+            maxProgress = core == null || team.rules().infiniteResources || freePad ? maxProgress : checkRequired(core.items, maxProgress, true);
 
             progress = Mathf.clamp(progress + maxProgress);
+
+            //the local player's build is waiting for items: say what is missing, with a cooldown
+            if(maxProgress < amount && core != null && !infinite && !headless && builder == player.unit()){
+                warnMissing(core);
+            }
 
             if(progress >= 1f || state.rules.infiniteResources){
                 boolean canFinish = !current.isOverPlacementLimit(team);
@@ -317,6 +324,7 @@ public class ConstructBlock extends Block{
                                 itemsLeft[i] = 0;
                             }else{
                                 canFinish = false;
+                                if(!headless && builder == player.unit()) warnMissing(core);
                                 break;
                             }
                         }
@@ -397,6 +405,18 @@ public class ConstructBlock extends Block{
                 if(lastBuilder == null) lastBuilder = builder;
                 Call.deconstructFinish(tile, this.current, lastBuilder);
             }
+        }
+
+        /** Shows the red missing-resources message for the items this build still has to pay. */
+        private void warnMissing(@Nullable Building core){
+            if(core == null || itemsLeft == null || !orbital.ui.ConstructionCost.stallReady()) return;
+            Seq<ItemStack> missing = new Seq<>();
+            for(int i = 0; i < itemsLeft.length && i < current.requirements.length; i++){
+                Item item = current.requirements[i].item;
+                int have = core.items.get(item) + GlobalInventory.available(item, team);
+                if(itemsLeft[i] > have) missing.add(new ItemStack(item, itemsLeft[i] - have));
+            }
+            orbital.ui.ConstructionCost.warnStalled(missing);
         }
 
         private float checkRequired(ItemModule inventory, float amount, boolean remove){

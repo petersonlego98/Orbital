@@ -195,6 +195,8 @@ public class Control implements ApplicationListener, Loadable{
             }
         });
 
+        Events.run(Trigger.draw, orbital.game.FreightEffects::drawParked);
+
         Events.run(Trigger.newGame, () -> {
             var core = player.bestCore();
             if(core == null) return;
@@ -203,7 +205,9 @@ public class Control implements ApplicationListener, Loadable{
             player.set(core);
 
             float coreDelay = 0f;
-            if(!settings.getBool("skipcoreanimation") && !state.rules.pvp){
+            boolean landed = state.rules.sector != null && renderer.landedSector == state.rules.sector;
+            renderer.landedSector = null;
+            if(!landed && !settings.getBool("skipcoreanimation") && !state.rules.pvp){
                 coreDelay = core.launchDuration();
                 //delay player respawn so animation can play.
                 player.deathTimer = Player.deathDelay - core.launchDuration();

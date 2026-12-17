@@ -161,7 +161,8 @@ public class ResearchDialog extends BaseDialog{
 
         for(Block block : content.blocks()){
             //moduleOnly blocks are deliberately hidden from the build menu, so isVisible() cannot filter here
-            if(!block.moduleOnly) continue;
+            //storage bays (container, vault, liquid tanks) are modules whose blocks stay buildable
+            if(!block.moduleOnly && !SupportModuleCategory.isStorage(block)) continue;
 
             SupportModuleCategory support = SupportModuleCategory.of(block);
             Category category;

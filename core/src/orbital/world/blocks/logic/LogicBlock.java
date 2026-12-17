@@ -19,6 +19,7 @@ import orbital.core.*;
 import orbital.game.Team;
 import orbital.gen.*;
 import orbital.type.Planet;
+import orbital.type.Sector;
 import orbital.graphics.*;
 import orbital.io.*;
 import orbital.io.TypeIO.*;
@@ -75,6 +76,17 @@ public class LogicBlock extends Block{
 
             if(data != null && data.length() < maxNameLength){
                 build.tag = data;
+            }
+        });
+
+        //space scan (micro-processor only): true starts a scan, false sends the signal burst
+        config(Boolean.class, (LogicBuild build, Boolean start) -> {
+            if(!build.isMicroProcessor()) return;
+
+            if(start){
+                build.startScan();
+            }else{
+                build.sendSignal();
             }
         });
 
@@ -145,7 +157,7 @@ public class LogicBlock extends Block{
     /** First connected player that is not yourself (the list is in join order), or "" when nobody else is online. */
     public static String pickScanTargetPlayer(java.util.List<String> connectedNames, String selfName){
         for(String name : connectedNames){
-            if(name != null && !name.equals(selfName)) return name;
+            if(name != null && !name.isEmpty() && !name.equals(selfName)) return name;
         }
         return "";
     }
@@ -301,6 +313,8 @@ public class LogicBlock extends Block{
         public long scanStartMillis, scanBoostMillis;
         public int scanTargetSectorId = -1;
         public String scanTargetPlayer = "";
+        /** Completed scans; repeated scans rotate through the nearest sectors with it. Persisted since revision 7. */
+        public int scanCount;
         public @Nullable LVar linksVar;
 
         /** Block of code to run after load. */
@@ -776,10 +790,9 @@ public class LogicBlock extends Block{
             return block.name.equals("micro-processor");
         }
 
-        /** The scan needs both this micro-processor and a built logic monitor on the team. */
+        /** The scan needs both this micro-processor and a built logic monitor (any size, tiled included) on the team. */
         public boolean hasLogicMonitor(){
-            return Groups.build.contains(b -> b.team == team && b.isValid()
-                && (b.block.name.equals("logic-display") || b.block.name.equals("large-logic-display")));
+            return Groups.build.contains(b -> b.team == team && b.isValid() && b.block instanceof LogicDisplay);
         }
 
         public float scanProgress(){
@@ -789,6 +802,11 @@ public class LogicBlock extends Block{
         /** Still receiving: started, not boosted to completion yet, no target drawn. */
         public boolean scanning(){
             return isMicroProcessor() && scanStartMillis > 0 && scanTargetSectorId == -1 && scanProgress() < 1f;
+        }
+
+        /** The signal landed and the result is recorded (a sector id, or {@link SpaceScan#noTarget}). */
+        public boolean scanDone(){
+            return isMicroProcessor() && scanStartMillis > 0 && scanTargetSectorId != -1;
         }
 
         public void startScan(){
@@ -804,18 +822,22 @@ public class LogicBlock extends Block{
             if(scanning()) scanBoostMillis = System.currentTimeMillis();
         }
 
-        /** Draws the random sector + first-connected other player once the signal lands. Idempotent. */
+        /**
+         * Records the result once the signal lands: the next of the nearest uncaptured sectors the
+         * player can land on (see {@link SpaceScan}) and the first other connected player. Runs from
+         * updateTile, so it completes with the dialog closed and right after a reload. Idempotent.
+         */
         public void finishScanIfDone(){
             if(!isMicroProcessor() || scanStartMillis <= 0 || scanTargetSectorId != -1 || scanProgress() < 1f) return;
-            Planet planet = state.getPlanet();
-            if(planet != null && !planet.sectors.isEmpty()){
-                scanTargetSectorId = planet.sectors.random().id;
-            }else{
-                scanTargetSectorId = -2;
-            }
+            Sector origin = state.getSector();
+            scanTargetSectorId = origin == null ? SpaceScan.noTarget : SpaceScan.pickTarget(origin, scanCount);
+            scanCount++;
+            //only players really connected right now, never the local one (null on a dedicated server)
             java.util.List<String> names = new java.util.ArrayList<>();
-            for(Player other : Groups.player) names.add(other.name());
-            scanTargetPlayer = LogicBlock.pickScanTargetPlayer(names, player.name());
+            for(Player other : Groups.player){
+                if(!other.isLocal()) names.add(other.name());
+            }
+            scanTargetPlayer = LogicBlock.pickScanTargetPlayer(names, null);
         }
 
         @Override
@@ -862,7 +884,7 @@ public class LogicBlock extends Block{
 
         @Override
         public byte version(){
-            return 6;
+            return 7;
         }
 
         @Override
@@ -933,6 +955,8 @@ public class LogicBlock extends Block{
             write.l(scanBoostMillis);
             write.i(scanTargetSectorId);
             write.str(scanTargetPlayer == null ? "" : scanTargetPlayer);
+            //revision 7
+            write.i(scanCount);
         }
 
         public void checkReadCode(){
@@ -1020,6 +1044,10 @@ public class LogicBlock extends Block{
                 scanBoostMillis = read.l();
                 scanTargetSectorId = read.i();
                 scanTargetPlayer = read.str();
+            }
+
+            if(revision >= 7){
+                scanCount = read.i();
             }
 
             loadBlock = () -> updateCode(code, false, asm -> {

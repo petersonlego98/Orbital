@@ -6,6 +6,10 @@
 
 ---
 
+## Expansão do universo
+
+[Decisões e recomendações para a expansão do universo](EXPANSAO_DO_UNIVERSO.md) reúne a progressão da Expedição, a administração das colônias, o transporte animado e a cooperação entre amigos.
+
 ## Os três planos
 
 | Plano | Arquivo | Fonte | Escopo |

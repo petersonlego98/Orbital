@@ -49,6 +49,8 @@ public enum ModuleDropKind{
             case transport -> transport;
             case mining -> mining;
             case armor -> armor;
+            //storage bays travel as logistics drops
+            case cargo, tank -> transport;
         };
     }
 }

@@ -20,7 +20,8 @@ import static orbital.Vars.tilesize;
  * number of wall plates; the limit is space and budget, never category exclusivity.</p>
  *
  * <p>The effect is recreated from the wall block's own parameters by
- * {@link WallModuleAbility}. Like support mounts, it is never serialized or synchronized.</p>
+ * {@link WallModuleAbility}. Like support mounts, it is saved by
+ * {@link orbital.game.UnitModulesSave} and never synchronized.</p>
  *
  * <p>{@link #visualScale} is a drawing-only multiplier: {@link #footprint()} keeps reporting the
  * full, unscaled block footprint used by every placement and overlap check.</p>

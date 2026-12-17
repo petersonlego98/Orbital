@@ -40,4 +40,39 @@ class UpgradeAvailabilityTest{
         assertEquals(1, options.count(o -> o.name.equals(Blocks.airFactory.localizedName)),
             "several factories of the same block are listed once");
     }
+
+    @Test
+    void aBuildingGroupIsListedOnlyWhenEveryCopyCanBePaid(){
+        Groups.build.clear();
+        Tiles tiles = new Tiles(20, 20);
+        world.tiles = tiles;
+        world.beginMapLoad();
+        tiles.fill();
+        for(Tile tile : tiles) tile.setFloor((Floor)Blocks.stone);
+        world.tile(2, 2).setBlock(Blocks.coreShard, Team.sharded, 0);
+        world.tile(8, 8).setBlock(Blocks.duo, Team.sharded, 0);
+        world.tile(10, 8).setBlock(Blocks.duo, Team.sharded, 0);
+        world.tile(12, 8).setBlock(Blocks.duo, Team.sharded, 0);
+        world.endMapLoad();
+
+        Building core = Team.sharded.core();
+        try{
+            core.items.clear();
+            ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
+            for(ItemStack stack : unit) core.items.add(stack.item, stack.amount * 2);
+
+            //the duo is also a module type; only the placed-building entry matters here
+            assertFalse(UpgradeAvailability.collect(Team.sharded).contains(o -> !o.module && o.name.equals(Blocks.duo.localizedName)),
+                "two copies' worth cannot evolve a group of three duos");
+
+            for(ItemStack stack : unit) core.items.add(stack.item, stack.amount);
+            Seq<UpgradeAvailability.Option> options = UpgradeAvailability.collect(Team.sharded);
+            assertEquals(1, options.count(o -> !o.module && o.name.equals(Blocks.duo.localizedName)),
+                "the whole group is affordable: one entry for the block type");
+        }finally{
+            //leave no stocked core behind for the other tests of this class
+            core.items.clear();
+            world.tile(2, 2).remove();
+        }
+    }
 }

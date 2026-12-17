@@ -15,6 +15,7 @@ import arc.util.*;
 import orbital.content.Blocks;
 import orbital.content.WeaponModules;
 import orbital.ctype.*;
+import orbital.entities.abilities.StorageModuleAbility;
 import orbital.entities.abilities.WallModuleAbility;
 import orbital.entities.units.*;
 import orbital.game.ModuleTiers;
@@ -22,6 +23,7 @@ import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.ui.fragments.HudFragment;
 import orbital.world.*;
 import orbital.world.blocks.defense.turrets.*;
 
@@ -89,9 +91,12 @@ public class TurretLoadoutDialog extends BaseDialog{
         drills
     }
 
-    /** @return whether the sockets and the catalogue are shown as separate screens. */
+    /**
+     * @return whether the sockets and the catalogue are shown as separate screens. A horizontal
+     * touch screen has room for both columns side by side, as on desktop.
+     */
     private static boolean splitScreens(){
-        return android;
+        return android && !HudFragment.compactWide();
     }
 
     /** @return whether the catalogue should show only filters and module grids. */
@@ -212,7 +217,7 @@ public class TurretLoadoutDialog extends BaseDialog{
 
     /** Opens the catalogue from a socket; a mining anchor starts on the drills filter. */
     private void openCatalogue(boolean support, SupportModuleCategory category){
-        if(!splitScreens()) return;
+        if(!android) return;
         filter = support
             ? (category == SupportModuleCategory.mining ? CatalogFilter.drills : CatalogFilter.support)
             : CatalogFilter.all;
@@ -613,7 +618,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     }else{
                         armedSlot = armed ? -1 : index;
                         rebuild();
-                        if(!armed && splitScreens()) openCatalogue(false, null);
+                        if(!armed && android) openCatalogue(false, null);
                     }
                 }, weapon != null ? new SlotDrag(weapon) : null);
 
@@ -674,7 +679,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     color = Pal.accent;
                     name = Core.bundle.get("support.category." + anchor.category.name());
                     //on Android the support + is the way into the support catalogue
-                    if(splitScreens()) click = () -> openCatalogue(true, anchor.category);
+                    if(android) click = () -> openCatalogue(true, anchor.category);
                 }
 
                 slotBox(supportRow, icon, color, name, boxSize, slotImg,
@@ -682,6 +687,38 @@ public class TurretLoadoutDialog extends BaseDialog{
                 if(count % perRow == 0) supportRow.row();
             }
         }
+
+        //storage bays: one cargo and one liquid bay inside every hull, small ones included,
+        //so they are listed for every unit whether or not it has dorsal support anchors
+        slots.label(() -> Core.bundle.get("support.storage.slots")).color(Color.lightGray).left().row();
+        Table bayRow = new Table();
+        bayRow.left();
+        slots.add(bayRow).growX().row();
+        for(SupportModuleCategory category : new SupportModuleCategory[]{SupportModuleCategory.cargo, SupportModuleCategory.tank}){
+            SupportMount mounted = mountedSupport(category);
+            Drawable icon;
+            Color color;
+            String name;
+            Runnable click = null;
+            if(mounted != null){
+                icon = new TextureRegionDrawable(mounted.block.uiIcon);
+                color = Color.white;
+                name = mounted.block.localizedName;
+                click = () -> {
+                    unit.removeSupportMount(mounted);
+                    changed.run();
+                    rebuild();
+                };
+            }else{
+                icon = Icon.add;
+                color = Pal.accent;
+                name = Core.bundle.get("support.category." + category.name());
+                if(android) click = () -> openCatalogue(true, category);
+            }
+            slotBox(bayRow, icon, color, name, boxSize, slotImg, Color.lightGray, click, null);
+        }
+        slots.add("@support.storage.info").width(slotWidth() - 12f).color(Color.lightGray)
+            .left().wrap().fontScale(0.85f).padBottom(4f).row();
 
         //the hull's supply area comes after the slot boxes: the rail reads as a stack - slots,
         //then support anchors, then the shared pool that feeds whatever was installed
@@ -867,7 +904,7 @@ public class TurretLoadoutDialog extends BaseDialog{
 
         //on Android an installed socket card is tap-to-remove only; dragging it across a screen
         //that is not visible has no destination and interfered with the rail's scroll
-        if(drag != null && !splitScreens()) box.addListener(drag);
+        if(drag != null && !android) box.addListener(drag);
         return box;
     }
 
@@ -1326,7 +1363,7 @@ public class TurretLoadoutDialog extends BaseDialog{
                     count++;
                     boolean fits = unit.canMountSupport(block);
                     moduleCard(grid, new TextureRegionDrawable(block.uiIcon), block.localizedName,
-                        Core.bundle.get("support.category." + SupportModuleCategory.of(block).name()),
+                        supportRole(block),
                         block.size, budget(block.size), () -> {
                             if(unit.mountSupport(block) != null){
                                 changed.run();
@@ -1337,6 +1374,23 @@ public class TurretLoadoutDialog extends BaseDialog{
                 }
             });
         }
+    }
+
+    /**
+     * @return the role line of a support card: the category, or for a storage bay its real
+     * gain at the player's module level ("+60 items", "175 liquid") - the number that matters.
+     */
+    private static String supportRole(Block block){
+        if(SupportModuleCategory.isStorage(block)) return StorageModuleAbility.statText(block);
+        return Core.bundle.get("support.category." + SupportModuleCategory.of(block).name());
+    }
+
+    /** @return the live contents line of an installed liquid bay: "Water 120/175". */
+    private static String bayContents(StorageModuleAbility bay){
+        if(bay.liquidCapacity <= 0f) return Core.bundle.format("support.storage.items", bay.itemBonus);
+        String name = bay.liquid == null ? Core.bundle.get("support.storage.empty") : bay.liquid.localizedName;
+        return Core.bundle.format("support.storage.contents", name,
+            Strings.autoFixed(bay.liquidAmount, 0), Strings.autoFixed(bay.liquidCapacity, 0));
     }
 
     /** Installed support modules and their live on/off state. */
@@ -1350,12 +1404,19 @@ public class TurretLoadoutDialog extends BaseDialog{
                 cell.left().margin(6f);
                 cell.image(support.block.uiIcon).size(40f).padRight(10f).scaling(Scaling.fit);
                 cell.add(support.block.localizedName).left().growX().ellipsis(false).wrap();
-                cell.add(Core.bundle.get("support.category." + support.category.name()))
-                    .color(Color.lightGray).padLeft(8f).padRight(8f);
-                Label state = cell.label(() -> Core.bundle.get(support.active
-                    ? "support.hud.active" : "support.hud.inactive"))
-                    .padLeft(8f).padRight(8f).get();
-                state.update(() -> state.setColor(support.active ? Pal.heal : Pal.remove));
+                if(support.ability instanceof StorageModuleAbility bay){
+                    //a storage bay reports its room and, for liquid, what it carries right now
+                    cell.label(() -> bayContents(bay)).color(Color.lightGray).padLeft(8f).padRight(8f);
+                }else{
+                    cell.add(Core.bundle.get("support.category." + support.category.name()))
+                        .color(Color.lightGray).padLeft(8f).padRight(8f);
+                }
+                //text and color in one update: a second update() would replace the text's own
+                Label state = cell.add("").padLeft(8f).padRight(8f).get();
+                state.update(() -> {
+                    state.setText(Core.bundle.get(support.active ? "support.hud.active" : "support.hud.inactive"));
+                    state.setColor(support.active ? Pal.heal : Pal.remove);
+                });
                 //switching the effect off keeps the module installed - the same toggle as the HUD
                 cell.button(Icon.power, Styles.clearNonei, () -> {
                     support.setActive(unit, !support.active);
@@ -1600,7 +1661,7 @@ public class TurretLoadoutDialog extends BaseDialog{
             //extra subtraction leaves slack so rounding in the inner cells can never push the
             //fourth card under the slot rail.
             float available = cataloguePaneWidth() - 12f;
-            cardWidth = Math.max(84f * unit, available / 4f - 12f);
+            cardWidth = Math.max(84f * unit, available / columns() - 12f);
             btnSize = Mathf.clamp(cardWidth * 0.62f, 36f, 190f);
             imgSize = btnSize;
             //two text lines under the icon, so one- and two-line labels still line up
@@ -1631,7 +1692,8 @@ public class TurretLoadoutDialog extends BaseDialog{
         if(mobile){
             //four to a row on Android: the card is sized from that quarter of the catalogue, so
             //the rail and the cards always agree on how many fit
-            return 4;
+            //(six on a horizontal screen, where quarter-width cards would be taller than the view)
+            return HudFragment.compactWide() ? 6 : 4;
         }
         //the pane is laid out by the frame it is drawn, so its width is only known the second time
         float width = list.getWidth() > 1f
@@ -1767,7 +1829,7 @@ public class TurretLoadoutDialog extends BaseDialog{
         });
         //Android uses tap-to-mount: sockets and catalogue are separate screens, so a card can
         //no longer be dragged onto a visible slot. Leaving the drag here only fights scrolling.
-        if(placeAt != null && !splitScreens()) card.addListener(new CardDrag(icon, size, placeAt));
+        if(placeAt != null && !android) card.addListener(new CardDrag(icon, size, placeAt));
     }
 
     /**
@@ -1998,6 +2060,8 @@ public class TurretLoadoutDialog extends BaseDialog{
             //walls and ramparts: all of them are armour, so the representative icon is the
             //simplest plate in the category
             case armor -> Blocks.copperWall;
+            case cargo -> Blocks.container;
+            case tank -> Blocks.liquidTank;
         };
     }
 

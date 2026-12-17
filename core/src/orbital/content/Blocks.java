@@ -183,6 +183,7 @@ public class Blocks{
 
     //campaign
     launchPad, advancedLaunchPad, landingPad,
+    colonyCommand, orbitalCommand,
     interplanetaryAccelerator
 
     ;
@@ -205,6 +206,8 @@ public class Blocks{
         loadLegacy();
         loadCampaign();
         loadLogic();
+        colonyCommand = new ColonyCommand("colony-command", false);
+        orbitalCommand = new ColonyCommand("orbital-command", true);
 
         hideModuleOnlyTurrets();
         hideWallModules();
@@ -2100,6 +2103,7 @@ public class Blocks{
             liquidCapacity = 700f;
             size = 2;
             solid = true;
+            coreMerge = true;
         }};
 
         liquidTank = new LiquidRouter("liquid-tank"){{
@@ -2108,6 +2112,7 @@ public class Blocks{
             solid = true;
             liquidCapacity = 1800f;
             health = 500;
+            coreMerge = true;
         }};
 
         liquidJunction = new LiquidJunction("liquid-junction"){{
@@ -2908,6 +2913,7 @@ public class Blocks{
             unitType = UnitTypes.beta;
             health = 3500;
             itemCapacity = 9000;
+            liquidCapacity = 2500f;
             size = 4;
             thrusterLength = 34/4f;
 
@@ -2921,6 +2927,7 @@ public class Blocks{
             unitType = UnitTypes.gamma;
             health = 6000;
             itemCapacity = 13000;
+            liquidCapacity = 4000f;
             size = 5;
             thrusterLength = 40/4f;
 
@@ -2957,6 +2964,7 @@ public class Blocks{
             health = 16000;
             itemCapacity = 3000;
             size = 5;
+            liquidCapacity = 2500f;
             thrusterLength = 40/4f;
             armor = 10f;
             incinerateNonBuildable = true;
@@ -2975,6 +2983,7 @@ public class Blocks{
             health = 30000;
             itemCapacity = 4000;
             size = 6;
+            liquidCapacity = 4000f;
             thrusterLength = 48/4f;
             armor = 15f;
             incinerateNonBuildable = true;
@@ -6857,6 +6866,9 @@ public class Blocks{
         UnitFactory ship = (UnitFactory)shipFabricator;
         air.leveled = true;
         air.maxLevel = 5;
+        //the air factory is the only unit factory a player can build, so it carries the unit
+        //cap growth too: +4 per level per factory on top of the core (shard 8, foundation 16...)
+        air.unitCapPerLevel = 4;
         air.evolutionVisuals = new Block[]{
             additiveReconstructor, multiplicativeReconstructor, exponentialReconstructor, tetrativeReconstructor
         };
@@ -6870,6 +6882,9 @@ public class Blocks{
 
         ship.leveled = true;
         ship.maxLevel = 3;
+        //the Erekir fabricators lock their single plan; a leveled one has several, so it must be
+        //configurable or updateTile resets every choice back to the elude
+        ship.configurable = true;
         ship.evolutionVisuals = new Block[]{shipRefabricator, primeRefabricator};
         ship.evolutionUnits.addAll(UnitTypes.elude, UnitTypes.avert, UnitTypes.obviate);
 
@@ -6891,6 +6906,7 @@ public class Blocks{
             variant.evolutionChains = air.evolutionChains;
             variant.evolutionVisuals = air.evolutionVisuals;
             variant.levelBlocks = air.levelBlocks;
+            variant.unitCapPerLevel = air.unitCapPerLevel;
             //no sprite of their own: reuse the base factory icon instead of the error face
             variant.fullOverride = "block-air-factory-full";
         }

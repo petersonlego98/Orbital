@@ -23,6 +23,16 @@ class AndroidOrientationTest{
         assertFalse(text.contains("return orientation(false)"), "orientation is no longer portrait by fiat");
     }
 
+    @Test
+    void navigationBarIsHiddenAgainAfterRotating() throws Exception{
+        File source = source("android/src/orbital/android/AndroidLauncher.java");
+        assumeTrue(source != null, "Android launcher source not reachable from this working directory");
+        String text = java.nio.file.Files.readString(source.toPath());
+        int at = text.indexOf("public void onConfigurationChanged(");
+        assertTrue(at > 0 && text.indexOf("hideSystemBars();", at) > at,
+            "the bar covered the bottom of the game after switching layout");
+    }
+
     private static File source(String relative){
         File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
         for(int i = 0; i < 5 && dir != null; i++, dir = dir.getParentFile()){

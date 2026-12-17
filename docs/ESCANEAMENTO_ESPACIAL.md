@@ -11,7 +11,7 @@ tudo que foi pedido está aqui, mapeado pra implementação. Nada de detalhe se 
 | 2 | Botão escrito **"ESCANEAR ÁREA ESPACIAL"** | Botão principal do diálogo, com esse texto |
 | 3 | Ao clicar, aparece um **modelo do planeta atual desenhado só com riscos** | Wireframe desenhado por código no diálogo: círculo, elipses de latitude/longitude, arco do terminador (dia/noite), pontos dos setores — só linhas, nada de sprite preenchido |
 | 4 | **Tempo de carregamento de 30 minutos** | Contagem em tempo real (relógio), persiste em save; fechar o diálogo não pausa |
-| 5 | Ao terminar, revela **um setor** e o **nome de outro jogador online aleatório, de preferência o primeiro a se conectar** | Setor aleatório do planeta atual; jogador = primeiro da lista de conectados que não é você (a lista é mantida em ordem de conexão). Sem ninguém online: revela só o setor + "SEM SINAIS DE OUTROS JOGADORES" |
+| 5 | Ao terminar, revela **um setor** e o **nome de outro jogador online aleatório, de preferência o primeiro a se conectar** | **Dados reais (pedido de 15/dez/2026, "ainda não funciona real")**: o setor é um dos 6 setores **não capturados mais próximos** onde dá para pousar (mesmas regras do mapa do planeta; se o mapa não libera nenhum, como em Quatia no modo solo, os não capturados mais próximos, marcados como "não é possível pousar"); cada novo escaneamento passa para o próximo (`scanCount`). O resultado mostra nome/número, distância em setores, recursos (minérios e líquidos: os registrados se o setor já foi visitado; nos setores procedurais de Quatia, gerados fora do mundo com o próprio gerador do setor; senão "desconhecidos"), ameaça, base inimiga, hordas (ou "desconhecidas") e se dá para pousar, com botão **VER NO MAPA**. Jogador = primeiro conectado que não é você; se ele saiu, aparece "(desconectado)". Sem ninguém online: "nenhum outro jogador online" (nunca um nome inventado). Sem setor válido: avisa que nenhum foi encontrado |
 | 6 | Enquanto carrega: **"ESPERANDO RECEBIMENTO DE SINAL — quer esperar ou enviar sinal?"** | Mensagem + dois botões: **ESPERAR** (segue os 30min) e **ENVIAR SINAL** (rajada: conclusão em 60s a partir do clique) |
 | 7 | Pra funcionar, precisa **construir o micro-processador E o monitor lógico** | Pré-requisito checado na abertura do diálogo: micro-processador (o próprio bloco) + qualquer `logic-display`/`large-logic-display` do mesmo time construído e válido |
 | 8 | O mesmo menu aparece **simplificado no monitor lógico** | Monitor (diálogo de configuração dele) mostra resumo: estado, % e, ao concluir, setor+jogador. Na tela do mundo, o display desenha moldura verde + barra de progresso do escaneamento enquanto ativo |
@@ -30,12 +30,14 @@ REVELADO ──[ESCANEAR NOVAMENTE]──> ESCANEANDO (novo alvo)
 
 - **OCIOSO**: sem `scanStartMillis`. Botão ESCANEAR habilitado só com os dois pré-requisitos.
 - **ESCANEANDO**: `scanStartMillis > 0`, alvo ainda não sorteado. Progresso = `(agora − início) / 30min`, clamp 0..1. Com envio de sinal: o restante vira `min(restante, 60s a partir do clique)` via `scanBoostMillis`.
-- **REVELADO**: no instante em que o progresso atinge 100% (checado no tick do bloco e na abertura do diálogo), sorteia e **grava** o alvo: `scanTargetSectorId` (setor aleatório do planeta atual no momento da conclusão) e `scanTargetPlayer` (primeiro conectado ≠ você; `""` se nenhum). Fica revelado até novo escaneamento.
+- **REVELADO**: no instante em que o progresso atinge 100% (checado no tick do bloco, então conclui com o diálogo fechado e logo depois de recarregar o save), escolhe e **grava** o alvo: `scanTargetSectorId` (próximo setor da lista de mais próximos não capturados, ou `-2` se não houver nenhum) e `scanTargetPlayer` (primeiro conectado ≠ você; `""` se nenhum). Os dados do setor são lidos ao exibir (`SpaceScan.report`), então ficam atualizados. Fica revelado até novo escaneamento.
+- Iniciar e enviar sinal passam por `configure(Boolean)` do bloco (true = escanear, false = sinal), então o servidor também registra. Sem monitor lógico, o botão explica o que falta em vez de não fazer nada.
 
 ## 3. Persistência
 
 - Campos novos no `LogicBuild`: `scanStartMillis`, `scanBoostMillis`, `scanTargetSectorId`, `scanTargetPlayer`.
 - `write()`/`read()` versionados: `version()` 5 → **6**, campos gravados **no fim** do `write` (depois do accumulator) e lidos só se `revision >= 6` — saves antigos (rev ≤ 5) carregam com scan zerado, sem quebrar.
+- Revisão **7**: `scanCount` (escaneamentos concluídos) no fim; saves rev 6 carregam com 0.
 - Tempo é **relógio real** (`System.currentTimeMillis()`), como o relógio de expedição: fechar o jogo conta a favor. Relógio andando pra trás (usuário mexeu) é clampado em 0.
 
 ## 4. Jogador-alvo (multiplayer)

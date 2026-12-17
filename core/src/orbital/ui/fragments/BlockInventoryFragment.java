@@ -234,6 +234,11 @@ public class BlockInventoryFragment{
         Vec2 v = Core.input.mouseScreen(build.x + build.block.size * tilesize / 2f, build.y + build.block.size * tilesize / 2f);
         table.pack();
         table.setPosition(v.x - Core.scene.marginLeft, v.y - Core.scene.marginBottom, build.block.diagonalConfigInventory ? Align.bottomLeft : Align.topLeft);
+        //items past the edge of a narrow screen could not be picked
+        if(v.x <= Core.scene.getWidth()){
+            float sw = Core.scene.getWidth() - Core.scene.marginLeft - Core.scene.marginRight;
+            table.x = Math.max(0f, Math.min(table.x, sw - table.getWidth()));
+        }
     }
 
     private Element itemImage(TextureRegion region, Prov<CharSequence> text){

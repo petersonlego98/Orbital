@@ -22,8 +22,8 @@ import static orbital.Vars.tilesize;
 /**
  * Runtime-only dorsal support module: its physical anchor plus the gameplay effect it drives.
  *
- * <p>The effect is recreated from the mounted block's real parameters. It is never serialized
- * or synchronized, just like the {@code supportMounts} array that owns it.</p>
+ * <p>The effect is recreated from the mounted block's real parameters and never synchronized.
+ * {@link orbital.game.UnitModulesSave} saves which block is mounted and its switches.</p>
  *
  * <p>{@link #visualScale} is a drawing-only multiplier. {@link #footprint()} still reports the
  * full, unscaled block footprint used by every compatibility and overlap check.</p>
@@ -75,8 +75,7 @@ public class SupportMount{
 
     /**
      * Whether the effect is running. Toggled from the bottom HUD; the mount stays installed,
-     * keeps its anchor and keeps occupying its category. Never serialized, just like the
-     * {@code supportMounts} array that owns it.
+     * keeps its anchor and keeps occupying its category.
      */
     public boolean active = true;
 
@@ -136,13 +135,21 @@ public class SupportMount{
             a.reload /= tempo;
         }else if(ability instanceof ForceFieldAbility a){
             a.max *= combat;
+        }else if(ability instanceof StorageModuleAbility a){
+            //item and liquid capacity grow with the storage curve, like every module buffer
+            a.applyLevel(level);
         }
     }
 
     /** Rebuilds this mount's ability so a finished level-up takes effect immediately. */
     public void refreshAbility(){
+        Ability previous = ability;
         ability = createAbility(block);
         applyModuleLevel(block);
+        //a level-up rebuilds the effect: a liquid bay keeps what it was carrying
+        if(ability instanceof StorageModuleAbility storage && previous instanceof StorageModuleAbility old){
+            storage.takeContents(old);
+        }
         if(ability instanceof LiquidSupportAbility liquid) liquid.autoTarget = this.autoTarget;
         if(ability instanceof AimingModule aim) aim.anchor(x, y);
         if(ability instanceof RepairFieldAbility field) field.setAnchor(x, y);
@@ -254,6 +261,11 @@ public class SupportMount{
      * with, while still patching the base it is defending.</p>
      */
     private static Ability createAbility(Block block){
+        if(SupportModuleCategory.isStorage(block)){
+            //container/vault: item capacity; liquid-container/liquid-tank: a liquid bay
+            return new StorageModuleAbility(block);
+        }
+
         if(block instanceof MendProjector mend){
             //block: heals buildings for healPercent% of max health every reload ticks
             //unit analogue: the same percentage over allied air units and constructions

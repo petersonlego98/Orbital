@@ -70,6 +70,11 @@ public class CubemapMesh implements Disposable{
         this.map = map;
     }
 
+    /** Binds the map for another shader to look at the same sky. */
+    public void bind(){
+        map.bind();
+    }
+
     public void render(Mat3D projection){
         map.bind();
         shader.bind();

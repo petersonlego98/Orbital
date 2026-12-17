@@ -20,6 +20,10 @@ import orbital.io.*;
 import orbital.maps.*;
 import orbital.maps.filters.*;
 import orbital.maps.filters.GenerateFilter.*;
+import orbital.maps.generators.KriosPlanetGenerator;
+import orbital.maps.generators.KriosSectorGenerator;
+import orbital.maps.generators.QuatiaPlanetGenerator;
+import orbital.maps.generators.QuatiaSectorGenerator;
 import orbital.type.*;
 import orbital.world.*;
 import orbital.world.blocks.environment.*;
@@ -503,27 +507,7 @@ public class World{
         }
 
         if(state.hasSector() && state.getSector().preset == null){
-            int circleBlend = 5;
-            //quantized angle
-            float offset = state.getSector().rect.rotation + 90;
-            float angle = Angles.angle(x, y, tiles.width/2, tiles.height/2) + offset;
-            //polygon sides, depends on sector
-            int sides = state.getSector().tile.corners.length;
-            float step = 360f / sides;
-            //prev and next angles of poly
-            float prev = Mathf.round(angle, step);
-            float next = prev + step;
-            //raw line length to be translated
-            float length = state.getSector().getSize()/2f;
-            float rawDst = Intersector.distanceLinePoint(Tmp.v1.trns(prev, length), Tmp.v2.trns(next, length), Tmp.v3.set(x - tiles.width/2, y - tiles.height/2).rotate(offset)) / Mathf.sqrt3 - 1;
-
-            //noise
-            rawDst += Noise.noise(x, y, 11f, 7f) + Noise.noise(x, y, 22f, 15f);
-
-            int circleDst = (int)(rawDst - (length - circleBlend));
-            if(circleDst > 0){
-                dark = Math.max(circleDst, dark);
-            }
+            dark = Math.max(sectorOutlineDarkness(state.getSector(), x, y, tiles.width, tiles.height), dark);
         }
 
         Tile tile = tile(x, y);
@@ -532,6 +516,84 @@ public class World{
         }
 
         return dark;
+    }
+
+    /**
+     * Darkness of a procedural sector's outline (its hexagon or pentagon on the planet, with a noisy rim)
+     * at a tile of a map of the given size. It depends only on its arguments, so generators and off-world
+     * scans cut exactly what {@link #getDarkness} draws. Overwrites {@link Tmp#v1}, {@link Tmp#v2} and {@link Tmp#v3}.
+     */
+    public static float sectorOutlineDarkness(Sector sector, int x, int y, int width, int height){
+        int circleBlend = 5;
+        //polygon sides, depends on sector; single-sector bodies have no outline
+        int sides = sector.tile.corners.length;
+        if(sides == 0) return 0f;
+        //quantized angle
+        float offset = sector.rect.rotation + 90;
+        float angle = Angles.angle(x, y, width/2, height/2) + offset;
+        float step = 360f / sides;
+        //prev and next angles of poly
+        float prev = Mathf.round(angle, step);
+        float next = prev + step;
+        //raw line length to be translated
+        float length = sector.getSize()/2f;
+        float rawDst = Intersector.distanceLinePoint(Tmp.v1.trns(prev, length), Tmp.v2.trns(next, length), Tmp.v3.set(x - width/2, y - height/2).rotate(offset)) / Mathf.sqrt3 - 1;
+
+        //noise
+        rawDst += Noise.noise(x, y, 11f, 7f) + Noise.noise(x, y, 22f, 15f);
+
+        int circleDst = (int)(rawDst - (length - circleBlend));
+        return Math.max(circleDst, 0);
+    }
+
+    /**
+     * @return whether a tile of a generated sector map is too dark to see or build on: darkness >= 3, the cut
+     * {@link Build#validPlace} and setSectorRules use. That is the outermost map ring, plus the outline
+     * of a sector without a preset. Walls and limitMapArea are ignored; generated sector maps use neither.
+     */
+    public static boolean outsideSectorArea(Sector sector, int x, int y, int width, int height){
+        //border darkness is (2 - edgeDst) * 2 and reaches 3 only on the outermost ring
+        if(Math.min(x, Math.min(y, Math.min(width - 1 - x, height - 1 - y))) <= 0) return true;
+        return sector.preset == null && sectorOutlineDarkness(sector, x, y, width, height) >= 3;
+    }
+
+    /**
+     * Removes the ore overlays (overlays with an item drop) outside a generated sector's visible area, see
+     * {@link #outsideSectorArea}. Other overlays such as wave spawns stay, and so does ore under or next to a
+     * building, so a drill reaching into the dark keeps working. Never touches the random sequence of a generator.
+     * @return how many ore tiles were removed
+     */
+    public static int removeOresOutside(Tiles tiles, Sector sector){
+        int removed = 0;
+        for(int i = 0; i < tiles.width * tiles.height; i++){
+            Tile tile = tiles.geti(i);
+            if(tile == null || tile.overlay().itemDrop == null || !outsideSectorArea(sector, tile.x, tile.y, tiles.width, tiles.height)) continue;
+            if(nearBuilding(tiles, tile.x, tile.y)) continue;
+            tile.setOverlay(Blocks.air);
+            removed++;
+        }
+        return removed;
+    }
+
+    private static boolean nearBuilding(Tiles tiles, int x, int y){
+        for(int dx = -1; dx <= 1; dx++){
+            for(int dy = -1; dy <= 1; dy++){
+                Tile other = tiles.get(x + dx, y + dy);
+                if(other != null && other.build != null) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return whether the sector's map comes from one of this game's procedural sector generators, so stripping
+     * out-of-area ore from its saves is safe; false for handmade preset maps and other planets.
+     */
+    public static boolean isProceduralSector(Sector sector){
+        if(sector.preset != null){
+            return sector.preset.generator instanceof QuatiaSectorGenerator || sector.preset.generator instanceof KriosSectorGenerator;
+        }
+        return sector.planet.generator instanceof QuatiaPlanetGenerator || sector.planet.generator instanceof KriosPlanetGenerator;
     }
 
     public static void raycastEachWorld(float x0, float y0, float x1, float y1, Raycaster cons){
@@ -648,6 +710,12 @@ public class World{
 
         @Override
         public void end(){
+            //campaign saves written before generators trimmed their ore: strip what the darkness hides,
+            //before the ore indexer and renderers see the world on WorldLoadEvent
+            if(sector != null && !net.client() && isProceduralSector(sector)){
+                int removed = removeOresOutside(tiles, sector);
+                if(removed > 0) Log.info("Removed @ ore tiles outside the visible area of sector @.", removed, sector.id);
+            }
             endMapLoad();
         }
 

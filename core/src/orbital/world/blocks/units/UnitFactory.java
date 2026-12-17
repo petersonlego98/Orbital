@@ -21,6 +21,7 @@ import orbital.ctype.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
 import orbital.game.EventType.*;
+import orbital.game.Team;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.io.*;
@@ -56,6 +57,16 @@ public class UnitFactory extends UnitBlock{
     public Seq<UnitType[]> evolutionChains = new Seq<>();
     /** Block this factory becomes at each level (index = level - 1); null entries keep the current block. */
     public Block[] levelBlocks = null;
+    /**
+     * Unit cap added to the team by every placed factory of this block, per evolution level
+     * (a level 3 factory adds three times this value). Summed by {@link #levelCapBonus(Team)}
+     * on top of the cores' {@link Block#unitCapModifier}, so the limit grows with the core
+     * tier and with the factories the player levels up.
+     */
+    public int unitCapPerLevel = 0;
+
+    /** Factory blocks with a non-zero {@link #unitCapPerLevel}, gathered in {@link #init()}. */
+    private static final Seq<UnitFactory> capBlocks = new Seq<>();
 
 
     public UnitFactory(String name){
@@ -107,6 +118,27 @@ public class UnitFactory extends UnitBlock{
     public void init(){
         initCapacities();
         super.init();
+        capBlocks.remove(this, true);
+        if(unitCapPerLevel > 0) capBlocks.add(this);
+    }
+
+    /**
+     * @return the unit cap the team's placed factories add: {@link #unitCapPerLevel} times the
+     * level of each one. Read by {@link Units#getCap(Team)}; cheap, it only walks the
+     * buildings of the few factory blocks that grant cap.
+     */
+    public static int levelCapBonus(Team team){
+        if(capBlocks.isEmpty() || team == null) return 0;
+        var data = team.data();
+        int bonus = 0;
+        for(UnitFactory factory : capBlocks){
+            Seq<Building> builds = data.buildingTypes.get(factory);
+            if(builds == null) continue;
+            for(Building build : builds){
+                if(build instanceof UnitFactoryBuild unit && unit.isValid()) bonus += factory.unitCapPerLevel * unit.effectiveLevel();
+            }
+        }
+        return bonus;
     }
 
     @Override
@@ -174,6 +206,10 @@ public class UnitFactory extends UnitBlock{
         super.setStats();
 
         stats.remove(Stat.itemCapacity);
+
+        if(unitCapPerLevel > 0){
+            stats.add(Stat.maxUnits, Core.bundle.format("factory.unitcap.perlevel", unitCapPerLevel));
+        }
 
         stats.add(Stat.output, table -> {
             table.row();
@@ -255,6 +291,15 @@ public class UnitFactory extends UnitBlock{
         public int currentPlan = -1;
         /** Current evolution level of a leveled factory; 1 until it is upgraded. */
         public int level = 1;
+
+        /**
+         * @return the level the unit cap and the unlocked hulls follow, 1 to {@link #maxLevel}. The
+         * evolution level above hides the general building level (1-100) every block has; the player
+         * may raise either one, so the higher counts.
+         */
+        public int effectiveLevel(){
+            return Mathf.clamp(Math.max(level, ((Building)this).level), 1, Math.max(1, maxLevel));
+        }
 
         public float fraction(){
             return currentPlan == -1 ? 0 : progress / plans.get(currentPlan).time;
@@ -411,6 +456,9 @@ public class UnitFactory extends UnitBlock{
                 }
 
                 for(Unit old : affected){
+                    //the hull spawned below counts against the cap of its new type: over the cap
+                    //it would be destroyed on arrival, so the extra units keep their old form
+                    if(!Units.canCreate(team, to)) break;
                     UnitController controller = old.controller();
                     UnitCommand order = controller instanceof CommandAI ai ? ai.command : null;
                     float healthRatio = old.maxHealth <= 0f ? 1f : old.health / old.maxHealth;
@@ -448,6 +496,14 @@ public class UnitFactory extends UnitBlock{
         @Override
         public void buildConfiguration(Table table){
             Seq<UnitType> units = Seq.with(plans).map(u -> u.unit).retainAll(u -> u.unlockedNow() && !u.isBanned());
+
+            //the panel the player opens names the stall reason first, so an idle factory is never a mystery
+            Table stall = new Table();
+            stall.left();
+            stall.margin(4f);
+            stall.update(() -> stall.background(stallKey() == null ? null : Styles.black8));
+            stallLine(stall);
+            table.add(stall).fillX().left().row();
 
             if(units.any()){
                 ItemSelection.buildTable(UnitFactory.this, table, units, () -> currentPlan == -1 ? null : plans.get(currentPlan).unit, unit -> configure(plans.indexOf(u -> u.unit == unit)), selectionRows, selectionColumns);
@@ -530,6 +586,77 @@ public class UnitFactory extends UnitBlock{
             return false;
         }
 
+        /**
+         * @return the bundle key of why this factory is not producing right now, or null when it
+         * is working. Checked in the order a player has to fix them: a plan to build, the unit
+         * limit, a blocked exit, power and then the missing items.
+         */
+        public @Nullable String stallKey(){
+            if(currentPlan < 0 || currentPlan >= plans.size){
+                boolean any = plans.contains(p -> p.unit.unlockedNow() && !p.unit.isBanned());
+                return any ? "factory.stall.noplan" : "factory.stall.locked";
+            }
+            UnitPlan plan = plans.get(currentPlan);
+            if(plan.unit.isBanned()) return "factory.stall.banned";
+            if(!team.activateUnitFactories()) return "factory.stall.inactive";
+            if(!Units.canCreate(team, stallUnit())) return "factory.stall.cap";
+            if(payload != null) return "factory.stall.blocked";
+            if(!enabled) return "factory.stall.disabled";
+            if(block.hasPower && power != null && consPower != null && !consPower.buffered && power.status <= 0.001f){
+                return "factory.stall.power";
+            }
+            if(missingItems().any()) return "factory.stall.items";
+            return null;
+        }
+
+        /** @return the unit the cap applies to: the one waiting inside, or the selected plan's. */
+        private UnitType stallUnit(){
+            return payload != null && payload.unit != null ? payload.unit.type : plans.get(currentPlan).unit;
+        }
+
+        /** @return how many of each item the current plan still lacks, scaled by the unit cost rule. */
+        public Seq<ItemStack> missingItems(){
+            Seq<ItemStack> missing = new Seq<>();
+            if(currentPlan < 0 || currentPlan >= plans.size) return missing;
+            float cost = state.rules.unitCost(team);
+            for(ItemStack stack : plans.get(currentPlan).requirements){
+                int need = Math.round(stack.amount * cost);
+                int have = items.get(stack.item);
+                if(have < need) missing.add(new ItemStack(stack.item, need - have));
+            }
+            return missing;
+        }
+
+        /** @return {@link #stallKey()} as the sentence the factory panel shows, or null while working. */
+        public @Nullable String stallReason(){
+            String key = stallKey();
+            if(key == null) return null;
+            if(key.equals("factory.stall.cap")){
+                UnitType made = stallUnit();
+                return Core.bundle.format(key, made.localizedName, team.data().countType(made), Units.getStringCap(team));
+            }
+            if(key.equals("factory.stall.items")){
+                StringBuilder list = new StringBuilder();
+                float cost = state.rules.unitCost(team);
+                for(ItemStack stack : plans.get(currentPlan).requirements){
+                    int need = Math.round(stack.amount * cost), have = items.get(stack.item);
+                    if(have >= need) continue;
+                    if(list.length() > 0) list.append(", ");
+                    list.append(stack.item.localizedName).append(' ').append(have).append('/').append(need);
+                }
+                return Core.bundle.format(key, list.toString());
+            }
+            return Core.bundle.get(key);
+        }
+
+        /** Adds the live stall line under a table: empty while the factory is working. */
+        private void stallLine(Table table){
+            table.label(() -> {
+                String reason = stallReason();
+                return reason == null ? "" : reason;
+            }).color(Pal.remove).wrap().width(230f).left().padTop(2f);
+        }
+
         @Override
         public void display(Table table){
             super.display(table);
@@ -546,6 +673,10 @@ public class UnitFactory extends UnitBlock{
                 }).size(32).padBottom(-4).padRight(2);
                 t.label(() -> currentPlan == -1 ? "@none" : plans.get(currentPlan).unit.localizedName).wrap().width(230f).color(Color.lightGray);
             }).left();
+
+            //why the factory is idle, in plain words: cap x/y, missing items, power, exit, research
+            table.row();
+            table.table(this::stallLine).left();
         }
 
         @Override

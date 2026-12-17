@@ -166,7 +166,7 @@ public final class DroppedModule{
     /** @return the reason shown when {@link #install(Unit)} failed. */
     public String reason(Unit unit){
         SupportModuleCategory category = block == null ? null : SupportModuleCategory.of(block);
-        if(category != null && category != SupportModuleCategory.armor && unit.type != null
+        if(category != null && category != SupportModuleCategory.armor && !category.internal() && unit.type != null
             && (unit.type.supportAnchors == null || unit.type.supportAnchors.isEmpty())){
             return Core.bundle.get("module.drop.reason.hull");
         }

@@ -209,6 +209,7 @@ public class ConstructionInfoDialog extends BaseDialog{
         footer.button("@building.info.place", Icon.hammer, Styles.defaultt, () -> {
             if(!CampaignConstruction.selectable(selected)) return;
             control.input.block = selected;
+            ConstructionCost.warnAttempt(selected);
             hide();
             if(afterPick != null) afterPick.run();
         }).disabled(b -> !CampaignConstruction.selectable(selected)).growX().height(54f).padTop(6f);
@@ -231,7 +232,15 @@ public class ConstructionInfoDialog extends BaseDialog{
             name.setAlignment(Align.left);
             name.setWrap(true);
             name.setWidth(Math.min(180f, contentWidth - 40f));
-            table.add(name).color(Color.lightGray).left().growX().row();
+            table.add(name).left().growX().row();
         }
+        //red line naming what the core still lacks; placing stays allowed (plans wait for items)
+        Block block = selected;
+        Label missing = new Label(() -> ConstructionCost.missingText(block));
+        missing.setFontScale(0.85f);
+        missing.setWrap(true);
+        missing.setColor(Color.scarlet);
+        missing.visible(() -> !ConstructionCost.missing(block).isEmpty());
+        table.add(missing).left().growX().row();
     }
 }

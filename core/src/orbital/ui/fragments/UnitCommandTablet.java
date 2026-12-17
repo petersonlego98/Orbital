@@ -3,13 +3,10 @@ package orbital.ui.fragments;
 import arc.*;
 import arc.func.*;
 import arc.graphics.*;
-import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.math.*;
 import arc.math.geom.*;
-import arc.scene.*;
 import arc.scene.actions.*;
-import arc.scene.event.*;
 import arc.scene.style.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
@@ -17,52 +14,38 @@ import arc.struct.*;
 import arc.util.*;
 import orbital.ai.*;
 import orbital.ai.types.*;
-import orbital.core.*;
-import orbital.entities.units.*;
 import orbital.gen.*;
 import orbital.input.*;
+import orbital.input.UnitOrders.*;
 import orbital.type.*;
 import orbital.ui.*;
 import orbital.ui.dialogs.*;
-import orbital.world.*;
-import orbital.world.blocks.storage.CoreBlock.*;
 
 import static orbital.Vars.*;
 
 /**
- * Square command tablet of the HUD.
+ * Command tablet of the HUD, exclusive to the x86 (desktop) interface. The touch interface has
+ * none: a tap on a unit opens {@link UnitCommandPanel} instead, which gives the same orders
+ * through the same code ({@link UnitOrders}) and the same look ({@link TechUI}).
  *
- * <p>It is a fixed-size, square board of demarcated tiles: one square per unit type, each with
- * its own health bar, its own order pad and a module button, plus the ALL square that sends one
- * order to everything. The board scrolls inside the square, so a battle with every unit type
- * never pushes the header off the screen. The frame is drawn in code (glass, corner brackets,
- * scan line and a pulsing link dot), so no extra textures are needed and it scales with the ui.</p>
+ * <p>From top to bottom: the title with the live status, the controls of the player's own ship, a
+ * strip with one chip per unit type (ALL first) and - while expanded - the console of the chosen
+ * group: who they are, what they are doing, their health, and one named key per order. Choosing a
+ * chip is choosing who obeys, so nothing is repeated per group and nothing has to be scrolled to.</p>
  *
  * <p>Orders that need a point on the map (move, attack, patrol) arm the tablet together with the
  * group they belong to; the next tap outside the ui sends the order only to that group. A drag is
- * ignored, so panning the camera on mobile does not fire a command by accident.</p>
+ * ignored, so panning the camera does not fire a command by accident.</p>
  */
-public class UnitCommandTablet extends Table{
-    /** Map orders that wait for a tap on the world. */
-    public enum Order{
-        move, attack, patrol
-    }
+public class UnitCommandTablet extends TechUI.Panel{
+    private static final float maxWidth = 432f, margin = 8f, gap = 4f, keyHeight = 50f;
+    private static final int columns = 4;
 
-    /** Cyan accent that sets the tablet apart from the orange default hud. */
-    public static final Color accent = Color.valueOf("4ad7ff");
-    private static final Color healthGood = Color.valueOf("6fe38a"),
-        healthMid = Color.valueOf("ffd166"), healthLow = Color.valueOf("ff6b6b");
-
-    private static final float maxSide = 640f;
-
-    private final Table groupGrid = new Table();
-    private final Table deckContent = new Table();
-    private final Table footer = new Table();
-
-    private @Nullable ScrollPane groupPane;
-
-    private final Label status;
-    private final Label hint;
+    private final Table chips = new Table();
+    private final Table console = new Table();
+    /** Ship control row, shown in both states of the tablet; see {@link #updateShipBar}. */
+    private final Table shipBar = new Table();
+    private final Label status, hint;
 
     /** Every commandable unit owned by the player, refreshed every frame. */
     private final Seq<Unit> units = new Seq<>();
@@ -70,33 +53,27 @@ public class UnitCommandTablet extends Table{
     private final IntSeq actionIds = new IntSeq();
     /** Types present among the player's units, in discovery order. */
     private final Seq<UnitType> present = new Seq<>();
-    /** Types of the previous frame, so the group grid is only rebuilt when it really changes. */
+    /** Types of the previous frame, so the strip is only rebuilt when it really changes. */
     private final Seq<UnitType> lastPresent = new Seq<>();
-    /** Per-type widgets that show live values. */
-    private final ObjectMap<UnitType, GroupCard> cards = new ObjectMap<>();
-    /** Widgets of the ALL tile, which is not a real unit type. */
-    private @Nullable GroupCard allCard;
-    /** Groups that are currently escorting the player. */
-    private final Seq<UnitType> followGroups = new Seq<>();
 
     private @Nullable TurretLoadoutDialog loadout;
     /** Vertical space available to the expanded tablet, in ui units. */
     private float availableHeight = Float.NaN;
-    /** Current logical side of the square tablet. */
-    private float side = maxSide;
-    private @Nullable Order pending;
-    /** Group the armed order belongs to; null means the ALL section. */
+    private float lastWidth;
+    private @Nullable MapOrder pending;
+    /** Group the armed order belongs to; null means ALL. */
     private @Nullable UnitType pendingGroup;
-    private boolean expanded, followingAll, tapTracking;
-    private float tapX, tapY, followTimer;
+    /** Group the console commands; null means ALL. */
+    private @Nullable UnitType group;
+    private boolean expanded, tapTracking;
+    private int shipSignature = -1, locateIndex;
+    private float tapX, tapY;
 
     public UnitCommandTablet(){
-        background(Styles.black9);
-        margin(0f);
-        left();
-
-        status = new Label("", Styles.monoLabel);
-        hint = new Label("", Styles.monoLabel);
+        name = "command-tablet";
+        touchable = arc.scene.event.Touchable.enabled;
+        status = new Label("", Styles.outlineLabel);
+        hint = new Label("", Styles.outlineLabel);
 
         buildLayout();
         update(this::tick);
@@ -104,38 +81,19 @@ public class UnitCommandTablet extends Table{
 
     //region layout
 
-    /**
-     * Calculates the square side from the screen width and the vertical space left by the other
-     * hud panels. All values are logical ui units.
-     */
-    public static float calculateSide(float screenWidth, float availableHeight, float maxSide){
-        if(Float.isNaN(screenWidth) || Float.isNaN(availableHeight)) return 0f;
-        if(Float.isInfinite(screenWidth) || Float.isInfinite(availableHeight)) return 0f;
-
-        float width = Math.max(0f, screenWidth - 16f);
-        return Mathf.clamp(Math.min(width, Math.max(0f, availableHeight)), 0f, maxSide);
+    /** @return the part of {@code desired} that fits in {@code available}; 0 while that is not known. */
+    public static float fit(float desired, float available){
+        if(Float.isNaN(available) || Float.isInfinite(available)) return 0f;
+        return Mathf.clamp(available, 0f, desired);
     }
 
-    /** @return the current logical side of the square tablet. */
-    private float tabletSide(){
-        float scale = Math.max(0.01f, Scl.scl(1f));
-        float width = (Core.scene == null ? 800f : Core.scene.getWidth()) / scale;
-        float height = Float.isNaN(availableHeight)
-            ? (Core.scene == null ? 800f : Core.scene.getHeight()) / scale
-            : availableHeight;
-        return Math.min(calculateSide(width, height, maxSide), desiredSide());
+    private float tabletWidth(){
+        float screen = Core.scene == null ? 800f : Core.scene.getWidth() / Math.max(0.01f, Scl.scl(1f));
+        return fit(maxWidth, screen - 16f);
     }
 
-    /** @return a square sized by whole command boxes: one box for ALL plus one per unit group. */
-    private float desiredSide(){
-        float box = mobile ? 150f : 190f;
-        int perSide = boxPerSide();
-        return Mathf.clamp(box * perSide + 16f + tileGap * 2, box, maxSide);
-    }
-
-    /** @return how many command boxes fit on one side of the square board. */
-    private int boxPerSide(){
-        return Mathf.clamp((int)Math.ceil(Math.sqrt(Math.max(1, present.size + 1))), 1, 4);
+    private float inner(){
+        return Math.max(0f, lastWidth - margin * 2f);
     }
 
     /**
@@ -144,238 +102,333 @@ public class UnitCommandTablet extends Table{
      */
     public void setAvailableHeight(float height){
         float next = Math.max(0f, height);
+        boolean resized = Math.abs(tabletWidth() - lastWidth) >= 0.5f;
+        if(Math.abs(next - availableHeight) < 0.5f && !resized) return;
         availableHeight = next;
-
-        if(refreshSide() && expanded) rebuildGroups();
+        if(resized) buildLayout();
+        else invalidateHierarchy();
     }
 
-    /** Recalculates the cached side and invalidates every cached parent layout. */
-    private boolean refreshSide(){
-        float next = tabletSide();
-        if(Math.abs(next - side) < 0.5f) return false;
-
-        side = next;
-        invalidateHierarchy();
-        return true;
-    }
-
-    @Override
-    public float getPrefWidth(){
-        if(!expanded) return super.getPrefWidth();
-        return Math.max(Scl.scl(side), super.getPrefWidth());
-    }
-
+    /** A short screen scrolls the console instead of pushing the title off the top. */
     @Override
     public float getPrefHeight(){
-        return expanded ? Scl.scl(side) : Math.max(Scl.scl(52f), super.getPrefHeight());
+        float pref = super.getPrefHeight();
+        return Float.isNaN(availableHeight) || !expanded ? pref : Math.min(pref, Scl.scl(Math.max(120f, availableHeight)));
     }
 
     public boolean isExpanded(){
         return expanded;
     }
 
-    /** Gap between the square tiles and the deck border. */
-    private static final float tileGap = 8f;
-
-    /** Fixed side of one square tile, so the board is made of equal squares. */
-    private float tileSize(){
-        int columns = tileColumns();
-        return Math.max(0f, (deckInner() - columns * tileGap) / columns);
-    }
-
-    /** Usable width of the deck, without its side padding and the scrollbar gutter. */
-    private float deckInner(){
-        return Math.max(0f, side - 16f - 14f);
-    }
-
-    /** One row per box, so the board grows by whole command boxes as groups appear. */
-    private int tileColumns(){
-        return boxPerSide();
-    }
-
     /**
-     * Builds the tablet for its current state. Collapsed it holds only the slim header, so its
-     * preferred size really shrinks; expanded it adds the deck and the hint bar. The layout is
-     * rebuilt on every toggle because a Table caches its cells: hiding them kept the old height
-     * until something else forced the hud to be laid out again.
+     * Builds the tablet for its current state: collapsed it stops at the group strip, so its
+     * preferred size really shrinks. A Table caches its cells, hence a rebuild on every toggle.
      */
     private void buildLayout(){
         clearChildren();
-        left();
+        margin(margin);
+        top().left();
+        lastWidth = tabletWidth();
+        float inner = inner();
 
         Table header = new Table();
         header.left();
-
-        header.add(new StatusDot()).size(12f).padLeft(12f).padRight(8f);
-
-        Label title = header.add("@tablet.title").style(Styles.techLabel).color(accent).get();
-        title.setFontScale(1.05f);
-        //The title and the live status used to share the same header row. On a narrow tablet the
-        //two labels overlapped ("COMAND" + "COMANDO UNIDADES"). The spacer absorbs the free width
-        //and the title is ellipsized so it can never run into the status.
-        title.setEllipsis(true);
-
+        header.add(new TechUI.Dot(() -> units.isEmpty() ? Color.gray : idle(null) > 0 ? TechUI.armed : TechUI.accent)).size(13f).padLeft(4f).padRight(8f);
+        header.add("@tablet.title").style(Styles.techLabel).color(TechUI.accent);
         header.add().growX().minWidth(8f);
+        status.setFontScale(0.6f);
+        header.add(status).padRight(4f);
+        header.add(TechUI.plain(expanded ? Icon.downOpen : Icon.upOpen, this::toggle)).size(40f, 34f).tooltip("@tablet.toggle").name("tablet-toggle");
+        add(header).width(inner).height(34f).row();
 
-        status.setColor(Color.lightGray);
-        status.setFontScale(0.72f);
-        header.add(status).padRight(6f);
+        //the ship controls stay in reach with the tablet collapsed
+        add(shipBar).growX().padTop(4f).row();
+        shipSignature = -1;
 
-        header.button(expanded ? Icon.upOpen : Icon.downOpen, Styles.clearNonei, this::toggle)
-            .size(44f).padRight(6f).tooltip("@tablet.toggle");
-
-        add(header).growX().height(48f).padTop(2f);
+        buildChips();
+        pane(Styles.noBarPane, chips).scrollY(false).width(inner).height(50f).left().padTop(6f).row();
 
         if(expanded){
-            row();
+            buildConsole();
+            pane(Styles.noBarPane, console).scrollX(false).width(inner).left().padTop(6f).row();
 
-            Table body = new Table();
-            body.left();
-            groupPane = new ScrollPane(groupGrid, Styles.defaultPane);
-            groupPane.setScrollingDisabled(true, false);
-            groupPane.setFadeScrollBars(false);
-            groupPane.setOverscroll(false, false);
-            body.add(groupPane).grow().row();
-            deckContent.clearChildren();
-            deckContent.left();
-            deckContent.add(body).grow().row();
-            add(deckContent).grow().padLeft(8f).padRight(8f).padTop(4f).row();
-
-            buildFooter();
-            add(footer).growX().height(24f).padLeft(10f).padRight(10f).padBottom(2f);
-        }else{
-            groupPane = null;
+            Table footer = new Table();
+            footer.left();
+            hint.setFontScale(0.6f);
+            hint.setEllipsis(true);
+            footer.add(hint).growX().minWidth(0f).left();
+            add(footer).width(inner).height(22f).padTop(2f);
         }
 
         invalidateHierarchy();
     }
 
-    private void buildFooter(){
-        footer.clearChildren();
-        footer.left();
-        hint.setFontScale(0.7f);
-        hint.setColor(Color.lightGray);
-        hint.setWrap(true);
-        footer.add(hint).growX().padTop(2f);
-    }
-
     private void toggle(){
         expanded = !expanded;
-        refreshSide();
-
-        if(expanded){
-            rebuildContent();
-        }else{
-            pending = null;
-            pendingGroup = null;
-            tapTracking = false;
-        }
-
+        if(!expanded) cancelPendingOrder();
         buildLayout();
-        if(groupPane != null) groupPane.setScrollYForce(0f);
+        if(expanded) console.actions(Actions.alpha(0f), Actions.fadeIn(0.18f, Interp.fade));
+    }
 
-        if(expanded){
-            deckContent.actions(Actions.alpha(0f), Actions.fadeIn(0.16f, Interp.fade));
+    /** Puts a group on the console, opening the tablet when it is folded. */
+    private void select(@Nullable UnitType type){
+        if(type != group){
+            group = type;
+            locateIndex = 0;
+            cancelPendingOrder();
+        }
+        if(!expanded) toggle();
+        else buildConsole();
+    }
+
+    private void buildChips(){
+        chips.clearChildren();
+        chips.left();
+        chips.add(new Chip(null)).size(62f, 48f).padRight(gap);
+        for(UnitType type : present){
+            chips.add(new Chip(type)).size(62f, 48f).padRight(gap);
         }
     }
 
-    private void rebuildContent(){
-        rebuildGroups();
-    }
+    /** The chosen group: identity and state on top, one named key per order below. */
+    private void buildConsole(){
+        console.clearChildren();
+        console.top().left();
+        float inner = inner();
+        UnitType shown = group;
 
-    /** Size of one order button inside a tile: a quarter of the tile width, with a floor. */
-    private float tileIcon(float size){
-        return Mathf.clamp((size - 32f) / 4f, 22f, 46f);
-    }
-
-    /** The ALL tile: one demarcated square that commands every unit at once. */
-    private void buildAllTile(float size){
-        GroupCard entry = new GroupCard();
-        entry.hp = new BarElement();
-
-        Tile tile = new Tile();
-        tile.emphasized = true;
-        tile.margin(6f);
-        tile.top().left();
-
-        tileHeader(tile, null, Core.bundle.get("tablet.filter.all"), size, entry);
-
-        Table hpRow = new Table();
-        hpRow.left();
-        hpRow.add(entry.hp).height(4f).growX().padRight(5f);
-        entry.hpText = hpRow.add("").style(Styles.monoLabel).color(Color.lightGray).get();
-        entry.hpText.setFontScale(0.55f);
-        tile.add(hpRow).growX().padTop(3f).row();
-
-        Table orders = new Table();
-        orders.left();
-        addOrders(orders, null, size);
-        tile.add(orders).growX().padTop(2f).row();
-
-        groupGrid.add(tile).size(size).padRight(tileGap).padBottom(tileGap);
-
-        allCard = entry;
-    }
-
-    /** Header of a square tile: icon (groups only), name, live count and the module button. */
-    private void tileHeader(Table tile, @Nullable UnitType type, String title, float size, GroupCard entry){
-        Table header = new Table();
-        header.left();
-
-        if(type != null){
-            header.image(type.uiIcon).size(Mathf.clamp(size * 0.11f, 14f, 22f)).padRight(5f);
+        Table info = new Table();
+        info.left();
+        info.add(new TechUI.Portrait(() -> shown == null ? Icon.units.getRegion() : shown.uiIcon, () -> averageHealth(shown))).size(50f).padRight(8f);
+        info.table(text -> {
+            text.left();
+            Label name = text.label(() -> groupName(shown) + " [#4ad7ff]×" + countOf(shown)).style(Styles.outlineLabel).growX().left().minWidth(0f).get();
+            name.setFontScale(0.9f);
+            name.setEllipsis(true);
+            text.row();
+            Label doing = text.label(() -> summary(shown)).style(Styles.outlineLabel).growX().left().minWidth(0f).get();
+            doing.setFontScale(0.6f);
+            doing.setEllipsis(true);
+            text.row();
+            text.table(hull -> {
+                hull.left();
+                hull.add(new TechUI.Meter(() -> averageHealth(shown), () -> TechUI.health(averageHealth(shown)))).growX().height(7f);
+                hull.label(() -> Mathf.round(averageHealth(shown) * 100f) + "%").style(Styles.outlineLabel).fontScale(0.6f).padLeft(6f);
+            }).growX().padTop(2f);
+        }).growX().minWidth(0f);
+        info.add(key(Icon.eye, "tablet.order.locate", this::locate).enabledIf(() -> !noUnits(group)).id("tablet-locate")).size(66f, 46f).padLeft(6f);
+        if(shown != null){
+            info.add(key(Icon.settings, "unit.panel.modules", () -> openModules(shown)).tip(Core.bundle.get("tablet.modules")).id("tablet-modules")).size(66f, 46f).padLeft(gap);
         }
+        console.add(info).width(inner).padBottom(6f).row();
 
-        Label name = header.add(title).style(Styles.monoLabel).color(accent).get();
-        name.setFontScale(Mathf.clamp(size * 0.0034f, 0.6f, 0.78f));
-
-        header.add().growX();
-
-        entry.count = header.add("").style(Styles.monoLabel).color(Color.lightGray).get();
-        entry.count.setFontScale(Mathf.clamp(size * 0.0031f, 0.54f, 0.68f));
-
-        if(type != null){
-            header.add().width(3f);
-            header.button(Icon.settings, Styles.clearNonei, () -> openModules(type))
-                .size(Mathf.clamp(size * 0.13f, 18f, 26f)).tooltip("@tablet.modules");
+        Table pad = new Table();
+        pad.left();
+        float size = (inner - gap * (columns - 1)) / columns;
+        Seq<TechUI.Key> keys = orderKeys();
+        for(int i = 0; i < keys.size; i++){
+            boolean last = i % columns == columns - 1;
+            pad.add(keys.get(i)).size(size, keyHeight).padRight(last ? 0f : gap).padBottom(gap);
+            if(last) pad.row();
         }
-
-        tile.add(header).growX().row();
+        console.add(pad).width(inner);
     }
 
-    /** One 4x2 order pad; a null group means the ALL section. */
-    private void addOrders(Table pad, @Nullable UnitType group, float size){
-        float icon = tileIcon(size);
+    /** The pad always has the same keys in the same place; the ones nobody in the group can obey are dimmed. */
+    private Seq<TechUI.Key> orderKeys(){
+        Seq<TechUI.Key> keys = new Seq<>();
+        keys.add(mapKey(Icon.move, MapOrder.move).enabledIf(this::orderable));
+        keys.add(mapKey(Icon.commandAttack, MapOrder.attack).enabledIf(() -> any(u -> u != player.unit() && u.type.canAttack)));
+        keys.add(mapKey(Icon.refresh, MapOrder.patrol).enabledIf(this::orderable));
+        keys.add(key(Icon.players, "tablet.order.follow", this::toggleFollow).active(() -> UnitOrders.following(idsFor(group))).enabledIf(this::orderable).id("tablet-follow"));
 
-        compactOrder(pad, group, Icon.move, "@tablet.order.move", () -> armMove(group), b -> pending == Order.move && pendingGroup == group, b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.commandAttack, "@tablet.order.attack", () -> armAttack(group), b -> pending == Order.attack && pendingGroup == group, b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.refresh, "@tablet.order.patrol", () -> armPatrol(group), b -> pending == Order.patrol && pendingGroup == group, b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.players, "@tablet.order.follow", () -> toggleFollow(group), b -> isFollowing(group), b -> noUnits(group), icon);
-        pad.row();
-        compactOrder(pad, group, Icon.pause, "@tablet.order.stop", () -> stopOrders(group), b -> false, b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.lock, "@tablet.order.hold", () -> holdPosition(group), b -> allHolding(group), b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.home, "@tablet.order.recall", () -> recall(group), b -> false, b -> noUnits(group), icon);
-        compactOrder(pad, group, Icon.cancel, "@tablet.order.cancel", () -> cancelOrder(group), b -> pending != null && pendingGroup == group, b -> !(pending != null && pendingGroup == group) && !isFollowing(group), icon);
-        pad.row();
-        //construction mode: the group takes the rebuild command and executes the team's
-        //queued build plans. Toggling off returns it to the move command,
-        //whose command() call clears any plan the group was still holding.
-        compactOrder(pad, group, Icon.hammer, "@tablet.order.build", () -> toggleConstruction(group), b -> allConstructing(group), b -> noBuilders(group), icon);
+        keys.add(key(Icon.pause, "tablet.order.stop", this::stopOrders).enabledIf(() -> !noUnits(group)).id("tablet-stop"));
+        keys.add(key(Icon.lock, "tablet.order.hold", this::holdPosition).active(() -> all(u -> UnitOrders.activity(u) == Activity.holding))
+            .enabledIf(() -> any(u -> u != player.unit() && u.type.allowStance(u, UnitStance.holdPosition))).id("tablet-hold"));
+        keys.add(key(Icon.home, "tablet.order.recall", this::recall).enabledIf(this::orderable).id("tablet-recall"));
+        keys.add(key(Icon.defense, "tablet.order.defend", this::defend)
+            .active(() -> commanded(UnitCommand.defendCommand)).enabledIf(() -> can(UnitCommand.defendCommand)).id("tablet-defend"));
+
+        //construction mode: the group takes the rebuild command and executes the team's queued
+        //build plans. Toggling off returns it to the move command, which clears the plans it held
+        keys.add(key(Icon.hammer, "tablet.order.build", this::toggleConstruction).active(() -> commanded(UnitCommand.rebuildCommand))
+            .enabledIf(() -> can(UnitCommand.rebuildCommand)).id("tablet-build"));
         //mining is a command plus a stance: the button opens a chooser for all or one ore
-        compactOrder(pad, group, UnitCommand.mineCommand.getIcon(), "@tablet.order.mine", () -> openMine(group), b -> allMining(group), b -> noMiners(group), icon);
+        keys.add(key(UnitCommand.mineCommand.getIcon(), "tablet.order.mine", this::openMine).active(() -> commanded(UnitCommand.mineCommand))
+            .enabledIf(() -> any(u -> u.type.allowCommand(u, UnitCommand.mineCommand))).id("tablet-mine"));
         //take over a hull of this group (ALL: the one waiting at the core first). The x86 layout
         //had no button for it, only Ctrl+click, which a touchscreen (BlueStacks) cannot do: in a
         //sector the first hull spawns uncontrolled, so without this the player had no unit and
         //every build plan was dropped (player.unit() is where plans go)
-        compactOrder(pad, group, Icon.play, "@unit.control", () -> takeControl(group), b -> controlling(group), b -> controlCandidate(group) == null, icon);
+        keys.add(key(Icon.play, "tablet.ship.take", this::takeControl).active(() -> group != null && controlling()).enabledIf(() -> controlCandidate(group) != null)
+            .tip(Core.bundle.get("unit.control")).id("tablet-control"));
+        keys.add(key(Icon.cancel, "tablet.order.cancel", this::cancelOrder).enabledIf(() -> pending != null || UnitOrders.following(idsFor(group))).id("tablet-cancel"));
+        return keys;
     }
+
+    private static TechUI.Key key(Drawable icon, String text, Runnable action){
+        return new TechUI.Key(icon, Core.bundle.get(text), 22f, action);
+    }
+
+    /** An order that needs a place: the first press arms it, a second one gives up. */
+    private TechUI.Key mapKey(Drawable icon, MapOrder order){
+        return key(icon, "tablet.order." + order.name(), () -> arm(order)).armedIf(() -> pending == order && pendingGroup == group).id("tablet-" + order.name());
+    }
+
+    //endregion
+    //region ship controls
+
+    /** Where a row of ship buttons sits; each place shows the subset of {@link #fillShipBar} that fits it. */
+    enum ShipRow{
+        /** The tablet's own row (x86 only): every ship control. */
+        tablet,
+        /** The touch interface's corner, while no unit panel is open: take a ship when there is none, recentre. */
+        corner
+    }
+
+    /** The tablet's ship row, the single place for the player's own ship on the x86 interface. */
+    private void updateShipBar(){
+        shipSignature = fillShipBar(shipBar, shipSignature, ShipRow.tablet);
+    }
+
+    /**
+     * Ship controls: take control of a hull, release it, the move mode (route by taps, fixed
+     * camera) and recentring the camera on the ship. Only the buttons that apply right now, in
+     * this place, are laid out, so the row never has gaps; it is rebuilt only when that set changes.
+     * @param last the signature returned by the previous call for this row, -1 the first time
+     * @return the signature of the buttons now in the row
+     */
+    static int fillShipBar(Table bar, int last, ShipRow row){
+        int signature = 0;
+        //the touch layout of the editor has no ship controls
+        if(row == ShipRow.tablet || !state.isEditor()){
+            if(shipCandidate() != null) signature |= 1;
+            if(canReleaseShip() && row == ShipRow.tablet) signature |= 2;
+            if(canShipMove() && row == ShipRow.tablet) signature |= 4;
+            //touch has no fixed camera: its switch lived only here
+            if(row == ShipRow.tablet && fixedCameraOffered()) signature |= 8;
+            if(playerAlive()) signature |= 32;
+        }
+        if(signature == last) return last;
+
+        bar.clearChildren();
+        bar.left();
+        if(signature == 0) return signature;
+
+        Seq<TechUI.Key> keys = new Seq<>();
+        if((signature & 1) != 0) keys.add(key(Icon.play, "tablet.ship.take", UnitCommandTablet::takeShip).tip(Core.bundle.get("unit.control")).id("ship-take"));
+        if((signature & 2) != 0) keys.add(key(Icon.exit, "tablet.ship.release", UnitCommandTablet::releaseShip).tip(Core.bundle.get("tablet.ship.release.tooltip")).id("ship-release"));
+        if((signature & 4) != 0) keys.add(key(Icon.move, "tablet.ship.move", UnitCommandTablet::shipMove).armedIf(UnitCommandTablet::shipMoveArmed)
+            .active(TestFeaturesMoveControl::walking).tip(Core.bundle.get("testfeatures.move.tooltip")).id("ship-move"));
+        if((signature & 8) != 0) keys.add(key(Icon.lockOpen, "tablet.ship.fixed", FixedCameraControl::toggle).active(FixedCameraControl::enabled)
+            .tip(Core.bundle.get("fixedcamera.toggle")).id("ship-fixed-camera"));
+        if((signature & 32) != 0) keys.add(key(Icon.eye, "tablet.ship.centre", () -> control.input.recentreCamera()).tip(Core.bundle.get("tablet.ship.centre.tooltip")).id("ship-recentre"));
+
+        if(row == ShipRow.tablet){
+            bar.add(TechUI.section(Core.bundle.get("tablet.ship.title"))).growX().padBottom(3f).row();
+            Table line = new Table();
+            for(int i = 0; i < keys.size; i++) line.add(keys.get(i)).growX().uniformX().height(46f).padRight(i == keys.size - 1 ? 0f : gap);
+            bar.add(line).growX();
+        }else{
+            for(TechUI.Key key : keys) bar.add(key).size(68f, 54f).padRight(gap);
+        }
+        return signature;
+    }
+
+    private static boolean playerAlive(){
+        return player != null && !player.dead() && player.unit() != null && player.unit().isValid();
+    }
+
+    /** @return whether the route-by-taps move control applies (Novidades and star-map sectors). */
+    private static boolean routeMode(){
+        return orbital.game.TestNewFeaturesMode.active() || (state != null && state.rules.sector != null);
+    }
+
+    /**
+     * The hull TAKE flies: the unit selected on the map (its module bar is open), otherwise - when
+     * the player has no ship yet - the hull waiting at the core or the nearest one. Novidades also
+     * offers the nearest ship of any kind, boss included, like its old control button.
+     */
+    static @Nullable Unit shipCandidate(){
+        if(player == null || state == null || !state.isGame()) return null;
+        Unit self = player.unit();
+        Unit bar = TestFeaturesMoveControl.moduleBarOpen() ? TestFeaturesMoveControl.moduleBarUnit() : null;
+        if(bar != null && bar != self && !bar.dead && bar.isValid() && bar.team == player.team() && bar.isAI() && bar.playerControllable()) return bar;
+        for(Unit unit : control.input.selectedUnits){
+            if(unit != null && unit != self && !unit.dead && unit.isValid() && unit.team == player.team() && unit.isAI() && unit.playerControllable()) return unit;
+        }
+        if(orbital.game.TestNewFeaturesMode.active()){
+            if(!playerAlive()) return null;
+            return orbital.entities.Units.closest(player.team(), player.x, player.y, 800f, unit -> !unit.dead && unit != self && !unit.type.internal);
+        }
+        return playerAlive() ? null : controlCandidate(null);
+    }
+
+    static void takeShip(){
+        Unit unit = shipCandidate();
+        if(unit == null) return;
+        if(orbital.game.TestNewFeaturesMode.active()){
+            if(!orbital.game.TestNewFeaturesMode.takeControl(unit)){
+                ui.showInfoToast(Core.bundle.get("mode.testfeatures.control.invalid"), 3f);
+            }
+        }else{
+            Call.unitControl(player, unit);
+        }
+    }
+
+    /** @return whether the player flies a hull it took over, which RELEASE hands back to the AI. */
+    static boolean canReleaseShip(){
+        return playerAlive() && !player.unit().spawnedByCore && state.rules.possessionAllowed;
+    }
+
+    /** Leaves the hull (it goes back to its AI) and respawns the player at the core. */
+    static void releaseShip(){
+        if(canReleaseShip()) Call.unitClear(player);
+    }
+
+    private static boolean fixedMoveOffered(){
+        return FixedCameraControl.enabled() && !orbital.game.TestNewFeaturesMode.active() && FixedCameraControl.selected() != null;
+    }
+
+    /** @return whether MOVE applies: a route for the own ship, or the fixed-camera order for the clicked ally. */
+    static boolean canShipMove(){
+        return fixedMoveOffered() || (routeMode() && playerAlive());
+    }
+
+    private static boolean shipMoveArmed(){
+        return FixedCameraControl.awaitingDestination() || TestFeaturesMoveControl.awaitingDestination();
+    }
+
+    /** MOVE: arms the next map tap as the destination; pressing it again while armed cancels. */
+    static void shipMove(){
+        if(fixedMoveOffered()){
+            if(FixedCameraControl.awaitingDestination()) FixedCameraControl.cancelMove();
+            else FixedCameraControl.armMove();
+            return;
+        }
+        if(TestFeaturesMoveControl.awaitingDestination()){
+            TestFeaturesMoveControl.cancelMove();
+            return;
+        }
+        //a ship under way ignored MOVE until it arrived: stop it, so a new place can be chosen
+        if(TestFeaturesMoveControl.walking()) TestFeaturesMoveControl.cancelMove();
+        TestFeaturesMoveControl.select(player.unit());
+        TestFeaturesMoveControl.armMove();
+    }
+
+    private static boolean fixedCameraOffered(){
+        return !orbital.game.TestNewFeaturesMode.active();
+    }
+
+    //endregion
+    //region state
 
     /**
      * The hull the control button takes over: for ALL, the one spawned at the core that still
      * waits for its first pilot; otherwise the AI unit of the group nearest the camera.
      * Scans every unit, not the tablet roster, which skips hulls that are not commandable.
      */
-    @Nullable Unit controlCandidate(@Nullable UnitType group){
+    static @Nullable Unit controlCandidate(@Nullable UnitType group){
         if(player == null) return null;
         Unit self = player.unit(), best = null, bestBuilder = null;
         float bestDst = Float.MAX_VALUE, builderDst = Float.MAX_VALUE;
@@ -399,166 +452,67 @@ public class UnitCommandTablet extends Table{
         return group == null && bestBuilder != null ? bestBuilder : best;
     }
 
-    private void takeControl(@Nullable UnitType group){
+    private void takeControl(){
         Unit unit = controlCandidate(group);
         if(unit != null) Call.unitControl(player, unit);
     }
 
     /** @return whether the player already flies a hull of this group (ALL: any hull). */
-    private boolean controlling(@Nullable UnitType group){
+    private boolean controlling(){
         Unit self = player == null ? null : player.unit();
         return self != null && !self.dead && self.isValid() && (group == null || self.type == group);
     }
 
-    private void compactOrder(Table row, @Nullable UnitType group, Drawable icon, String tooltipKey, Runnable action, Boolf<ImageButton> checked, Boolf<ImageButton> disabled, float size){
-        ImageButton button = row.button(icon, Styles.squareTogglei, action).size(size).pad(2f)
-            .checked(checked).disabled(disabled).tooltip(tooltipKey).get();
-        button.resizeImage(size * 0.7f);
-    }
-
-    /**
-     * Rebuilds the board: one demarcated square per unit type, with the ALL square first. The
-     * squares keep a fixed side, so the deck reads as a board of tiles and the scroll pane is the
-     * only thing that grows with the unit roster.
-     */
-    private void rebuildGroups(){
-        groupGrid.clearChildren();
-        groupGrid.left();
-        cards.clear();
-        allCard = null;
-
-        float size = tileSize();
-        int columns = tileColumns();
-        int index = 0;
-
-        buildAllTile(size);
-        index++;
-
-        if(present.isEmpty()){
-            groupGrid.row();
-
-            Label none = groupGrid.add("@tablet.none").colspan(columns).color(Color.gray).pad(8f)
-                .width(deckInner()).get();
-            none.setFontScale(0.7f);
-            return;
-        }
-
-        for(UnitType type : present){
-            buildGroupTile(type, size);
-            if(++index % columns == 0) groupGrid.row();
-        }
-    }
-
-    private void buildGroupTile(UnitType type, float size){
-        GroupCard entry = new GroupCard();
-        entry.hp = new BarElement();
-
-        Tile tile = new Tile();
-        tile.margin(6f);
-        tile.top().left();
-
-        tileHeader(tile, type, type.localizedName, size, entry);
-
-        Table hpRow = new Table();
-        hpRow.left();
-        hpRow.add(entry.hp).height(4f).growX().padRight(5f);
-        entry.hpText = hpRow.add("").style(Styles.monoLabel).color(Color.lightGray).get();
-        entry.hpText.setFontScale(0.55f);
-        tile.add(hpRow).growX().padTop(3f).row();
-
-        Table orders = new Table();
-        orders.left();
-        addOrders(orders, type, size);
-        tile.add(orders).growX().padTop(2f).row();
-
-        groupGrid.add(tile).size(size).padRight(tileGap).padBottom(tileGap);
-
-        cards.put(type, entry);
-    }
-
-    //endregion
-
-    //region state
-
-    private boolean noUnits(@Nullable UnitType group){
-        if(group == null) return units.isEmpty();
+    private boolean any(Boolf<Unit> check){
         for(Unit unit : units){
-            if(unit.type == group) return false;
+            if((group == null || unit.type == group) && check.get(unit)) return true;
         }
-        return true;
+        return false;
     }
 
-    private boolean allHolding(@Nullable UnitType group){
+    private boolean all(Boolf<Unit> check){
         boolean any = false;
         for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
+            if(unit == player.unit() || (group != null && unit.type != group)) continue;
+            if(!check.get(unit)) return false;
             any = true;
-            if(!(unit.controller() instanceof CommandAI ai) || !ai.hasStance(UnitStance.holdPosition)) return false;
         }
         return any;
     }
 
-    /** @return whether at least one unit of this group can take the rebuild command. */
-    private boolean noBuilders(@Nullable UnitType group){
-        for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
-            if(unit.type.allowCommand(unit, UnitCommand.rebuildCommand)) return false;
-        }
-        return true;
+    /** @return whether somebody other than the pilot's own hull is there to obey. */
+    private boolean orderable(){
+        return any(u -> u != player.unit());
     }
 
-    /** @return whether every builder-capable unit of this group is already in construction mode. */
-    private boolean allConstructing(@Nullable UnitType group){
-        boolean any = false;
-        for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
-            if(!unit.type.allowCommand(unit, UnitCommand.rebuildCommand)) continue;
-            any = true;
-            if(!(unit.controller() instanceof CommandAI ai) || ai.currentCommand() != UnitCommand.rebuildCommand) return false;
-        }
-        return any;
+    private boolean can(UnitCommand command){
+        return any(u -> u != player.unit() && u.type.allowCommand(u, command));
     }
 
-    /** @return whether at least one unit of this group can take the mining command. */
-    private boolean noMiners(@Nullable UnitType group){
-        for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
-            if(unit.type.allowCommand(unit, UnitCommand.mineCommand)) return false;
-        }
-        return true;
+    /** @return whether every unit of the group that can take this command already has it. */
+    private boolean commanded(UnitCommand command){
+        return can(command) && !any(u -> u != player.unit() && u.type.allowCommand(u, command)
+            && !(u.controller() instanceof CommandAI ai && ai.currentCommand() == command));
     }
 
-    /** @return whether every miner-capable unit of this group is already mining. */
-    private boolean allMining(@Nullable UnitType group){
-        boolean any = false;
-        for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
-            if(!unit.type.allowCommand(unit, UnitCommand.mineCommand)) continue;
-            any = true;
-            if(!(unit.controller() instanceof CommandAI ai) || ai.currentCommand() != UnitCommand.mineCommand) return false;
-        }
-        return any;
+    private boolean noUnits(@Nullable UnitType type){
+        return countOf(type) == 0;
     }
 
-    private boolean isFollowing(@Nullable UnitType group){
-        return group == null ? followingAll : followingAll || followGroups.contains(group);
+    private int countOf(@Nullable UnitType type){
+        return type == null ? units.size : units.count(u -> u.type == type);
     }
 
-    private int countOf(@Nullable UnitType group){
-        if(group == null) return units.size;
-        int count = 0;
-        for(Unit unit : units){
-            if(unit.type == group) count++;
-        }
-        return count;
+    private int idle(@Nullable UnitType type){
+        return units.count(u -> (type == null || u.type == type) && UnitOrders.activity(u) == Activity.idle);
     }
 
-    private float averageHealth(@Nullable UnitType group){
+    private float averageHealth(@Nullable UnitType type){
         float sum = 0f;
         int count = 0;
 
         for(Unit unit : units){
-            if(group != null && unit.type != group) continue;
+            if(type != null && unit.type != type) continue;
             if(unit.maxHealth <= 0f) continue;
             sum += Mathf.clamp(unit.health / unit.maxHealth);
             count++;
@@ -567,10 +521,16 @@ public class UnitCommandTablet extends Table{
         return count == 0 ? 0f : sum / count;
     }
 
-    private static Color healthColor(float fraction){
-        if(fraction > 0.6f) return healthGood;
-        if(fraction > 0.3f) return healthMid;
-        return healthLow;
+    /** What the group is doing, by number of units: "2 Mining · 1 Idle". */
+    private String summary(@Nullable UnitType type){
+        StringBuilder text = new StringBuilder();
+        for(Activity activity : Activity.values()){
+            int count = units.count(u -> (type == null || u.type == type) && UnitOrders.activity(u) == activity);
+            if(count == 0) continue;
+            if(text.length() > 0) text.append("[gray]  ·  ");
+            text.append("[#").append(activity.color).append("]").append(count).append(" ").append(activity.localized());
+        }
+        return text.toString();
     }
 
     /** Rebuilds the current view of the player's units and of the type groups. */
@@ -591,120 +551,52 @@ public class UnitCommandTablet extends Table{
 
         for(Unit unit : Groups.unit){
             if(unit.team != player.team() || unit == self || !unit.isCommandable()) continue;
-
-            if(!present.contains(unit.type)) present.add(unit.type);
-
+            present.addUnique(unit.type);
             units.add(unit);
         }
+        present.sort(type -> type.id);
 
-        boolean changed = present.size != lastPresent.size;
-        if(!changed){
-            for(UnitType type : present){
-                if(!lastPresent.contains(type)){
-                    changed = true;
-                    break;
-                }
+        if(!present.equals(lastPresent)){
+            lastPresent.set(present);
+            //an armed order or the console must not stay on a group that is gone
+            if(pendingGroup != null && !present.contains(pendingGroup)) cancelPendingOrder();
+            buildChips();
+            if(group != null && !present.contains(group)){
+                group = null;
+                if(expanded) buildConsole();
             }
-        }
-
-        if(changed){
-            syncPresent();
-        }
-
-        //a group that disappeared must not keep following or an armed order
-        if(followingAll && present.isEmpty()) followingAll = false;
-        followGroups.removeAll(type -> !present.contains(type));
-        if(pendingGroup != null && !present.contains(pendingGroup)){
-            pending = null;
-            pendingGroup = null;
-        }
-    }
-
-    private void syncPresent(){
-        lastPresent.clear();
-        lastPresent.addAll(present);
-
-        //the board is sized by its boxes, so a new group changes the tablet's preferred size
-        refreshSide();
-        if(expanded){
-            rebuildGroups();
         }
     }
 
     private void tick(){
         if(state == null || !state.isGame()) return;
 
+        updateShipBar();
         collect();
 
-        status.setText(Core.bundle.format("tablet.status", units.size, present.size));
+        int idle = idle(null);
+        status.setText(idle > 0 ? Core.bundle.format("tablet.status.idle", units.size, idle) : Core.bundle.format("tablet.status", units.size, present.size));
+        status.setColor(idle > 0 ? TechUI.armed : TechUI.dim);
 
-        if(expanded){
-            //a group that appeared after the last rebuild must not stay invisible
-            if(cards.size != present.size) rebuildGroups();
-            updateGroups();
-        }
-
-        if(followingAll || followGroups.size > 0){
-            followTimer -= Time.delta;
-            if(followTimer <= 0f){
-                followTimer = 45f;
-                Vec2 anchor = anchor();
-                if(anchor != null){
-                    if(followingAll){
-                        sendMove(idsFor(null), anchor);
-                    }else{
-                        for(UnitType type : followGroups){
-                            sendMove(idsFor(type), anchor);
-                        }
-                    }
-                }
-            }
-        }
-
-        if(pending != null){
-            handleTap();
-        }
-
+        if(pending != null) handleTap();
         updateHint();
-    }
-
-    private void updateGroups(){
-        if(allCard != null){
-            updateCard(allCard, null);
-        }
-
-        for(ObjectMap.Entry<UnitType, GroupCard> entry : cards){
-            updateCard(entry.value, entry.key);
-        }
-    }
-
-    private void updateCard(GroupCard card, @Nullable UnitType group){
-        card.count.setText("×" + countOf(group));
-
-        float fraction = averageHealth(group);
-        card.hp.fraction = fraction;
-        card.hp.color = healthColor(fraction);
-        card.hpText.setText(Mathf.round(fraction * 100f) + "%");
     }
 
     private void updateHint(){
         if(pending != null){
-            hint.setColor(accent);
+            hint.setColor(TechUI.armed);
             hint.setText(groupName(pendingGroup) + " — " + Core.bundle.get("tablet.hint." + pending.name()));
-        }else if(followingAll || followGroups.size > 0){
-            hint.setColor(accent);
+        }else if(UnitOrders.following(idsFor(group))){
+            hint.setColor(TechUI.accent);
             hint.setText(Core.bundle.get("tablet.follow.on"));
-        }else if(units.isEmpty()){
-            hint.setColor(Color.gray);
-            hint.setText(Core.bundle.get("tablet.none"));
         }else{
-            hint.setColor(Color.lightGray);
-            hint.setText(Core.bundle.get("tablet.idle"));
+            hint.setColor(TechUI.dim);
+            hint.setText(Core.bundle.get(units.isEmpty() ? "tablet.none" : "tablet.idle"));
         }
     }
 
-    private String groupName(@Nullable UnitType group){
-        return group == null ? Core.bundle.get("tablet.filter.all") : group.localizedName;
+    private String groupName(@Nullable UnitType type){
+        return type == null ? Core.bundle.get("tablet.filter.all") : type.localizedName;
     }
 
     /** Opens the regular loadout editor for a live unit of this group. */
@@ -733,199 +625,93 @@ public class UnitCommandTablet extends Table{
         return null;
     }
 
-    /** @return the ids that belong to one group, or to every group when {@code group} is null. */
-    private IntSeq idsFor(@Nullable UnitType group){
+    /** @return the ids that can take an order, without the pilot's own hull, which no command reaches. */
+    private IntSeq idsFor(@Nullable UnitType type){
         actionIds.clear();
         for(Unit unit : units){
-            if(group == null || unit.type == group){
-                actionIds.add(unit.id);
-            }
+            if(unit != player.unit() && (type == null || unit.type == type)) actionIds.add(unit.id);
         }
         return actionIds;
-    }
-
-    /** @return only the ids that can actually take the rebuild command. */
-    private IntSeq builderIdsFor(@Nullable UnitType group){
-        actionIds.clear();
-        for(Unit unit : units){
-            if(group == null || unit.type == group){
-                if(unit.type.allowCommand(unit, UnitCommand.rebuildCommand)) actionIds.add(unit.id);
-            }
-        }
-        return actionIds;
-    }
-
-    /** Removes a group (or every group) from the escort list without touching unit stances. */
-    private void clearFollow(@Nullable UnitType group){
-        if(group == null){
-            followingAll = false;
-            followGroups.clear();
-        }else if(followingAll){
-            //turning follow off for one group converts the global escort into per-group escorts
-            followingAll = false;
-            followGroups.clear();
-            followGroups.addAll(present);
-            followGroups.remove(group);
-        }else{
-            followGroups.remove(group);
-        }
     }
 
     //endregion
-
     //region orders
 
-    private void armMove(@Nullable UnitType group){
-        if(!prepareArm(group)) return;
-        boolean same = pending == Order.move && pendingGroup == group;
-        pending = same ? null : Order.move;
-        pendingGroup = same ? null : group;
-    }
-
-    private void armAttack(@Nullable UnitType group){
-        if(!prepareArm(group)) return;
-        boolean same = pending == Order.attack && pendingGroup == group;
-        pending = same ? null : Order.attack;
-        pendingGroup = same ? null : group;
-    }
-
-    private void armPatrol(@Nullable UnitType group){
-        if(!prepareArm(group)) return;
-
-        if(pending == Order.patrol && pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-            return;
-        }
-
+    /** @return the group's ids, refreshed, after dropping an armed order; empty (with a notice) when nobody is there. */
+    private IntSeq target(){
+        cancelPendingOrder();
+        collect();
         IntSeq ids = idsFor(group);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.holdPosition, false);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.pursueTarget, true);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.patrol, true);
-        pending = Order.patrol;
+        if(ids.isEmpty()) ui.showInfoToast("@tablet.none", 2f);
+        return ids;
+    }
+
+    private void arm(MapOrder order){
+        boolean same = pending == order && pendingGroup == group;
+        if(target().isEmpty() || same) return;
+        pending = order;
         pendingGroup = group;
     }
 
-    private boolean prepareArm(@Nullable UnitType group){
+    private void stopOrders(){
+        cancelPendingOrder();
         collect();
-        clearFollow(group);
-
-        if(noUnits(group)){
-            ui.showInfoToast("@tablet.none", 2f);
-            return false;
-        }
-
-        return true;
-    }
-
-    private void stopOrders(@Nullable UnitType group){
-        collect();
-        IntSeq ids = idsFor(group);
-        if(ids.isEmpty()) return;
-
-        InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
-        clearFollow(group);
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
+        if(noUnits(group)) return;
+        UnitOrders.stop(idsFor(group));
+        Unit self = player.unit();
+        if(self != null && units.contains(self) && (group == null || self.type == group)) UnitOrders.stopOwn();
         ui.showInfoToast("@tablet.sent.stop", 2f);
     }
 
-    private void holdPosition(@Nullable UnitType group){
-        collect();
-        IntSeq ids = idsFor(group);
+    private void holdPosition(){
+        IntSeq ids = target();
         if(ids.isEmpty()) return;
-
-        InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.patrol, false);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.pursueTarget, false);
-        InputHandler.setUnitStanceChunked(ids, UnitStance.holdPosition, true);
-        clearFollow(group);
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
+        UnitOrders.hold(ids);
         ui.showInfoToast("@tablet.sent.hold", 2f);
     }
 
-    private void toggleFollow(@Nullable UnitType group){
-        collect();
-        if(noUnits(group)){
-            ui.showInfoToast("@tablet.none", 2f);
+    private void defend(){
+        IntSeq ids = target();
+        if(ids.isEmpty()) return;
+        if(commanded(UnitCommand.defendCommand)){
+            UnitOrders.stop(ids);
+            ui.showInfoToast("@tablet.sent.stop", 2f);
             return;
         }
-
-        boolean on = !isFollowing(group);
-        IntSeq ids = idsFor(group);
-
-        if(on){
-            InputHandler.setUnitStanceChunked(ids, UnitStance.patrol, false);
-            InputHandler.setUnitStanceChunked(ids, UnitStance.holdPosition, false);
-            if(group == null){
-                followingAll = true;
-                followGroups.clear();
-            }else{
-                if(followingAll){
-                    followingAll = false;
-                    followGroups.clear();
-                    followGroups.addAll(present);
-                }
-                followGroups.addUnique(group);
-            }
-            followTimer = 0f;
-            ui.showInfoToast("@tablet.sent.follow", 2f);
-        }else{
-            clearFollow(group);
-            InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
-        }
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
+        UnitOrders.defend(ids);
+        ui.showInfoToast("@tablet.sent.defend", 2f);
     }
 
-    /**
-     * Puts a group into construction mode (rebuild command) or takes it out again (move
-     * command). Only builder-capable units are sent; a group without any of them never gets
-     * here because its button is disabled.
-     */
-    private void toggleConstruction(@Nullable UnitType group){
-        collect();
-        if(noBuilders(group)){
+    private void toggleFollow(){
+        IntSeq ids = target();
+        if(ids.isEmpty()) return;
+        boolean on = !UnitOrders.following(ids);
+        UnitOrders.follow(ids, on);
+        ui.showInfoToast(on ? "@tablet.sent.follow" : "@tablet.sent.stop", 2f);
+    }
+
+    /** Puts the group's builders into construction mode (rebuild command) or takes them out again. */
+    private void toggleConstruction(){
+        if(!can(UnitCommand.rebuildCommand)){
             ui.showInfoToast("@tablet.build.none", 2f);
             return;
         }
-
-        boolean on = !allConstructing(group);
-        InputHandler.setUnitCommandChunked(builderIdsFor(group), on ? UnitCommand.rebuildCommand : UnitCommand.moveCommand);
-
-        //escort orders would keep sending move destinations every 45 frames and silently
-        //drag the group away from its construction work
-        clearFollow(group);
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
-
+        boolean on = !commanded(UnitCommand.rebuildCommand);
+        UnitOrders.construct(target(), on);
         ui.showInfoToast(Core.bundle.get(on ? "tablet.sent.build" : "tablet.build.off"), 2f);
     }
 
     /** Opens the ore chooser: every mineral, or one specific ore for the group. */
-    private void openMine(@Nullable UnitType group){
+    private void openMine(){
+        cancelPendingOrder();
         collect();
-        if(noMiners(group)){
+        UnitType chosen = group;
+        Unit sample = units.find(u -> (chosen == null || u.type == chosen) && u.type.allowCommand(u, UnitCommand.mineCommand));
+        if(sample == null){
             ui.showInfoToast("@tablet.mine.none", 2f);
             return;
         }
-
-        Unit sample = null;
-        for(Unit unit : units){
-            if(group == null || unit.type == group){ sample = unit; break; }
-        }
-        if(sample == null) return;
-
-        new MiningOrderDialog(sample, item -> sendMine(group, item)).show();
+        new MiningOrderDialog(sample, item -> sendMine(chosen, item)).show();
     }
 
     /** Sends the mining command to the group; a null item means automatic mining of every ore. */
@@ -948,13 +734,9 @@ public class UnitCommandTablet extends Table{
         }
 
         if(ids.size > 0){
+            UnitOrders.release(ids);
             InputHandler.setUnitCommandChunked(ids, UnitCommand.mineCommand);
             InputHandler.setMiningStance(ids, item);
-        }
-        clearFollow(group);
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
         }
 
         ui.showInfoToast(Core.bundle.format("tablet.sent.mine",
@@ -965,55 +747,36 @@ public class UnitCommandTablet extends Table{
         actionIds.clear();
         for(Unit unit : units){
             if(unit == player.unit()) continue;
-            if(group == null || unit.type == group){
-                if(unit.type.allowCommand(unit, UnitCommand.mineCommand)) actionIds.add(unit.id);
-            }
+            if((group == null || unit.type == group) && unit.type.allowCommand(unit, UnitCommand.mineCommand)) actionIds.add(unit.id);
         }
         return actionIds;
     }
 
-    private void recall(@Nullable UnitType group){
-        Vec2 anchor = anchor();
+    private void recall(){
+        Vec2 anchor = UnitOrders.anchor();
         if(anchor == null){
             ui.showInfoToast("@tablet.noAnchor", 2f);
             return;
         }
-
-        collect();
-        IntSeq ids = idsFor(group);
-        if(ids.isEmpty()){
-            ui.showInfoToast("@tablet.none", 2f);
-            return;
-        }
-
-        clearFollow(group);
-        sendMove(ids, anchor);
-        if(pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
+        IntSeq ids = target();
+        if(ids.isEmpty()) return;
+        UnitOrders.move(ids, anchor);
         ui.showInfoToast("@tablet.sent.recall", 2f);
     }
 
-    private void cancelOrder(@Nullable UnitType group){
-        if(pending != null && pendingGroup == group){
-            pending = null;
-            pendingGroup = null;
-        }
-        if(isFollowing(group)){
-            collect();
-            clearFollow(group);
-            InputHandler.setUnitStanceChunked(idsFor(group), UnitStance.stop, false);
-        }
+    /** Shows the units of the group one after the other. */
+    private void locate(){
+        collect();
+        Seq<Unit> found = units.select(u -> group == null || u.type == group);
+        if(found.isEmpty()) return;
+        Unit unit = found.get(locateIndex++ % found.size);
+        control.input.panCamera(new Vec2(unit.x, unit.y));
     }
 
-    /** @return the point the units should return to: the player, or the last core when dead. */
-    private @Nullable Vec2 anchor(){
-        Unit self = player.unit();
-        if(self != null && !player.dead()) return new Vec2(self.x, self.y);
-
-        Building core = player.core();
-        return core == null ? null : new Vec2(core.x, core.y);
+    private void cancelOrder(){
+        if(cancelPendingOrder()) return;
+        IntSeq ids = idsFor(group);
+        if(UnitOrders.following(ids)) UnitOrders.stop(ids);
     }
 
     /** @return whether a map order is armed and the next tap on the world belongs to it. */
@@ -1039,9 +802,7 @@ public class UnitCommandTablet extends Table{
         }
 
         if(Core.input.keyTap(KeyCode.escape)){
-            pending = null;
-            pendingGroup = null;
-            tapTracking = false;
+            cancelPendingOrder();
             return;
         }
 
@@ -1063,173 +824,41 @@ public class UnitCommandTablet extends Table{
     }
 
     private void execute(Vec2 pos){
-        Order order = pending;
-        @Nullable UnitType group = pendingGroup;
-        pending = null;
-        pendingGroup = null;
-
-        IntSeq targets = idsFor(group);
-        if(targets.isEmpty()){
-            ui.showInfoToast("@tablet.none", 2f);
-            return;
-        }
-
-        if(order == Order.move){
-            sendMove(targets, pos);
-            ui.showInfoToast("@tablet.sent.move", 2f);
-        }else if(order == Order.patrol){
-            sendMove(targets, pos);
-            ui.showInfoToast("@tablet.sent.patrol", 2f);
-        }else if(order == Order.attack){
-            Building build = world.buildWorld(pos.x, pos.y);
-            if(build != null && build.team != player.team() && build.isValid()){
-                Call.commandUnits(player, targets.toArray(), build, null, pos, false, true);
-                ui.showInfoToast("@tablet.sent.attack", 2f);
-                return;
-            }
-
-            Unit target = control.input.selectedEnemyUnit(pos.x, pos.y);
-            if(target != null){
-                Call.commandUnits(player, targets.toArray(), null, target, pos, false, true);
-                ui.showInfoToast("@tablet.sent.attack", 2f);
-            }else{
-                ui.showInfoToast("@tablet.noTarget", 2f);
-            }
-        }
-    }
-
-    private void sendMove(IntSeq ids, Vec2 pos){
-        if(ids.isEmpty()) return;
-        InputHandler.setUnitStanceChunked(ids, UnitStance.holdPosition, false);
-        Call.commandUnits(player, ids.toArray(), null, null, pos, false, true);
+        MapOrder order = pending;
+        IntSeq ids = idsFor(pendingGroup);
+        cancelPendingOrder();
+        UnitOrders.execute(order, ids, pos);
     }
 
     //endregion
 
-    //region drawing
+    /** One group of the strip: icon, count, health, and an amber light while some of it stands idle. */
+    private class Chip extends Button{
+        private final @Nullable UnitType type;
 
-    @Override
-    public void draw(){
-        super.draw();
-
-        float x = this.x, y = this.y, w = getWidth(), h = getHeight();
-
-        //glass tint and outer frame
-        Draw.color(accent, 0.05f);
-        Fill.crect(x, y, w, h);
-
-        Draw.color(accent, 0.45f);
-        Lines.stroke(Scl.scl(1f));
-        Lines.rect(x + 0.5f, y + 0.5f, w - 1f, h - 1f);
-
-        //corner brackets
-        float c = Scl.scl(14f);
-        Draw.color(accent, 0.95f);
-        Lines.stroke(Scl.scl(2f));
-
-        Lines.line(x, y + h, x + c, y + h);
-        Lines.line(x, y + h, x, y + h - c);
-
-        Lines.line(x + w, y + h, x + w - c, y + h);
-        Lines.line(x + w, y + h, x + w, y + h - c);
-
-        Lines.line(x, y, x + c, y);
-        Lines.line(x, y, x, y + c);
-
-        Lines.line(x + w, y, x + w - c, y);
-        Lines.line(x + w, y, x + w, y + c);
-
-        //slow scan line, like a screen refresh
-        float sy = y + Mathf.mod(Time.time * Scl.scl(16f), Math.max(1f, h));
-        Draw.color(accent, 0.06f);
-        Lines.stroke(Scl.scl(1f));
-        Lines.line(x + Scl.scl(3f), sy, x + w - Scl.scl(3f), sy);
-
-        Draw.reset();
-    }
-
-    /** Pulsing link indicator: bright when there is something to command. */
-    private class StatusDot extends Element{
-        @Override
-        public void draw(){
-            float cx = x + width / 2f, cy = y + height / 2f;
-            float radius = Math.min(width, height) / 2f;
-            boolean online = !units.isEmpty();
-
-            Color color = online ? accent : Color.gray;
-
-            Draw.color(color, 0.22f + Mathf.absin(Time.time, 5f, 0.16f));
-            Fill.circle(cx, cy, radius);
-
-            Draw.color(color, online ? 1f : 0.6f);
-            Fill.circle(cx, cy, radius * 0.45f);
-
-            Draw.reset();
-        }
-    }
-
-    /** Flat fill bar used by the health displays. */
-    private static class BarElement extends Element{
-        float fraction;
-        Color color = Color.white;
-
-        @Override
-        public void draw(){
-            Draw.color(Color.black, 0.5f);
-            Fill.crect(x, y, width, height);
-
-            Draw.color(color);
-            Fill.crect(x, y, width * Mathf.clamp(fraction), height);
-
-            Draw.reset();
-        }
-    }
-
-    /**
-     * A square, demarcated tile of the board: dark glass, a cyan frame, a thin top edge and two
-     * corner ticks. The frame is drawn after the children, just inside the border, so the contents
-     * (which keep a 6px margin) never touch it.
-     */
-    private static class Tile extends Table{
-        boolean emphasized;
-
-        Tile(){
-            background(Styles.black6);
+        Chip(@Nullable UnitType type){
+            super(new ButtonStyle());
+            this.type = type;
+            name = "tablet-group-" + (type == null ? "all" : type.name);
+            margin(4f);
+            table(row -> {
+                row.add(new TechUI.Glyph(type == null ? Icon.units : new TextureRegionDrawable(type.uiIcon))).size(24f);
+                row.label(() -> "×" + countOf(type)).style(Styles.outlineLabel).fontScale(0.65f).padLeft(4f);
+            }).grow().row();
+            add(new TechUI.Meter(() -> averageHealth(type), () -> TechUI.health(averageHealth(type)))).growX().height(4f);
+            clicked(() -> select(type));
+            addListener(Tooltip.Tooltips.getInstance().create(groupName(type), true));
         }
 
         @Override
         public void draw(){
+            boolean on = expanded && group == type;
+            float a = parentAlpha, cut = Scl.scl(7f);
+            TechUI.glass(x, y, width, height, cut, 0.8f * a);
+            TechUI.fill(x, y, width, height, cut, TechUI.accent, (on ? 0.28f : isOver() ? 0.14f : 0f) * a);
+            TechUI.frame(x, y, width, height, cut, TechUI.accent, (on ? 0.95f : 0.35f) * a, on ? 1.8f : 1f);
+            if(type != null && idle(type) > 0) TechUI.light(x + width - Scl.scl(7f), y + height - Scl.scl(7f), Scl.scl(2.6f), TechUI.armed, a);
             super.draw();
-
-            float x = this.x, y = this.y, w = getWidth(), h = getHeight();
-
-            Draw.color(accent, emphasized ? 0.85f : 0.4f);
-            Lines.stroke(Scl.scl(1.2f));
-            Lines.rect(x + 0.5f, y + 0.5f, w - 1f, h - 1f);
-
-            //top edge reads as a screen title bar
-            Draw.color(accent, emphasized ? 0.32f : 0.14f);
-            Fill.crect(x + 1f, y + h - Scl.scl(2f), w - 2f, Scl.scl(2f));
-
-            float c = Scl.scl(9f);
-            Draw.color(accent, emphasized ? 0.95f : 0.55f);
-            Lines.stroke(Scl.scl(1.6f));
-
-            Lines.line(x, y + h, x + c, y + h);
-            Lines.line(x, y + h, x, y + h - c);
-
-            Lines.line(x + w, y, x + w - c, y);
-            Lines.line(x + w, y, x + w, y + c);
-
-            Draw.reset();
         }
     }
-
-    /** Live widgets of one group card. */
-    private static class GroupCard{
-        Label count, hpText;
-        BarElement hp;
-    }
-
-    //endregion
 }

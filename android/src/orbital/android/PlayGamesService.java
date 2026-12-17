@@ -75,6 +75,11 @@ public class PlayGamesService extends GameService {
     //Auth results are posted to the game thread, so this state is only touched there.
     private AchievementsClient achievementsClient;
     private @Nullable PlayGamesCloudSave cloudSave;
+    /**
+     * The debug app shares the Play Games project, and so the player's saved games, with the
+     * published one: a test session would overwrite the real campaign. Only releases sync progress.
+     */
+    private static final boolean progressSync = !BuildConfig.DEBUG;
     /** Friend list copy in its own small snapshot; see {@link PlayGamesFriendsSave}. */
     private @Nullable PlayGamesFriendsSave friendsSave;
     private @Nullable PlayGamesCampaignSave campaignSave;
@@ -376,8 +381,10 @@ public class PlayGamesService extends GameService {
 
             //Saved Games uses the same Play Games account. The check runs on sign-in and again on
             //resume (rate limited), so a configuration sent by another device is not missed.
-            if(cloudSave == null) cloudSave = new PlayGamesCloudSave(activity);
-            cloudSave.syncIfDue();
+            if(progressSync){
+                if(cloudSave == null) cloudSave = new PlayGamesCloudSave(activity);
+                cloudSave.syncIfDue();
+            }
             //the friend list rides the same sign-in/resume moments, in its own snapshot (merged, not replaced)
             if(friendsSave == null) friendsSave = new PlayGamesFriendsSave(activity);
             friendsSave.syncIfDue();
@@ -417,7 +424,7 @@ public class PlayGamesService extends GameService {
                             onAccountChanged();
                         }
                         Core.settings.put(KEY_PLAYER, id);
-                        if(authenticated){
+                        if(authenticated && progressSync){
                             if(campaignSave == null || !campaignSave.matches(id)){
                                 if(campaignSave != null) campaignSave.stop();
                                 campaignSave = new PlayGamesCampaignSave(activity, id);

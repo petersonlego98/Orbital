@@ -4,6 +4,7 @@ import arc.math.*;
 import arc.util.*;
 import arc.util.noise.*;
 import orbital.content.*;
+import orbital.core.World;
 import orbital.game.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -23,25 +24,62 @@ public class QuatiaSectorGenerator implements WorldGenerator{
 
     private final int seed;
     private final long squadSeed;
+    /** The sector whose visible area bounds the ore; null keeps every deposit, as for scratch maps. */
+    private final @Nullable Sector area;
     private Tiles tiles;
     private int width, height;
     private Rand rand;
 
     public QuatiaSectorGenerator(int seed){
-        this(seed, -1);
+        this(seed, -1, null);
+    }
+
+    /** Terrain from {@code seed}, with ore only inside the visible area of {@code area}. */
+    public QuatiaSectorGenerator(int seed, Sector area){
+        this(seed, -1, area);
     }
 
     public QuatiaSectorGenerator(Sector sector){
-        this(sector.id, sector.squadSeed);
+        this(sector.id, sector.squadSeed, sector);
     }
 
-    private QuatiaSectorGenerator(int seed, long squadSeed){
+    private QuatiaSectorGenerator(int seed, long squadSeed, @Nullable Sector area){
         this.seed = seed;
         this.squadSeed = squadSeed;
+        this.area = area;
     }
 
     @Override
     public void generate(Tiles tiles, WorldParams params){
+        terrain(tiles, params);
+
+        if(squadSeed >= 0){
+            squadLayout();
+        }else{
+            starterCore();
+        }
+        trimOres();
+    }
+
+    /**
+     * Paints the same floors, liquids and ores {@link #generate} does, including the starting
+     * clearing, but places no core and never touches the loaded world: the space scan reads a
+     * sector's real resources this way without landing there. Squad sectors are not supported.
+     * The caller must hold {@code world.setGenerating(true)} so the scratch tiles skip renderer
+     * and pathfinder updates.
+     */
+    public void generateResources(Tiles tiles, WorldParams params){
+        terrain(tiles, params);
+        clearing();
+        trimOres();
+    }
+
+    /** Strips the ore the sector's darkness hides, after every deposit is placed, so the random sequence and the visible deposits stay as they were. */
+    private void trimOres(){
+        if(area != null) World.removeOresOutside(tiles, area);
+    }
+
+    private void terrain(Tiles tiles, WorldParams params){
         this.tiles = tiles;
         this.width = tiles.width;
         this.height = tiles.height;
@@ -58,12 +96,6 @@ public class QuatiaSectorGenerator implements WorldGenerator{
         shorelines();
         ores();
         greenGround();
-
-        if(squadSeed >= 0){
-            squadLayout();
-        }else{
-            starterCore();
-        }
     }
 
     /**
@@ -232,15 +264,7 @@ public class QuatiaSectorGenerator implements WorldGenerator{
     /** One clean clearing with a starting core, matching the old campaign rule. */
     private void starterCore(){
         int cx = width / 2, cy = height / 2;
-        for(int x = cx - 14; x <= cx + 14; x++){
-            for(int y = cy - 14; y <= cy + 14; y++){
-                if(tiles.in(x, y) && Mathf.within(x, y, cx, cy, 14f)){
-                    Tile tile = tiles.getn(x, y);
-                    tile.setFloor(Blocks.grass.asFloor());
-                    tile.setOverlay(Blocks.air);
-                }
-            }
-        }
+        clearing();
 
         Schematics.placeLoadout(Loadouts.basicShard, cx, cy);
 
@@ -251,5 +275,19 @@ public class QuatiaSectorGenerator implements WorldGenerator{
         core.build.items.add(Items.copper, 300);
         core.build.items.add(Items.lead, 200);
         core.build.items.add(Items.coal, 100);
+    }
+
+    /** The grass clearing around the starting core: no ore under or next to it. */
+    private void clearing(){
+        int cx = width / 2, cy = height / 2;
+        for(int x = cx - 14; x <= cx + 14; x++){
+            for(int y = cy - 14; y <= cy + 14; y++){
+                if(tiles.in(x, y) && Mathf.within(x, y, cx, cy, 14f)){
+                    Tile tile = tiles.getn(x, y);
+                    tile.setFloor(Blocks.grass.asFloor());
+                    tile.setOverlay(Blocks.air);
+                }
+            }
+        }
     }
 }

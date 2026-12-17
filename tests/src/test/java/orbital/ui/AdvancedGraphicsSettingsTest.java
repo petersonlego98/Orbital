@@ -153,6 +153,7 @@ class AdvancedGraphicsSettingsTest{
         "setting." + UiLayoutPreference.key + ".description",
         "setting." + UiLayoutPreference.key + ".auto",
         "setting." + UiLayoutPreference.key + ".arm",
+        "setting." + UiLayoutPreference.key + ".landscape",
         "setting." + UiLayoutPreference.key + ".x86",
         "settings." + UiLayoutPreference.key + ".restart"
         );
@@ -171,6 +172,7 @@ class AdvancedGraphicsSettingsTest{
         assertEquals(UiLayoutPreference.auto, UiLayoutPreference.normalize("vulkan"));
         assertEquals(UiLayoutPreference.arm, UiLayoutPreference.normalize(" ARM "));
         assertEquals(UiLayoutPreference.x86, UiLayoutPreference.normalize("X86"));
+        assertEquals(UiLayoutPreference.landscape, UiLayoutPreference.normalize("Landscape"));
     }
 
     @Test
@@ -228,18 +230,19 @@ class AdvancedGraphicsSettingsTest{
         assertTrue(android.contains("notifyDrillReady()"), "Android must post the drill-ready notification");
 
         String mobileInput = read(Paths.get("../../core/src/orbital/input/MobileInput.java"));
-        assertTrue(mobileInput.contains("nearbyConfigurable() == null"), "sprite-overflow taps must not be eaten by build plans");
-        assertTrue(mobileInput.contains("buildingAtVisual(worldx, worldy)"), "mobile taps must hit the whole drawn sprite, not just the footprint");
+        //a building answers only taps on its own tiles (player report: buildings answered taps on the map)
+        assertFalse(mobileInput.contains("nearbyConfigurable()"), "no nearest-building search around a map tap");
+        assertTrue(mobileInput.contains("tapBuilding(worldx, worldy)"), "mobile taps must hit the building's own tiles");
         assertTrue(mobileInput.contains("config.hideConfig()"), "tapping outside while a popup is open must close it");
         assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("config.getSelected() == build"),
             "tapping the open block again must close its popup");
-        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("instanceof PlanetDrill"),
-            "only the drill gets the oversized visual tap margin (the core must not steal distant taps)");
-        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("buildingAtVisual(float"), "the visual-area lookup must exist on the input handler");
+        assertFalse(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("tilesize * 7f"),
+            "no building, the drill included, gets a tap margin past its footprint");
+        assertTrue(read(Paths.get("../../core/src/orbital/input/InputHandler.java")).contains("tapBuilding(float"), "the footprint hit test must exist on the input handler");
         assertTrue(interplanetary.contains("+ \"h\""), "cooldown hours are appended in code (bundle @h stays literal)");
         assertTrue(interplanetary.contains("planetdrill.cooldown"), "the popup must show the remaining cooldown in hours");
         String input = read(Paths.get("../../core/src/orbital/input/InputHandler.java"));
-        assertTrue(input.contains("nearbyConfigurable()"), "taps on sprite overflow must still select the block");
+        assertFalse(input.contains("nearbyConfigurable()"), "taps beside a block must not select it");
         assertTrue(interplanetary.contains("rechargeAmount * Math.max(1, level)"), "recharge grows with drill level");
         assertTrue(interplanetary.contains("tile.build != null"), "recharge must never overlap buildings");
 
@@ -288,13 +291,14 @@ class AdvancedGraphicsSettingsTest{
         assertTrue(core.contains("awaitingFirstControl"), "respawn must wait while the first unit is untaken");
         String playerComp = read(Paths.get("../../core/src/orbital/entities/comp/PlayerComp.java"));
         assertTrue(playerComp.contains("awaitingFirstControl(self())"), "auto-respawn must pause while awaiting first control");
-        assertTrue(read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java")).contains("unit-control-compact"), "the HUD bar needs a take-control button");
+        assertTrue(read(Paths.get("../../core/src/orbital/ui/fragments/UnitCommandTablet.java")).contains("\"ship-take\""), "the command tablet's ship row needs the take-control button");
+        assertFalse(read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java")).contains("unit-control-compact"), "take-control comes only from the tablet's ship row (laid out in the unit bar on touch)");
 
         String hud = read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java"));
-        assertTrue(hud.contains("TestFeaturesMoveControl.moduleBarUnit()"), "the compact bar must show the selected unit's modules");
-        assertTrue(hud.contains("armMoveOrCommand"), "the HUD Move button must work for allied selections too");
-        assertTrue(hud.contains("Unit unit = orbital.input.TestFeaturesMoveControl.moduleBarUnit();"), "MINA must act on the bar's unit, not only the player's");
-        assertFalse(hud.contains("header.add(mineBox).visible"), "MINA must not disappear behind a selection gate");
+        String panel = read(Paths.get("../../core/src/orbital/ui/fragments/UnitCommandPanel.java"));
+        assertTrue(panel.contains("TestFeaturesMoveControl.moduleBarUnit()"), "the compact bar must show the selected unit's modules");
+        assertTrue(panel.contains("TestFeaturesMoveControl.armCommand(order, ids)"), "the HUD Move button must work for allied selections too");
+        assertTrue(panel.contains("Unit target = unit;\n            new MiningOrderDialog(target"), "MINA must act on the bar's unit, not only the player's");
 
         assertTrue(control.contains("input.selectedUnits.clear()"), "closing the HUD bar must deselect its unit");
     }
@@ -343,13 +347,10 @@ class AdvancedGraphicsSettingsTest{
         assertTrue(moveControl.contains("if(moduleBarOpen && count >= 2"),
             "a double-tap closing the bar must be consumed before it can cancel mining");
 
-        //MINA/CONTROLAR are momentary actions: a toggle style would stay lit after one click,
-        //since nothing ever syncs their checked state back
-        String hud = read(Paths.get("../../core/src/orbital/ui/fragments/HudFragment.java"));
-        assertTrue(hud.contains("mineBox.button(Icon.icons.get(\"production\", Icon.cancel), Styles.clearNonei"),
-            "the MINA button must not stay lit after choosing an ore");
-        assertTrue(hud.contains("controlBox.button(Icon.play, Styles.clearNonei"),
-            "the CONTROLAR button must not stay lit after taking control");
+        //an order key is lit by the state of the game, never by its own clicks
+        String key = read(Paths.get("../../core/src/orbital/ui/TechUI.java"));
+        assertTrue(key.contains("active != null && active.get()") && !key.contains("isChecked()"),
+            "MINA and CONTROLAR must not stay lit after one click");
     }
 
     @Test
@@ -416,11 +417,11 @@ class AdvancedGraphicsSettingsTest{
         assertTrue(planets.contains("new Planet(\"krios\", null"), "Krios must be its own solar-system root");
         assertTrue(planets.contains("new Planet(\"krios-0\", krios"), "Krios-0 must orbit the Krios dwarf");
         assertTrue(planets.contains("tidalLock = true"), "Krios-0 must keep the same face to its star");
-        assertTrue(planets.contains("new TwilightMesh(this, 7, 5)"), "Krios-0 uses the twilight mesh");
+        assertTrue(planets.contains("new WorldMesh(this, WorldBiome.dusk)"), "Krios-0 uses the dusk world surface");
 
-        String mesh = read(Paths.get("../../core/src/orbital/graphics/g3d/TwilightMesh.java"));
-        assertTrue(mesh.contains("desert") && mesh.contains("ice") && mesh.contains("twilight"),
-            "the twilight mesh needs desert, ice and terminator colours");
+        String surface = read(Paths.get("../../core/assets/shaders/worldsurface.frag"));
+        assertTrue(surface.contains("u_mode == 8") && surface.contains("daylight"),
+            "the dusk surface needs its day, night and terminator colours");
 
         assertTrue(planets.contains("new Planet(\"krios-0\", krios, 1.05f, 1)"), "Krios-0 has a 32-sector grid for its campaign");
         assertTrue(planets.contains("new orbital.maps.generators.KriosPlanetGenerator()"), "Krios-0 needs its themed sector generator");
@@ -472,6 +473,17 @@ class AdvancedGraphicsSettingsTest{
         //explicit choices ignore the device detection
         assertFalse(UiLayoutPreference.isLandscape(UiLayoutPreference.arm, true));
         assertTrue(UiLayoutPreference.isLandscape(UiLayoutPreference.x86, false));
+        assertTrue(UiLayoutPreference.isLandscape(UiLayoutPreference.landscape, false));
+    }
+
+    @Test
+    void horizontalKeepsTheTouchInterface(){
+        for(boolean x86Device : new boolean[]{false, true}){
+            assertFalse(UiLayoutPreference.usesDesktop(UiLayoutPreference.arm, x86Device));
+            assertFalse(UiLayoutPreference.usesDesktop(UiLayoutPreference.landscape, x86Device));
+            assertTrue(UiLayoutPreference.usesDesktop(UiLayoutPreference.x86, x86Device));
+            assertEquals(x86Device, UiLayoutPreference.usesDesktop(UiLayoutPreference.auto, x86Device));
+        }
     }
 
     @Test

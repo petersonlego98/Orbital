@@ -65,6 +65,10 @@ public class DesktopInput extends InputHandler{
     public long lastPayloadKeyHoldMillis;
 
     private float buildPlanMouseOffsetX, buildPlanMouseOffsetY;
+    /** Cursor position of the previous frame, for the 1:1 grab of the pan button. */
+    private float grabLastX, grabLastY;
+    /** Reused drag delta of {@link #pan}. */
+    private final Vec2 panDelta = new Vec2();
     private boolean changedCursor, pressedCommandRect;
     /** Renderer scale when the current pinch started; negative while no pinch is in progress. */
     private float lastZoom = -1f;
@@ -245,7 +249,9 @@ public class DesktopInput extends InputHandler{
 
         boolean locked = locked();
         boolean panCam = false;
-        float camSpeed = (!Core.input.keyDown(Binding.boost) ? panSpeed : panBoostSpeed) * Time.delta;
+        //key panning covers the same share of the view at every zoom: zoomed out it used to crawl
+        float viewFactor = Math.max(1f, camera.width * Scl.scl(4f) / Math.max(1f, Core.graphics.getWidth()));
+        float camSpeed = (!Core.input.keyDown(Binding.boost) ? panSpeed : panBoostSpeed) * Time.delta * viewFactor;
         boolean detached = settings.getBool("detach-camera", false);
         boolean fixedCamera = FixedCameraControl.enabled() && !TestNewFeaturesMode.active();
 
@@ -268,11 +274,16 @@ public class DesktopInput extends InputHandler{
                 spectating = null;
             }
 
+            //the pan button grabs the map: it moves 1:1 with the cursor while held
             if(input.keyDown(Binding.pan)){
-                panCam = true;
+                if(!input.keyTap(Binding.pan) && !locked()){
+                    dragCamera(Core.input.mouseX() - grabLastX, Core.input.mouseY() - grabLastY);
+                }
                 panning = true;
                 spectating = null;
             }
+            grabLastX = Core.input.mouseX();
+            grabLastY = Core.input.mouseY();
 
             if((Math.abs(Core.input.axis(Binding.moveX)) > 0 || Math.abs(Core.input.axis(Binding.moveY)) > 0 || input.keyDown(Binding.mouseMove))){
                 panning = false;
@@ -474,7 +485,7 @@ public class DesktopInput extends InputHandler{
         if(!touchscreen() && (!Core.scene.hasScroll() || Core.input.keyDown(Binding.diagonalPlacement)) && !ui.chatfrag.shown() && !ui.consolefrag.shown() && Math.abs(Core.input.axisTap(Binding.zoom)) > 0
             && !Core.input.keyDown(Binding.rotatePlaced) && (Core.input.keyDown(Binding.diagonalPlacement) ||
                 !Binding.zoom.value.equals(Binding.rotate.value) || ((!player.isBuilder() || !isPlacing() || !block.rotate) && selectPlans.isEmpty()))){
-            renderer.scaleCamera(Core.input.axisTap(Binding.zoom));
+            wheelZoomAt(Core.input.mouseX(), Core.input.mouseY(), Core.input.axisTap(Binding.zoom));
         }
 
         if(Core.input.keyTap(Binding.select) && !Core.scene.hasMouse()){
@@ -556,7 +567,8 @@ public class DesktopInput extends InputHandler{
                     commandRectX = input.mouseWorldX();
                     commandRectY = input.mouseWorldY();
                 }
-            }else if(selected != null){
+            }else if(selected != null && !touchscreen()){
+                //a touchscreen answers the building on the tap (release), see tap()
                 tileTapped(selected.build);
             }
         }
@@ -701,9 +713,11 @@ public class DesktopInput extends InputHandler{
                 commandRect = true;
                 commandRectX = input.mouseWorldX();
                 commandRectY = input.mouseWorldY();
-            }else if(!checkConfigTap() && selected != null && !tryRepairDerelict(selected)){
+            }else if((touchscreen() || !checkConfigTap()) && selected != null && !tryRepairDerelict(selected)){
                 //only begin shooting if there's no cursor event
-                if(!tryTapPlayer(Core.input.mouseWorld().x, Core.input.mouseWorld().y) && !tileTapped(selected.build) && !player.unit().activelyBuilding() && !droppingItem
+                //a touchscreen answers the building (and the open panel) on the tap - the release -
+                //not on the touch-down that may start a drag of the map: see tap()
+                if(!tryTapPlayer(Core.input.mouseWorld().x, Core.input.mouseWorld().y) && (touchscreen() || !tileTapped(selected.build)) && !player.unit().activelyBuilding() && !droppingItem
                     && !((!settings.getBool("doubletapmine") || selected == prevSelected && Time.timeSinceMillis(selectMillis) < 500) && tryBeginMine(selected)) && !Core.scene.hasKeyboard()){
                     //holding left mouse no longer shoots: autotarget/modules still fire on their own
                 }
@@ -929,6 +943,16 @@ public class DesktopInput extends InputHandler{
         //click: select a single unit (double-clicks no longer select by type)
         if(button == KeyCode.mouseLeft){
             tapCommandUnit();
+
+            //touchscreen (BlueStacks): the building under the finger answers here, on a real tap,
+            //so a drag that starts on a building only moves the map. An order armed on the
+            //tablet owns the tap; a tap on the empty map closes the open panels.
+            Vec2 world = input.mouseWorld(x, y);
+            if(touchscreen() && count < 3 && !isPlacing() && mode == none && selectPlans.isEmpty() && splan == null
+                && selectedCommandUnit(world.x, world.y) == null && !(ui.hudfrag != null && ui.hudfrag.awaitingMapOrder())
+                && (player.dead() || !canTapPlayer(world.x, world.y)) && !checkConfigTap()){
+                tileTapped(tapBuilding(world.x, world.y));
+            }
         }
 
         return super.tap(x, y, count, button);
@@ -953,7 +977,7 @@ public class DesktopInput extends InputHandler{
             if(scene.hasMouse()) return false;
             if(!Core.input.keyDown(Binding.diagonalPlacement)
                 && (player.isBuilder() && isPlacing() && block != null && block.rotate || !selectPlans.isEmpty())) return false;
-            renderer.scaleCamera(wheel);
+            wheelZoomAt(Core.input.mouseX(), Core.input.mouseY(), wheel);
             return true;
         }
     };
@@ -989,17 +1013,36 @@ public class DesktopInput extends InputHandler{
         return false;
     }
 
+    /**
+     * Touchscreen pinch (BlueStacks): zooms at once around the point between the fingers, see
+     * {@link InputHandler#pinch}. The mouse wheel zooms through Binding.zoom in update().
+     */
     @Override
-    public boolean zoom(float initialDistance, float distance){
-        //touchscreen pinch: the mouse wheel zooms through Binding.zoom in update()
-        if(!touchscreen() || state.isMenu() || scene.hasDialog() || locked() || initialDistance <= 0f) return false;
-        if(lastZoom < 0f){
-            lastZoom = renderer.getScale();
-        }
-        renderer.setScale(distance / initialDistance * lastZoom);
+    public boolean pinch(Vec2 initialPointer1, Vec2 initialPointer2, Vec2 pointer1, Vec2 pointer2){
+        if(!touchscreen() || state.isMenu() || scene.hasDialog() || locked()) return false;
         //a pinch must not turn into a selection rectangle or a camera drag
         commandRect = false;
+        if(!super.pinch(initialPointer1, initialPointer2, pointer1, pointer2)) return false;
+        panning = true;
         return true;
+    }
+
+    @Override
+    public boolean zoom(float initialDistance, float distance){
+        return false;
+    }
+
+    /**
+     * One wheel notch towards the cursor, applied at once. Zooming at a point away from the
+     * middle detaches the camera from the ship there (like a drag); moving with the keys
+     * follows the ship again.
+     */
+    private void wheelZoomAt(float screenX, float screenY, float amount){
+        zoomStepAt(screenX, screenY, amount);
+        if(Math.abs(screenX - Core.graphics.getWidth() / 2f) > 2f || Math.abs(screenY - Core.graphics.getHeight() / 2f) > 2f){
+            panning = true;
+            spectating = null;
+        }
     }
 
     @Override
@@ -1011,6 +1054,8 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public boolean touchDown(float x, float y, int pointer, KeyCode button){
+        //stops a glide and restarts the 1:1 drag measure, even for a touch that lands on the hud
+        super.touchDown(x, y, pointer, button);
         //a second finger is a pinch, never a wheel notch
         wheelSwipe = touchscreen() && pointer == 0 && !Core.input.isTouched(1);
         wheelSwipeDy = 0f;
@@ -1030,6 +1075,10 @@ public class DesktopInput extends InputHandler{
 
     @Override
     public boolean pan(float x, float y, float deltaX, float deltaY){
+        //1:1 from the touch-down point, measured before any early return so a drag never jumps
+        Vec2 drag = dragDelta(x, y, deltaX, deltaY, panDelta);
+        deltaX = drag.x;
+        deltaY = drag.y;
         if(Core.scene == null || state.isMenu() || Core.scene.hasDialog() || Core.scene.hasField() || locked()) return false;
         if(!Core.input.keyDown(Binding.select)) return false;
         //a block armed for placement turns the drag into a line, unless the player cannot build at all
@@ -1055,13 +1104,9 @@ public class DesktopInput extends InputHandler{
     }
 
     private void movePan(float deltaX, float deltaY){
-        float scale = Core.camera.width / Core.graphics.getWidth();
-        Core.camera.position.x -= deltaX * scale;
-        Core.camera.position.y -= deltaY * scale;
-        camera.position.clamp(-camera.width / 4f, -camera.height / 4f, world.unitWidth() + camera.width / 4f, world.unitHeight() + camera.height / 4f);
+        dragCamera(deltaX, deltaY);
 
         panning = true;
-        spectating = null;
         player.shooting = false;
     }
 
@@ -1070,7 +1115,7 @@ public class DesktopInput extends InputHandler{
         if(wheelSwipe && wheelSwipeDy != 0f){
             if(Time.timeSinceMillis(wheelSwipeStart) <= wheelSwipeMaxMillis && Math.abs(wheelSwipeDy) >= wheelSwipeMinPixels){
                 //finger up the screen = wheel towards the player = zoom out, as with a desktop wheel
-                renderer.scaleCamera(-Mathf.sign(wheelSwipeDy));
+                wheelZoomAt(x, y, -Mathf.sign(wheelSwipeDy));
             }else{
                 //a slow, perfectly vertical drag is still a drag
                 movePan(0f, wheelSwipeDy);
@@ -1107,6 +1152,12 @@ public class DesktopInput extends InputHandler{
             splan = null;
             selectPlans.clear();
         }
+    }
+
+    @Override
+    public void recentreCamera(){
+        super.recentreCamera();
+        panning = false;
     }
 
     @Override

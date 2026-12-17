@@ -1,5 +1,6 @@
 package orbital.graphics.g3d;
 
+import arc.*;
 import arc.math.geom.*;
 import arc.util.*;
 import orbital.content.*;
@@ -8,6 +9,34 @@ import orbital.type.*;
 
 /** Parameters for rendering a solar system. */
 public class PlanetParams{
+    public @Nullable Vec3 freightFocus;
+    /** World shown alone, for the menu that inspects it. */
+    public @Nullable Planet previewDestination;
+    /** Both ends of a trip: always drawn, and the near one in full detail. */
+    public transient @Nullable Planet tripNear, tripFar;
+    /** Draws more objects into the scene, before the bloom. */
+    public transient @Nullable Runnable foreground;
+
+    boolean draws(Planet body){
+        if(previewDestination != null) return body == previewDestination;
+        return body.visible() || leadsTo(body, tripNear) || leadsTo(body, tripFar);
+    }
+
+    private static boolean leadsTo(Planet body, @Nullable Planet target){
+        for(Planet p = target; p != null; p = p.parent){
+            if(p == body) return true;
+        }
+        return false;
+    }
+
+    /** @return whether this world fills the view and deserves its detailed surface. */
+    boolean inspects(Planet body){
+        return tripNear != null ? tripNear == body : previewDestination == body || (!systemView && planet == body);
+    }
+
+    boolean drawsAir(){
+        return alwaysDrawAtmosphere || Core.settings.getBool("atmosphere");
+    }
     /** If true, the camera frames the whole solar system from above instead of a planet. */
     public boolean systemView = false;
     /** Base camera distance used only while in system view. */
