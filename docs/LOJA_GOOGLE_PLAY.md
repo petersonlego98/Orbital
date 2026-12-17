@@ -18,8 +18,9 @@ As mídias são grandes e ficam fora do git, em `reports/play_store_2026-12-17/`
 | Capturas brutas | `screenshots_raw/` e `video_raw/` | 1600x900 (BlueStacks) |
 | Textos | `DESCRICAO_PLAY_STORE.md` (cópia abaixo) | — |
 
-A Play só aceita vídeo por link do YouTube: publique o trailer 16:9 no YouTube e
-cole o link no Play Console.
+A Play só aceita vídeo por link do YouTube. O trailer 16:9 está em
+https://www.youtube.com/watch?v=z3dBfB8PyFU e foi colocado no campo "Vídeo" da
+página padrão (pt-BR; o en-US herda o mesmo link) em 17/12/2026.
 
 ### Ordem das screenshots
 
@@ -99,12 +100,11 @@ Orbital é um jogo de estratégia, automação e combate espacial. Você começa
 ⚔️ BATALHA REAL
 • De 1 a 8 jogadores, cada um com uma única nave em sua própria região.
 • Os módulos ficam espalhados pelo setor: recolha, equipe e seja o último sobrevivente.
-• Jogue contra bots ou crie uma sala online e chame seus amigos pelo código.
+• Enfrente bots em partidas rápidas, com até 8 participantes.
 
 ⏳ PROGRESSO MESMO LONGE DO JOGO
 • Seus setores continuam produzindo enquanto você está fora, e as melhorias de módulos terminam no tempo certo.
 • Notificação no Android quando uma melhoria fica pronta.
-• Lista de amigos com chat.
 
 ☁️ GOOGLE PLAY GAMES
 • Conquistas e salvamento na nuvem da campanha, do inventário e dos desbloqueios.
@@ -160,12 +160,11 @@ Orbital is a strategy, automation and space combat game. You start with a single
 ⚔️ BATTLE ROYALE
 • 1 to 8 players, each with a single ship in their own region.
 • Modules are scattered across the sector: grab them, equip them and be the last one standing.
-• Play against bots or open an online room and invite friends with a code.
+• Take on bots in quick matches with up to 8 participants.
 
 ⏳ PROGRESS WHILE YOU'RE AWAY
 • Your sectors keep producing while you're away, and module upgrades finish on time.
 • Android notification when an upgrade is ready.
-• Friends list with chat.
 
 ☁️ GOOGLE PLAY GAMES
 • Achievements and cloud save for your campaign, inventory and unlocks.
@@ -211,7 +210,7 @@ Download now, build your first colony and take command of the orbit!
   - Se alguma não aparecer exatamente assim no Console, use a mais próxima (ex.: "Espaço", "Gerenciamento de recursos", "Offline").
 - **Classificação indicativa (questionário IARC):**
   - Violência: combate entre naves e robôs, sem sangue nem humanos realistas — tende a Livre / 10+ (PEGI 7, ESRB E10+).
-  - Interação entre usuários: **sim** — lista de amigos com chat de texto (e botão de voz) e salas online da Batalha Real. Responda "Sim" para "usuários interagem/trocam mensagens".
+  - Interação entre usuários: **não** na página atual: a descrição não cita chat, amigos nem salas online, porque o build de release (CI) sai sem as flags `orbital.service.*`. Se esses recursos forem ligados no release, volte a citá-los e responda "Sim".
   - Sem compras no app, sem anúncios, sem jogos de azar, sem compartilhamento de localização.
 - **Anúncios:** marcar "Não contém anúncios" (nenhum SDK de anúncios ou faturamento no `android/`).
 
@@ -229,7 +228,7 @@ Download now, build your first colony and take command of the orbit!
 
 **Deixado de fora ou a conferir**
 - **Idiomas:** existem ~34 arquivos `bundle_*.properties`, mas os herdados não têm os textos novos (ex.: `bundle_es` e `bundle_pt_PT` não têm nenhuma chave `portal.`). Por isso a descrição promete só português e inglês.
-- **Online:** as salas da Batalha Real e o chat dependem dos serviços EOS/Cloudflare/Supabase, que só entram no build com as flags `orbital.service.*` (ativas no `local.properties` desta máquina). Se o AAB publicado for gerado sem elas, remova a linha "crie uma sala online…" e "Lista de amigos com chat" e responda "Não" à interação entre usuários.
+- **Online:** as salas da Batalha Real e o chat dependem dos serviços EOS/Cloudflare/Supabase, que só entram no build com as flags `orbital.service.*`. O workflow `release-aab.yml` não as liga e a Segurança dos dados declara que o app não coleta dados, por isso a descrição de 17/12/2026 não menciona salas online, lista de amigos nem chat. Ao ligar esses serviços no release, atualize a descrição e a Segurança dos dados juntas.
 - **Ordem de liberação dos planetas:** as fontes divergem (o bundle diz Krios e Gier ao construir, Lúmen no nível 2 e Gargântua no nível 3; o commit cita Gier no nível 2). O texto só lista os destinos, sem os níveis.
 - **Crédito ao Mindustry:** não está na descrição porque a regra da Play desaconselha citar outros jogos; o crédito GPLv3 aparece dentro do jogo (`menu.attribution.*`). Se quiser, acrescente no fim: "Projeto independente derivado de código aberto GPLv3; código-fonte disponível no GitHub."
 - Não foram mencionados: Windows/PC, editor de mapas, mods, multiplayer LAN, Serpulo/Erekir (campanhas desativadas) nem os números exatos de FPS dos testes.
