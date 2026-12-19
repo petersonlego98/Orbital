@@ -76,7 +76,7 @@ public class SpaceBattleDialog extends BaseDialog{
 
             @Override
             public boolean scrolled(InputEvent event, float x, float y, float amountX, float amountY){
-                scene3d.distance = Mathf.clamp(scene3d.distance + amountY * 3f, 18f, 70f);
+                scene3d.distance = Mathf.clamp(scene3d.distance + amountY * 3f, 18f, 160f);
                 return true;
             }
         });

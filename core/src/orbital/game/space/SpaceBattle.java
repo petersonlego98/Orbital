@@ -13,7 +13,8 @@ import arc.util.*;
  * Distances are in arena units (the Oct is {@link Kind#oct}.size long) and time in seconds.
  */
 public class SpaceBattle{
-    public static final float arenaRadius = 70f, ceiling = 14f, portalZ = 52f, portalRadius = 6f;
+    /** The playable battlefield now spans the whole celestial field, with every body inside it. */
+    public static final float arenaRadius = 1400f, ceiling = 360f, portalZ = 52f, portalRadius = 6f;
     public static final float artifactRadius = 5f, artifactRange = 12f, artifactHeal = 30f;
     public static final int totalWaves = 5;
     /** Ice moonlet that refills the propellant burnt by boosting. */
@@ -26,7 +27,8 @@ public class SpaceBattle{
     private static final float waveDelay = 4f, playerSpeed = 18f, playerAccel = 30f;
     private static final float shieldDelay = 4f, shieldRegen = 45f;
     private static final float boostScale = 1.9f, boostCost = 28f, fuelRegen = 2.5f, iceRegen = 40f;
-    private static final int rockCount = 16;
+    private static final int rockCount = 32;
+    private static final float beltRadius = 300f;
 
     public enum State{fighting, won, lost}
 
@@ -136,6 +138,12 @@ public class SpaceBattle{
         public float radius, spin;
     }
 
+    /** Solid celestial body of the expanded battlefield, filled in by the renderer's layout. */
+    public static class Body{
+        public final Vec3 pos = new Vec3();
+        public float radius;
+    }
+
     public enum Cue{
         shootMalign, shootForeshadow, shootDisperse, shootSwarmer, shootSegment, enemyShoot, enemyMissile, impact, rockHit,
         hit, hullHit, shieldDown, shieldUp, arrive, kill, bossKill, wave, bossWave, storm, won, lost
@@ -151,6 +159,7 @@ public class SpaceBattle{
     public final Seq<Ship> enemies = new Seq<>();
     public final Seq<Shot> shots = new Seq<>();
     public final Seq<Rock> rocks = new Seq<>();
+    public final Seq<Body> bodies = new Seq<>();
     public final Seq<Effect> effects = new Seq<>();
     public static final float maxShield = 400f;
 
@@ -181,10 +190,11 @@ public class SpaceBattle{
 
     /** Scatters the asteroid belt between the artifact and the border, clear of everything that matters. */
     private void createBelt(){
-        for(int attempt = 0; attempt < 400 && rocks.size < rockCount; attempt++){
+        for(int attempt = 0; attempt < 1200 && rocks.size < rockCount; attempt++){
+            int index = rocks.size;
             Rock rock = new Rock();
-            float angle = rand.random(360f), dst = rand.random(24f, arenaRadius - 10f);
-            rock.radius = rand.random(2.2f, 5f);
+            float angle = rand.random(360f), dst = rand.random(24f, index < 16 ? 80f : beltRadius);
+            rock.radius = rand.random(2.2f, index < 16 ? 5f : 8f);
             rock.pos.set(Mathf.cosDeg(angle) * dst, rand.random(-7f, 7f), Mathf.sinDeg(angle) * dst);
             rock.axis.set(rand.range(1f), 1f, rand.range(1f)).nor();
             rock.spin = rand.range(12f);
@@ -301,11 +311,17 @@ public class SpaceBattle{
         wave++;
         waveTimer = waveDelay;
         int drones = 2 + wave * 2, bosses = wave == totalWaves ? 2 : wave == 3 ? 1 : 0;
-        //waves arrive from the far side of the arena, away from the portal
+        //waves arrive from beyond the player wherever the battle happens in the universe
         for(int i = 0; i < drones + bosses; i++){
             Ship ship = new Ship(i < bosses ? Kind.brood : Kind.drone);
-            float angle = rand.random(-70f, 70f);
-            ship.pos.set(Mathf.sinDeg(angle) * arenaRadius, rand.random(-ceiling, ceiling), -Mathf.cosDeg(angle) * arenaRadius);
+            float angle = rand.random(360f), dst = rand.random(55f, 90f);
+            float x = player.pos.x + Mathf.cosDeg(angle) * dst, z = player.pos.z + Mathf.sinDeg(angle) * dst;
+            float flat = Mathf.len(x, z);
+            if(flat > arenaRadius - 3f){
+                x *= (arenaRadius - 3f) / flat;
+                z *= (arenaRadius - 3f) / flat;
+            }
+            ship.pos.set(x, Mathf.clamp(player.pos.y + rand.random(-7f, 7f), -ceiling, ceiling), z);
             ship.phase = rand.random(360f);
             ship.cooldown = rand.random(1f, 2.5f);
             ship.missileCooldown = 4f;
@@ -593,6 +609,7 @@ public class SpaceBattle{
         pushOut(ship, 0f, 0f, 0f, artifactRadius);
         pushOut(ship, iceX, 0f, iceZ, iceRadius);
         for(Rock rock : rocks) pushOut(ship, rock.pos.x, rock.pos.y, rock.pos.z, rock.radius);
+        for(Body body : bodies) pushOut(ship, body.pos.x, body.pos.y, body.pos.z, body.radius);
     }
 
     private void pushOut(Ship ship, float x, float y, float z, float radius){

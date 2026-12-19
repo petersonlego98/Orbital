@@ -99,6 +99,33 @@ public class SpaceBattleTest{
     }
 
     @Test
+    void wavesFollowThePlayerAcrossExpandedArena(){
+        SpaceBattle battle = new SpaceBattle(4);
+        battle.player.pos.set(SpaceBattle.arenaRadius - 20f, SpaceBattle.ceiling * 0.4f, 0f);
+        for(int i = 0; i < 60 * 4 && battle.enemies.isEmpty(); i++) battle.update(frame);
+        assertFalse(battle.enemies.isEmpty(), "wave never arrived far from the portal");
+        for(Ship enemy : battle.enemies){
+            assertTrue(enemy.pos.dst(battle.player.pos) < 140f, "enemy spawned far from the player: " + enemy.pos.dst(battle.player.pos));
+            assertTrue(Mathf.len(enemy.pos.x, enemy.pos.z) <= SpaceBattle.arenaRadius + 0.1f, "enemy spawned outside the arena");
+            assertTrue(Math.abs(enemy.pos.y) <= SpaceBattle.ceiling + 0.1f, "enemy spawned above the ceiling");
+        }
+    }
+
+    @Test
+    void celestialBodiesPushShipsOut(){
+        SpaceBattle battle = new SpaceBattle(9);
+        Body body = new Body();
+        body.pos.set(80f, 10f, 0f);
+        body.radius = 12f;
+        battle.bodies.add(body);
+        battle.player.pos.set(84f, 10f, 0f);
+        battle.player.vel.setZero();
+        battle.update(frame);
+        float distance = battle.player.pos.dst(body.pos);
+        assertTrue(distance >= body.radius + battle.player.kind.radius() - 0.1f, "ship stayed inside celestial body: " + distance);
+    }
+
+    @Test
     void stormsAreAnnouncedAndEnd(){
         SpaceBattle battle = new SpaceBattle(5);
         boolean warned = false, stormed = false, cleared = false;
