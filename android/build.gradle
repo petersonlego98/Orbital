@@ -28,7 +28,8 @@ if(localPropsFile.exists()){
 //local.properties is a Java properties file: backslashes are escapes. The Groovy Properties
 //reader already unescapes them, so values here are ready to use.
 def localValue = { key -> localProps.getProperty(key, "").trim() }
-def localFlag = { key -> Boolean.toString(localValue(key).equalsIgnoreCase("true")) }
+//-PorbitalServicesOff=true builds a public artifact without external service endpoints/credentials.
+def localFlag = { key -> Boolean.toString(!project.hasProperty("orbitalServicesOff") && localValue(key).equalsIgnoreCase("true")) }
 //resValue takes the raw string; AGP writes it into the generated XML. Quoting here would
 //leave literal quote characters inside getString().
 def serviceValue = { service, key, fallback ->

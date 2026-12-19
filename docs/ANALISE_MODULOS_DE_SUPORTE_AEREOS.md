@@ -847,7 +847,7 @@ Conferi também que `DorsalVisual.class`, `Weapon.class`, `TurretWeapon.class` e
 
 ### 16.5 Pendências e limites
 
-- **Revisão visual em jogo não foi feita por mim**: não abri GUI. Péterson precisa reabrir `D:\Projetos\Orbital\deploy\windows64\Orbital\Orbital.exe` para conferir a proporção.
+- **Revisão visual em jogo não foi feita por mim**: não abri GUI. Péterson precisa reabrir `deploy\windows64\Orbital\Orbital.exe` para conferir a proporção.
 - Loadouts de suporte continuam **somente na sessão** (sem save/sync), por decisão de escopo da fase 2.
 - Balanceamento de gameplay, absorção de projéteis pelo escudo e autoria/licença da key-art fornecida seguem em aberto.
 - Nenhum commit foi criado. `build.gradle`, `settings.gradle`, `android/` e `settings.ini` são alterações alheias a este trabalho e foram deixadas intactas.

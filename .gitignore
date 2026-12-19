@@ -74,6 +74,7 @@ core/assets/sprites/block_colors.png
 *.war
 *.ear
 hs_err_pid*
+replay_pid*.log
 crash-report-*
 
 ## Robovm

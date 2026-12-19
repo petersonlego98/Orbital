@@ -62,3 +62,4 @@ Depois disso, o próximo build é mais lento (recompila tudo), mas volta a um es
 2. Depois de vários builds seguidos: limpeza completa.
 3. Sempre gerar o APK com `--no-daemon`.
 4. Ao final, confirmar com `git status` que só os arquivos de código pretendidos mudaram — diretórios `build/` são gerados e não devem virar commit.
+5. Antes de empacotar APK/AAB, remover de `core/assets/` logs de crash (`hs_err_pid*.log`, `replay_pid*.log`) e a pasta local `core/assets/config/`; eles são gerados por execuções locais e não devem entrar em artefatos públicos.

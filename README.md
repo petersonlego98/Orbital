@@ -12,27 +12,24 @@ expedições de combate e mineração em tempo real.
 O projeto preserva a base de automação, construção, mapas, mods e multiplayer
 herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias.
 
-> **Estado atual:** protótipo jogável em desenvolvimento. No Windows, a última
-> versão instalável publicada é a **v1.1.0**; no Android, a última versão
-> publicada é a **v1.4.5** (`versionCode` 145). A árvore local de desenvolvimento
-> está na **v1.4.8** (`versionCode` 148, módulo `android`), ainda sem release
-> publicada — veja [docs/RELEASE_NOTES_v1.4.8.md](docs/RELEASE_NOTES_v1.4.8.md).
-> Mecânicas, conteúdo e balanceamento podem mudar sem aviso, e a build **pode
-> conter bugs**.
+> **Estado atual:** protótipo jogável em desenvolvimento. A versão publicada
+> mais recente é a **v2.0.1** para Windows e Android (`versionCode` 201) — veja
+> [docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md). Mecânicas,
+> conteúdo e balanceamento podem mudar sem aviso, e a build **pode conter bugs**.
 
 ---
 
 ## Versões instaláveis
 
-Ambas as plataformas são geradas a partir do mesmo código-fonte, mas a
-numeração de release evolui de forma independente: a última versão Android
-publicada é a **v1.4.5**; a árvore local de desenvolvimento é a **v1.4.8**
-(`versionCode` 148); o instalador Windows publicado mais recente é a **v1.1.0**.
+Ambas as plataformas são geradas a partir do mesmo código-fonte e estão na
+**v2.0.1**: Windows (`Orbital-2.0.1-win64-usuario.zip`) e Android
+(`versionName` 2.0.1 / `versionCode` 201). Notas completas em
+[docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md).
 
-### Windows — `Orbital-1.1.0-win64-usuario.zip`
+### Windows — `Orbital-2.0.1-win64-usuario.zip`
 
-O release **[v1.1.0](https://github.com/petersonlego98/Orbital/releases/tag/v1.1.0)**
-distribui `Orbital-1.1.0-win64-usuario.zip` com o instalador por usuário, que
+O release **[v2.0.1](https://github.com/petersonlego98/Orbital/releases/tag/v2.0.1)**
+distribui `Orbital-2.0.1-win64-usuario.zip` com o instalador por usuário, que
 **não exige permissão de administrador**, e o JRE 21 embutido.
 
 1. Baixe o zip e confira a integridade com o arquivo `.sha256`.
@@ -45,19 +42,25 @@ A instalação vai para `%LOCALAPPDATA%\Programs\Orbital`, cria o atalho na Áre
 de Trabalho e registra o desinstalador em *Aplicativos e recursos*. O
 `Uninstall.exe` também funciona com duplo clique. Detalhes, limitações e
 validação em [docs/INSTALADOR_SEM_ADMIN.md](docs/INSTALADOR_SEM_ADMIN.md).
+No Windows nativo, os serviços exclusivos do Android (Google Play Games,
+CloudSync autenticado, EOS/lobbies/chat/voz, notificações e compartilhamento de
+texto) continuam indisponíveis; veja
+[docs/PARIDADE_WINDOWS_ANDROID.md](docs/PARIDADE_WINDOWS_ANDROID.md).
 
-### Android — `com.orbital.peterson` (publicada: `versionName` 1.4.5, `versionCode` 145; dev local: 1.4.8 / 148)
+### Android — `com.orbital.peterson` (`versionName` 2.0.1, `versionCode` 201)
 
-O APK é gerado pelo módulo `android`. Detalhes da última publicação:
-[docs/RELEASE_NOTES_v1.4.5.md](docs/RELEASE_NOTES_v1.4.5.md); notas da árvore
-de desenvolvimento atual, ainda não publicada:
-[docs/RELEASE_NOTES_v1.4.8.md](docs/RELEASE_NOTES_v1.4.8.md):
+O APK é gerado pelo módulo `android`. Notas da release:
+[docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md).
 
 ```powershell
-.\gradlew.bat :android:assembleDebug
+.\gradlew.bat :android:assembleDebug -PorbitalServicesOff=true
 # saída: android\build\outputs\apk\debug\android-debug.apk
 adb install -r "android\build\outputs\apk\debug\android-debug.apk"
 ```
+
+Use `-PorbitalServicesOff=true` para artefatos públicos sem URLs, IDs ou
+segredo de cliente dos serviços externos; sem a flag, os flags de
+`local.properties` ligam Cloudflare, Supabase e EOS.
 
 Os testes em aparelho são feitos nos dois alvos `adb`: o aparelho por **USB** e o
 aparelho por **Wi-Fi** em `192.168.4.8:5556` (`adb connect 192.168.4.8:5556`). Comandos em
@@ -77,7 +80,8 @@ opcional e não é versionado; veja
 > `orbital.service.eos` em `local.properties` (gitignored). Sem eles, o jogo roda sem
 > requisições a esses serviços e o multiplayer usa TCP/LAN. O Play Games continua ativo para
 > conquistas e para o save do modo Novidades. Veja
-> [docs/PLAY_GAMES_CLOUD_SAVE.md](docs/PLAY_GAMES_CLOUD_SAVE.md).
+> [docs/PLAY_GAMES_CLOUD_SAVE.md](docs/PLAY_GAMES_CLOUD_SAVE.md) e
+> [docs/PARIDADE_WINDOWS_ANDROID.md](docs/PARIDADE_WINDOWS_ANDROID.md).
 
 > Em dispositivos Android **x86/x64** (Chromebook, handhelds x86, emulador), o APK
 > detecta a ABI na inicialização e ativa automaticamente o **layout desktop** já
@@ -392,6 +396,7 @@ Créditos detalhados: [CREDITS.md](CREDITS.md).
 
 - **Repositório do Orbital:** https://github.com/petersonlego98/Orbital
 - **Releases e versão instalável:** https://github.com/petersonlego98/Orbital/releases
+- **Release v2.0.1 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.0.1
 - **Release v1.1.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.1.0
 - **Release v1.0.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.0.0
 - **Issues:** https://github.com/petersonlego98/Orbital/issues

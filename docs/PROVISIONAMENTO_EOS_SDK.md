@@ -67,6 +67,11 @@ chave (por exemplo o do CI, que não tem `local.properties`) sai com o EOS desli
 No Android debug, um arquivo no armazenamento privado do app, fora do backup, substitui o
 valor embutido. A versão de release não lê esse arquivo.
 
+Para gerar um artefato público sem nenhum valor de `local.properties` (URLs, IDs e segredo
+do EOS), passe `-PorbitalServicesOff=true` ao Gradle, por exemplo:
+`.\gradlew.bat :android:assembleDebug -PorbitalServicesOff=true` ou
+`.\gradlew.bat :android:bundleRelease -PorbitalServicesOff=true`.
+
 ### Provisionar o cliente de jogo no Moto G34
 
 1. Use o `ClientSecret` do mesmo cliente associado a `orbital.eos.clientId` em
