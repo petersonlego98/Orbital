@@ -15,11 +15,8 @@ import static orbital.Vars.*;
  * Main menu "tap here" highlights, built on {@link ClickTutorial}: where to tap to reach the two
  * guided flows that already exist.
  * <ol>
- *     <li>{@link #battleId}: the Battle Royale button, while {@link BattleRoyaleTutorial#setupId}
- *     was never seen.</li>
- *     <li>{@link #starmapId}: the Star Map button, while {@link StarMapTutorial#id} was never seen and
- *     the player has no base on Quatia. Only on a later visit to the menu than the one where the
- *     first highlight ended.</li>
+ *     <li>Guide new pilots to the Star Map first.</li>
+ *     <li>Battle Royale stays accessible and can be highlighted on a later visit.</li>
  * </ol>
  * Mobile: one step on the button of the grid. Desktop: "Jogar", then the item of its submenu.
  * Shown only while the menu is what the player looks at (no dialog, no loading screen); covered,
@@ -168,12 +165,12 @@ public final class MenuTutorial{
     }
 
     /** @return the highlight to show now, or null when none is due. */
-    private static @Nullable String pick(){
-        if(!ClickTutorial.seen(battleId) && !ClickTutorial.seen(BattleRoyaleTutorial.setupId)){
-            return battleId;
-        }
+    static @Nullable String pick(){
         if(!ClickTutorial.seen(starmapId) && !ClickTutorial.seen(StarMapTutorial.id) && !hasQuatiaBase()){
             return starmapId;
+        }
+        if(!ClickTutorial.seen(battleId) && !ClickTutorial.seen(BattleRoyaleTutorial.setupId)){
+            return battleId;
         }
         return null;
     }

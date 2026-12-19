@@ -1,83 +1,66 @@
 package orbital.ui.dialogs;
 
-import arc.graphics.*;
-import arc.scene.ui.*;
+import arc.*;
+import arc.graphics.Color;
+import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.*;
-import arc.util.*;
-import orbital.core.*;
+import arc.util.Align;
+import orbital.core.UI;
 import orbital.game.*;
-import orbital.graphics.*;
+import orbital.graphics.Pal;
 import orbital.type.*;
-import orbital.ui.*;
+import orbital.ui.Styles;
 
 import static orbital.Vars.*;
 
-/** Report shown once after launch when offline work completed while the game was closed. */
+/** A read-only summary of the offline pass. Only the map button changes screens. */
 public class OfflineReturnDialog extends BaseDialog{
-    private final Label summary = new Label("", Styles.outlineLabel);
-    private final Label capNote = new Label("", Styles.outlineLabel);
-    private final Table producedItems = new Table();
-
     public OfflineReturnDialog(){
-        super("Bem-vindo de volta, comandante!");
+        super("@offline.title");
         addCloseButton();
-
-        Table in = new Table();
-        in.margin(12f).top();
-        //left-aligned wrapped labels inside centered cells: center-aligned wrapped
-        //labels get their words spread across the full width by the label layout
-        in.add("Sua colônia evoluiu enquanto você esteve fora!")
-            .width(520f).wrap().align(Align.left).center();
-        in.row();
-        in.add(summary).width(520f).wrap().padTop(14f).align(Align.left).center();
-        in.row();
-        in.add(capNote).width(520f).wrap().padTop(4f).align(Align.left).center();
-        in.row();
-        in.table(Styles.black6, t -> {
-            t.margin(10f).left();
-            t.add("Produção das colônias").color(Pal.accent).left();
-            t.row();
-            t.add(producedItems).left().padTop(6f);
-        }).width(520f).padTop(14f).left();
-
-        ScrollPane pane = new ScrollPane(in);
-        pane.setFadeScrollBars(false);
-        cont.add(pane).grow();
     }
 
-    /** Fills the report from the last offline pass and shows the dialog. */
     public void display(OfflineProgression.Report report){
-        summary.setText("Ausente por " + formatDuration(report.absentMillis)
-            + " — creditado: " + formatDuration(report.creditedMillis)
-            + "\nArtefatos pesquisados: " + report.artifactsCompleted
-            + "\nUpgrades de módulo concluídos: " + report.moduleUpgradesCompleted);
-        capNote.setText(report.creditedMillis < report.absentMillis
-            ? "Produção limitada ao teto offline atual. Suba o nível dos módulos para aumentar o teto."
-            : "Todo o tempo ausente foi creditado.");
-
-        producedItems.clear();
-        producedItems.top().left();
-        if(report.itemsProduced.total <= 0){
-            producedItems.add("Nada foi produzido desta vez.").color(Color.lightGray).left();
-        }else{
-            int i = 0;
-            for(ItemStack stack : report.itemsProduced){
-                //each pair is its own cell: putting icons and amounts directly in the same
-                //table let the fixed-width report squeeze the cells and overlap the numbers
-                Table entry = new Table();
-                entry.image(stack.item.uiIcon).size(28f).padRight(4f);
-                entry.add(UI.formatAmount(stack.amount)).color(Color.lightGray);
-                producedItems.add(entry).padRight(10f);
-                if(++i % 4 == 0) producedItems.row();
-            }
+        cont.clear();
+        float width = Math.min(560f, Core.graphics.getWidth() / Scl.scl() - 54f);
+        Table body = new Table();
+        body.top().left().defaults().left().padBottom(8f);
+        body.add(Core.bundle.format("offline.time", duration(report.absentMillis), duration(report.creditedMillis)))
+            .width(width).wrap().row();
+        if(report.creditedMillis < report.absentMillis){
+            body.add("@offline.limit").color(Color.lightGray).width(width).wrap().row();
         }
+        if(!report.fullStocks.isEmpty()){
+            OfflineStockPanel.add(body, report.fullStocks, width, this::hide);
+        }
+        if(report.artifactsCompleted + report.moduleUpgradesCompleted > 0){
+            body.add(Core.bundle.format("offline.completed", report.artifactsCompleted, report.moduleUpgradesCompleted))
+                .width(width).wrap().row();
+        }
+        body.add("@offline.production").color(Pal.accent).row();
+        if(report.itemsProduced.total == 0){
+            body.add("@offline.none").color(Color.lightGray).width(width).wrap().row();
+        }
+        for(ItemStack stack : report.itemsProduced){
+            body.table(Styles.black6, row -> {
+                row.margin(8f);
+                row.image(stack.item.uiIcon).size(32f).padRight(10f);
+                row.add(stack.item.localizedName).wrap().growX().labelAlign(Align.left);
+                row.add("+" + UI.formatAmount(stack.amount)).color(Pal.accent).padLeft(6f);
+            }).width(width).row();
+        }
+        ScrollPane pane = new ScrollPane(body);
+        pane.setScrollingDisabled(true, false);
+        pane.setFadeScrollBars(false);
+        cont.add(pane).growY().width(width + 18f);
         show();
+        Events.fire(EventType.FunnelEvent.offlineReport);
     }
 
-    private static String formatDuration(long millis){
+    private static String duration(long millis){
+        if(millis < 60_000L) return millis / 1000L + "s";
         long hours = millis / 3_600_000L;
         long minutes = (millis % 3_600_000L) / 60_000L;
-        if(hours >= 24L) return (hours / 24L) + "d " + (hours % 24L) + "h";
-        return hours > 0L ? hours + "h " + minutes + "min" : Math.max(1L, minutes) + "min";
+        return (hours > 0 ? hours + "h " : "") + minutes + "min";
     }
 }

@@ -61,10 +61,17 @@ public class VoyageScene{
         view.foreground = this::drawTraveller;
     }
 
-    /** Frees the landscape; the models stay for the next trip. */
+    /** Free per-trip GPU resources. Models and the planet renderer are shared. */
     public void dispose(){
         if(ground != null) ground.dispose();
         ground = null;
+        if(fx != null){
+            fx.dispose();
+            fx = null;
+            var probe = orbital.diagnostics.StabilityProbe.active;
+            if(probe != null) probe.released++;
+        }
+        from = null;
         lastPhase = null;
     }
 
@@ -82,8 +89,14 @@ public class VoyageScene{
      * @param delta seconds since the last frame; 0 while paused
      */
     public void render(Phase phase, float t, float delta){
+        // A dialog may still draw during its closing animation after hidden() ran.
+        if(from == null) return;
+        var probe = orbital.diagnostics.StabilityProbe.active;
+        long started = probe == null ? 0 : System.nanoTime();
+        boolean transition = lastPhase != phase;
         if(fx == null){
             fx = new Fx3D();
+            if(probe != null) probe.opened++;
             for(String name : new String[]{"cargo", "pad", "depot"}) Models3D.voyage(name);
         }
         //the light quality is the same choice the player made for the battle in space
@@ -114,6 +127,11 @@ public class VoyageScene{
         if(delta > 0f) sounds(phase, t);
         lastPhase = phase;
         last = t;
+        if(probe != null){
+            long elapsed = System.nanoTime() - started;
+            probe.scene.record(elapsed);
+            if(transition) probe.transition.record(elapsed);
+        }
 
         //each act opens and closes behind a cloud, or in the dark where there is no air
         if(curtain > 0.003f){

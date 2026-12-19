@@ -219,6 +219,12 @@ public class SettingsMenuDialog extends BaseDialog{
             t.row();
 
             t.button("@settings.clearplanetdata", Icon.trash, style, () -> planetDataDialog.show()).marginLeft(4).row();
+            t.button("@setting.localfunnel.name", Icon.info, style, () -> {
+                BaseDialog report = new BaseDialog("@setting.localfunnel.name");
+                report.cont.pane(p -> p.add(orbital.game.metrics.FunnelTracker.report()).left()).grow();
+                report.addCloseButton();
+                report.show();
+            }).marginLeft(4).row();
 
             t.button("@settings.clearsaves", Icon.trash, style, () -> {
                 ui.showConfirm("@confirm", "@settings.clearsaves.confirm", () -> {
@@ -726,11 +732,13 @@ public class SettingsMenuDialog extends BaseDialog{
         game.checkPref("blockreplace", true);
         game.checkPref("conveyorpathfinding", true);
         game.checkPref("hints", true);
+        game.checkPref("localfunnel", false, enabled -> orbital.game.metrics.FunnelTracker.open());
         game.pref(new SettingsTable.Setting("tutorialreplay"){
             @Override
             public void add(SettingsTable table){
                 table.button(this.title, Icon.refresh, () -> {
                     orbital.ui.MenuTutorial.replayAll();
+                    ui.hints.replayCampaignGuidance();
                     ui.showInfoFade("@setting.tutorialreplay.done");
                 }).size(280f, 54f).left().padTop(6f);
                 table.row();

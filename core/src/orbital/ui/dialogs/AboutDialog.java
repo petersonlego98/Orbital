@@ -47,6 +47,9 @@ public class AboutDialog extends BaseDialog{
         in.add(Version.combined()).color(OrbitalTheme.silver).left().padBottom(6f).row();
         body(in, "about.game.text", w);
 
+        in.button("@founder.preview", Icon.star, Styles.flatt, () -> new FounderDialog().show())
+            .width(w).height(54f).row();
+
         section(in, "about.section.community", w);
         addLink(in, "about.links.discord", Icon.discord, discordURL);
 

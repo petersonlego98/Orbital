@@ -169,10 +169,11 @@ public class UI implements ApplicationListener, Loadable{
         PerfCounter.ui.begin();
 
         //Orbital: real-time expedition deadline; this must run even while the game is paused
-        OfflineProgression.processOnce();
-        if(!state.isGame()){
+        OfflineProgression.updateCursor();
+        if(state.isMenu() && offlineReturn != null && !WelcomeFragment.showing()
+            && (Core.scene.getDialog() == null || Core.scene.getDialog() == planet)){
             var offlineReport = OfflineProgression.takePendingReport();
-            if(offlineReport != null && offlineReturn != null) offlineReturn.display(offlineReport);
+            if(offlineReport != null) offlineReturn.display(offlineReport);
         }
         ExpeditionClock.update();
 

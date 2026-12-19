@@ -52,6 +52,10 @@ public class InterplanetaryDrill extends PlanetDrill{
         lightColor = Pal.accent;
     }
 
+    public int restoration(int level){
+        return rechargeAmount * Math.max(1, level) + DrillMilestones.bonus(level);
+    }
+
     public class InterplanetaryDrillBuild extends PlanetDrillBuild{
         public float heat;
         public float rechargeTimer;
@@ -95,7 +99,7 @@ public class InterplanetaryDrill extends PlanetDrill{
         @Override
         public int revealValue(Item item){
             //what one recharge cycle adds per deposit tile at this level
-            return rechargeAmount * Math.max(1, level);
+            return restoration(level);
         }
 
         @Override
@@ -154,7 +158,7 @@ public class InterplanetaryDrill extends PlanetDrill{
          */
         public int rechargeNearby(){
             int rad = rechargeRadius;
-            int amount = rechargeAmount * Math.max(1, level);
+            int amount = restoration(level);
             int restored = 0;
             for(int x = tileX() - rad; x <= tileX() + rad; x++){
                 for(int y = tileY() - rad; y <= tileY() + rad; y++){
@@ -215,6 +219,8 @@ public class InterplanetaryDrill extends PlanetDrill{
                 }
             }
             Draw.reset();
+
+            DrillMilestones.draw(x, y, level);
 
             //counter-rotating squares and orbiting arrow ring, like the old accelerator
             if(heat < 0.0001f) return;

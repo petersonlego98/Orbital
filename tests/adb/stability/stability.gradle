@@ -1,0 +1,36 @@
+gradle.beforeProject { p ->
+ if(p.name in ['core','annotations']) p.layout.buildDirectory.set(p.file('build-stability-p9'))
+ if(p.name == 'android'){
+  p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build/preview-p10' : 'build-stability-p9'))
+  p.pluginManager.withPlugin('com.android.application'){
+   p.androidComponents.finalizeDsl { d ->
+    d.buildTypes.debug.applicationIdSuffix = p.hasProperty('founderProbe') ? '.foundertest' : '.stabilitytest'
+    d.defaultConfig.ndk.abiFilters.add('x86_64')
+    d.sourceSets.main.java.setSrcDirs([p.file(p.hasProperty('founderProbe') ? 'build/founder-probe' : 'build/stability-p9-probe')])
+    d.sourceSets.main.jniLibs.srcDir(p.file('build/funnel-prebuilt'))
+   }
+  }
+  p.tasks.configureEach { t ->
+   if(t.name =~ /(?i)(CMake|externalNativeBuild)/) t.enabled = false
+  }
+ }
+}
+
+gradle.beforeProject { p ->
+ if(p.name == 'desktop') p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9'))
+ if(p.name == 'tests'){
+  p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9'))
+  if(p.hasProperty('founderProbe')){
+   p.tasks.withType(Test).configureEach {
+    binaryResultsDirectory.set(p.layout.buildDirectory.dir('billing-results/binary'))
+    reports.junitXml.outputLocation.set(p.layout.buildDirectory.dir('billing-results/xml'))
+    reports.html.outputLocation.set(p.layout.buildDirectory.dir('billing-results/html'))
+   }
+  }
+ }
+}
+gradle.projectsEvaluated {
+ gradle.rootProject.project(':tests').tasks.test {
+  include '**/VoyageGeometryTest.class','**/MapPreviewStabilityTest.class','**/StabilityProbeTest.class','**/LocalContractTest.class','**/EvolutionBatchTest.class','**/KriosAccessTest.class','**/PlanetDrillTest.class','**/OfflineProgressionTest.class','**/OfflineStorageTest.class','**/FreightRecoveryTest.class','**/CampaignTutorialTest.class','**/CampaignFunnelTest.class','**/QuatiaMilestonesTest.class','**/ColonyNetworkTest.class','**/CampaignCloudTest.class','**/FreightTripTest.class','**/GlobalInventoryTest.class','**/BuildingLevelSystemTest.class'
+ }
+}

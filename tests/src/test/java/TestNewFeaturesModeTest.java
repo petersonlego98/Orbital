@@ -39,6 +39,13 @@ public class TestNewFeaturesModeTest{
     }
 
     @Test
+    void musicPlayerIsExclusiveToTheLargeMonitor(){
+        assertTrue(((LogicDisplay)Blocks.largeLogicDisplay).musicPlayer, "the large logic display carries the music player");
+        assertFalse(((LogicDisplay)Blocks.logicDisplay).musicPlayer, "the small logic display must not carry the music player");
+        assertFalse(((LogicDisplay)Blocks.tileLogicDisplay).musicPlayer, "the tile logic display must not carry the music player");
+    }
+
+    @Test
     void rulesUseFiniteResourcesAndKeepTheUnitCap(){
         Rules rules = Gamemode.testFeatures.apply(new Rules());
 

@@ -30,7 +30,7 @@ final class FreightView extends BaseDialog{
         scene.set(source.planet, source, to.planet, to);
 
         Table overlay = new Table();
-        overlay.top().table(Styles.black5, t -> t.label(() -> source.info.freight == trip ? FreightStatus.describe(trip) : "[accent]" + Core.bundle.get("voyage.delivered")).pad(10f)).padTop(14f).row();
+        overlay.top().table(Styles.black5, t -> t.label(() -> source.info.freight == trip ? FreightStatus.describe(source, trip) : "[accent]" + Core.bundle.get("voyage.delivered")).pad(10f)).padTop(14f).row();
         overlay.add().grow().row();
         overlay.add(new Route(source, to, () -> trip.progress(System.currentTimeMillis()))).growX().height(60f).pad(0f, 24f, 6f, 24f).row();
         overlay.button("@back", Icon.left, this::hide).size(200f, 54f).pad(12f);

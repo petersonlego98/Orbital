@@ -161,10 +161,14 @@ abstract class MinerComp implements Itemsc, Posc, Teamc, Rotc, Drawc{
 
                 if(!net.client()){
                     int delivered = Math.min(produced, direct);
+                    int before = delivered > 0 ? core.items.get(item) : 0;
                     if(delivered > 0){
                         Call.transferItemTo(null, item, delivered, mineTile.worldx(), mineTile.worldy(), core);
                     }
                     if(produced > delivered) addItem(item, produced - delivered);
+                    if(state.isCampaign() && !net.active() && player != null && unit == player.unit()){
+                        orbital.ui.QuatiaMilestones.mined(produced, delivered > 0 && core.items.get(item) > before);
+                    }
                 }
                 if(!headless && produced > direct){
                     InputHandler.createItemTransfer(item, produced - direct, mineTile.worldx(), mineTile.worldy(), self(), null);

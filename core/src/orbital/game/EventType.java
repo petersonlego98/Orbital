@@ -17,6 +17,11 @@ import orbital.world.blocks.environment.*;
 import orbital.world.blocks.storage.CoreBlock.*;
 
 public class EventType{
+    public enum FunnelEvent{
+        tutorialStarted, tutorialCompleted, extraction, automation, launch, sent, blocked, delivered,
+        expedition, cargo, offlineReport, offlineSectorOpened, level5, level10, level25, level50, level75, level100, restored, founderPreview, founderInterest
+    }
+
 
     //events that occur very often
     public enum Trigger{

@@ -165,22 +165,22 @@ há como impedir isso por completo — só limitar o dano:
 
 ## Tela de retorno
 
-Ao abrir o jogo (uma vez por sessão, antes do menu utilizável), se o tempo
-ausente creditado for maior que um mínimo, mostrar um resumo — a mesma ideia
-do relatório de expedição:
+Na abertura do processo, o relatório aguarda a saída da tela de boas-vindas. Produção ou armazenamento cheio com produção potencial aparecem a partir de cinco minutos creditados. Conclusões de pesquisas e módulos aparecem mesmo em ausências menores. Exemplo de retorno:
 
 ```
-Bem-vindo de volta, comandante!
-Você ficou ausente por 12 horas (crédito limitado a 8 h).
-
-+800  Petrônio produzido
-+2    Construções concluídas
-+1    Pesquisa concluída
+Retorno às colônias
+Ausência: 12h 0min   •   Tempo de produção: 4h 0min
+Estoques cheios: 1
+Lumen #1   •   Cobre   1000/1000
+Sem espaço para mais 14300 unidades durante a ausência.
+[Ver setor #1 no mapa]
+Recursos armazenados
+Cobre +100
 ```
 
-O relatório é derivado do que foi processado naquele ciclo (`OfflineReport`:
-tempo ausente, tempo creditado, itens creditados, contagem de conclusões) —
-nada de somar de novo a partir do estado final.
+O relatório deriva de uma única passagem de `OfflineStorage.collect`. O total armazenado agrega os setores. A lista de estoques cheios distingue item e setor e ordena pela produção que não coube. O atalho seleciona o primeiro setor no mapa sem executar ações econômicas.
+
+O cursor é atualizado a cada minuto de execução e persistido ao pausar ou sair normalmente. Uma interrupção abrupta pode deixar uma diferença até o último registro salvo. Um recuo do relógio não reduz o cursor. O processamento continua ocorrendo uma vez por processo, sem novo crédito ao apenas voltar do segundo plano.
 
 ## Plano de implementação (por fases)
 

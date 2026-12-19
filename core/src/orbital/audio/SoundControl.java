@@ -31,6 +31,8 @@ public class SoundControl{
     public Seq<Music> bossMusic = Seq.with();
 
     public AudioBus uiBus = new AudioBus();
+    /** Music player exclusive to the large logic display; while it owns a track, automatic music stays silent. */
+    public MonitorMusic monitor;
     /** Platform audio focus (set up by the Android launcher), applied to the buses every frame. */
     public static final AudioFocus focus = new AudioFocus();
 
@@ -63,6 +65,8 @@ public class SoundControl{
 
     /** @param hooks false only for headless tests: no events, no native filter, no bus setup. */
     protected SoundControl(boolean hooks){
+        monitor = new MonitorMusic();
+
         if(!hooks) return;
 
         filter = new BiquadFilter(){{
@@ -106,6 +110,9 @@ public class SoundControl{
             //a track asked for in the previous game must not start in the next one
             pendingOnce = null;
 
+            //the monitor's player belongs to the world that is being left
+            monitor.stop();
+
             //stop all in-game voices
             stopEffects();
 
@@ -126,6 +133,7 @@ public class SoundControl{
     protected void reload(){
         current = null;
         fade = 0f;
+        MonitorMusic.loadExternal();
         ambientMusic = Seq.with(Musics.game1, Musics.game3, Musics.game6, Musics.game8, Musics.game9, Musics.fine);
         darkMusic = Seq.with(Musics.game2, Musics.game5, Musics.game7, Musics.game4, Musics.coldIronMaw);
         bossMusic = Seq.with(Musics.boss1, Musics.boss2, Musics.broodmother, Musics.game2, Musics.game5);
@@ -152,6 +160,16 @@ public class SoundControl{
 
     /** Update and play the right music track.*/
     public void update(){
+        boolean monitorOwns = monitor.active();
+
+        if(monitorOwns){
+            //the large monitor's player owns the music: cut the automatic track at once and stay silent
+            pendingOnce = null;
+            if(current != null || !silenced) stop();
+        }
+
+        monitor.update();
+
         boolean paused = state.isGame() && Core.scene.hasDialog() && !SpaceBattleDialog.isOpen();
         boolean playing = state.isGame();
 
@@ -187,6 +205,8 @@ public class SoundControl{
         if(keepSilent){
             keepSilent = false;
             stop();
+        }else if(monitorOwns){
+            //the large monitor's player owns the music; monitor.update() already runs its track
         }else if(SpaceBattleDialog.isOpen()){
             silenced = false;
             play(SpaceBattleDialog.music());

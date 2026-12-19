@@ -9,7 +9,9 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import arc.util.pooling.*;
 import orbital.*;
+import orbital.audio.*;
 import orbital.annotations.Annotations.*;
 import orbital.ctype.*;
 import orbital.game.EventType.*;
@@ -73,6 +75,8 @@ public class LogicDisplay extends Block{
     public int displaySize = 64;
     public float scaleFactor = 1f;
     public Color backgroundColor = Pal.darkerMetal;
+    /** The large logic display alone carries the music player (see orbital.audio.MonitorMusic). */
+    public boolean musicPlayer;
 
     static{
         Events.on(ResetEvent.class, e -> displays.clear());
@@ -151,25 +155,129 @@ public class LogicDisplay extends Block{
                 Lines.stroke(2f);
                 Lines.rect(x - w / 2f, y - h / 2f, w, h);
 
+                MonitorMusic player = Vars.control.sound.monitor;
+                if(musicPlayer){
+                    //the large monitor is a music screen: its player replaces the status text.
+                    //The frame color still carries the online/offline status.
+                    drawPlayer(w, h, statusColor);
+                    Draw.color(statusColor);
+                }
+
                 var scanner = cachedScanner;
-                if(scanner != null && scanner.isValid()){
+                //the large monitor's screen belongs to the player: its blue scan bar would leak over it
+                if(!musicPlayer && scanner != null && scanner.isValid()){
                     Fill.rect(x - w / 2f + 2f, y - h / 2f + 2f, (w - 4f) * scanner.scanProgress(), 5f);
                 }
 
-                //status text centered over the lower third of the screen
-                String status = cachedOnline > 0
-                    ? Core.bundle.format("scan.monitor.online", cachedOnline)
-                    : Core.bundle.get("scan.monitor.offline");
-                Font font = Fonts.outline;
-                boolean ints = font.usesIntegerPositions();
-                font.getData().setScale(0.3f);
-                font.setUseIntegerPositions(false);
-                font.setColor(statusColor);
-                font.draw(status, x - w / 2f, y - h / 2f + h * 0.3f, w, Align.center, false);
-                font.getData().setScale(1f);
-                font.setUseIntegerPositions(ints);
+                if(!musicPlayer){
+                    //status text centered over the lower third of the screen
+                    String status = cachedOnline > 0
+                        ? Core.bundle.format("scan.monitor.online", cachedOnline)
+                        : Core.bundle.get("scan.monitor.offline");
+                    Font font = Fonts.outline;
+                    boolean ints = font.usesIntegerPositions();
+                    font.getData().setScale(0.3f);
+                    font.setUseIntegerPositions(false);
+                    font.setColor(statusColor);
+                    font.draw(status, x - w / 2f, y - h / 2f + h * 0.3f, w, Align.center, false);
+                    font.getData().setScale(1f);
+                    font.setUseIntegerPositions(ints);
+                }
                 Draw.color();
             }
+        }
+
+        /** The music player on the large monitor's screen: title, equalizer, progress bar and time. */
+        protected void drawPlayer(float w, float h, Color accent){
+            MonitorMusic player = Vars.control.sound.monitor;
+            float left = x - w / 2f, bottom = y - h / 2f, top = y + h / 2f;
+
+            //dark backdrop so the player reads over whatever the logic drew on the screen
+            Draw.color(0f, 0f, 0f, 0.78f);
+            Fill.rect(x, y, w, h);
+
+            if(player.loading()){
+                drawMonitorText(Core.bundle.get("monitor.music.loading"), left, y + h * 0.02f, w, 0.24f, accent);
+                return;
+            }
+
+            //track title along the top; the player stays on screen even with no track selected
+            String title = player.active() ? player.title() : Core.bundle.get("monitor.music.none");
+            drawMonitorTitle(title, left, top - h * 0.07f, w, 0.3f, accent);
+
+            //equalizer: the bars dance while the track plays and stand still while it is paused
+            int bars = 7;
+            float barW = w * 0.055f, gap = w * 0.04f;
+            float total = bars * barW + (bars - 1) * gap;
+            float startX = x - total / 2f + barW / 2f;
+            float midY = y + h * 0.04f, maxH = h * 0.22f;
+            Draw.color(accent);
+            for(int i = 0; i < bars; i++){
+                float level = player.playing()
+                    ? 0.35f + 0.65f * Mathf.absin(Time.time * (1.6f + i * 0.37f) + i * 1.7f, 1f, 1f)
+                    : 0.25f + 0.1f * (i % 2);
+                Fill.rect(startX + i * (barW + gap), midY, barW, Math.max(barW, maxH * level));
+            }
+
+            //progress bar and time
+            float progW = w * 0.78f, progH = Math.max(2f, h * 0.045f), progY = bottom + h * 0.26f;
+            Draw.color(1f, 1f, 1f, 0.22f);
+            Fill.rect(x, progY, progW, progH);
+            float fill = progW * player.progress();
+            if(fill > 0.001f){
+                Draw.color(accent);
+                Fill.rect(x - progW / 2f + fill / 2f, progY, Math.max(fill, progH * 0.6f), progH);
+            }
+
+            String time = orbital.core.UI.formatTime(player.position() * 60f) + " / " + orbital.core.UI.formatTime(player.length() * 60f);
+            drawMonitorText(time, left, bottom + h * 0.21f, w, 0.22f, Color.white);
+        }
+
+        /** One line of text on the monitor screen, in world units. */
+        protected void drawMonitorText(String text, float left, float top, float width, float scale, Color color){
+            Font font = Fonts.outline;
+            boolean ints = font.usesIntegerPositions();
+            font.getData().setScale(scale);
+            font.setUseIntegerPositions(false);
+            font.setColor(color);
+            font.draw(text, left, top, width, Align.center, false);
+            font.getData().setScale(1f);
+            font.setUseIntegerPositions(ints);
+        }
+
+        /** Title of the player, shrunk or ellipsized so imported file names never leak off the screen. */
+        protected void drawMonitorTitle(String text, float left, float top, float width, float scale, Color color){
+            Font font = Fonts.outline;
+            boolean ints = font.usesIntegerPositions();
+            font.setUseIntegerPositions(false);
+            font.setColor(color);
+
+            GlyphLayout lay = Pools.obtain(GlyphLayout.class, GlyphLayout::new);
+            float max = width * 0.94f;
+            float scl = scale;
+            font.getData().setScale(scl);
+            lay.setText(font, text);
+
+            if(lay.width > max){
+                scl = Math.max(scale * max / lay.width, scale * 0.45f);
+                font.getData().setScale(scl);
+                lay.setText(font, text);
+
+                if(lay.width > max){
+                    String cut = text;
+                    while(cut.length() > 1){
+                        cut = cut.substring(0, cut.length() - 1);
+                        lay.setText(font, cut + "...");
+                        if(lay.width <= max) break;
+                    }
+                    text = cut + "...";
+                }
+            }
+
+            font.draw(text, left, top, width, Align.center, false);
+            font.getData().setScale(1f);
+            font.setUseIntegerPositions(ints);
+            Pools.free(lay);
         }
 
         @Override
@@ -195,6 +303,8 @@ public class LogicDisplay extends Block{
                 String status = online > 0
                     ? Core.bundle.format("scan.monitor.online", online)
                     : Core.bundle.get("scan.monitor.offline");
+                //the large monitor is a music screen: it shows only the status, no scan progress line
+                if(musicPlayer) return status;
                 var scanner = LogicBlock.findScanner(team);
                 if(scanner == null) return status + "\n" + Core.bundle.get("scan.monitor.idle");
                 if(!scanner.scanDone()) return status + "\n" + Core.bundle.format("scan.monitor.scanning", (int)(scanner.scanProgress() * 100));
@@ -202,6 +312,47 @@ public class LogicDisplay extends Block{
                 if(target == null) return status + "\n" + Core.bundle.get("scan.result.notarget");
                 return status + "\n" + Core.bundle.format("scan.monitor.done", target.name(), SpaceScan.playerLine(scanner.scanTargetPlayer));
             }).update(l -> l.setColor(onlineStatusColor(onlinePlayerCount())));
+
+            if(musicPlayer){
+                table.row();
+                buildMusicPlayer(table);
+            }
+        }
+
+        /** Player panel of the large monitor: track title, transport controls and progress. */
+        protected void buildMusicPlayer(Table table){
+            MonitorMusic player = Vars.control.sound.monitor;
+
+            table.table(Styles.grayPanel, panel -> {
+                panel.margin(10f);
+
+                panel.table(head -> {
+                    head.image(Icon.music).size(24f).padRight(8f).color(Pal.accent);
+                    head.label(() -> {
+                        if(!player.active()) return Core.bundle.get("monitor.music.none");
+                        if(player.loading()) return Core.bundle.get("monitor.music.loading");
+                        return player.title();
+                    }).color(Pal.accent).left().ellipsis(true).width(230f);
+                }).growX().row();
+
+                panel.table(controls -> {
+                    controls.button(Icon.left, Styles.cleari, player::prev).size(40f).tooltip("@monitor.music.prev");
+                    controls.button(Icon.play, Styles.cleari, player::toggle).size(40f)
+                        .update(b -> b.getStyle().imageUp = player.playing() ? Icon.pause : Icon.play)
+                        .tooltip("@monitor.music.play");
+                    controls.button(Icon.cancel, Styles.cleari, player::stop).size(40f).tooltip("@monitor.music.stop");
+                    controls.button(Icon.right, Styles.cleari, player::next).size(40f).tooltip("@monitor.music.next");
+                    controls.button(Icon.list, Styles.cleari, () -> new orbital.ui.dialogs.MonitorMusicDialog().show()).size(40f).tooltip("@monitor.music.list");
+                }).padTop(6f).row();
+
+                panel.add(new Bar(
+                    () -> player.active()
+                        ? orbital.core.UI.formatTime(player.position() * 60f) + " / " + orbital.core.UI.formatTime(player.length() * 60f)
+                        : "",
+                    () -> Pal.accent,
+                    player::progress
+                )).growX().height(20f).padTop(6f);
+            }).padTop(6f);
         }
 
         @Override
@@ -372,6 +523,11 @@ public class LogicDisplay extends Block{
         @Override
         public void remove(){
             super.remove();
+
+            //the player belongs to the monitor: losing the monitor turns it off
+            if(musicPlayer && Vars.control != null){
+                Vars.control.sound.monitor.stop();
+            }
 
             if(index != -1){
                 LogicDisplayBuild last = displays.get(displays.size - 1);

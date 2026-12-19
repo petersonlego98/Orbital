@@ -36,6 +36,7 @@ def serviceValue = { service, key, fallback ->
 }
 
 repositories{
+    if(project.hasProperty('founderProbe')) google()
     mavenCentral()
     maven{ url = "https://maven.google.com" }
     maven{ url = 'https://jitpack.io' }
@@ -198,6 +199,9 @@ android{
 }
 
 dependencies{
+    if(project.hasProperty('founderProbe')){
+        debugImplementation 'com.android.billingclient:billing:9.2.1'
+    }
     implementation project(":core")
 
     // Arc Android GLES2/3 backend

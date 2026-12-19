@@ -343,6 +343,9 @@ public class Drill extends Block{
                     }
                     amount = taken;
                 }
+                if(amount > 0 && state.isCampaign() && team == state.rules.defaultTeam && !net.client()){
+                    arc.Events.fire(orbital.game.EventType.FunnelEvent.extraction);
+                }
                 for(int i = 0; i < amount; i++){
                     offload(mined);
                 }

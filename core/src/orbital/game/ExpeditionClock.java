@@ -196,6 +196,7 @@ public final class ExpeditionClock{
     public static void start(){
         if(!Planets.gier.unlocked()) return;
         Core.settings.put(startedAtKey, System.currentTimeMillis());
+        Events.fire(EventType.FunnelEvent.expedition);
         lastWarning = Long.MAX_VALUE;
         tracked = false;
         lastWithdrawn = false;
@@ -261,6 +262,7 @@ public final class ExpeditionClock{
         }
         if(packaged.size > 0) saveArtifacts();
         GlobalInventory.add(raw);
+        Events.fire(EventType.FunnelEvent.cargo);
 
         return raw;
     }

@@ -67,6 +67,7 @@ public class HintsFragment{
                 //check one hint each frame to see if it should be shown.
                 Hint hint = findHint();
                 if(hint != null && hint.complete()){
+                    if(hint instanceof CampaignHint) hint.finish();
                     hints.remove(hint);
                 }else if(hint != null && !renderer.isCutscene() && state.isGame()
                     && (hint.immediate() || control.saves.getTotalPlaytime() > 8000)){
@@ -223,9 +224,23 @@ public class HintsFragment{
      * runs the whole tutorial again. Called by the one-time Quatia reset in {@code Saves.load()}.
      */
     public static void resetCampaignTutorialFlags(){
-        Core.settings.remove(campaignDoneKey);
         Core.settings.remove(showcaseKey);
         Core.settings.remove(enemiesKey);
+        resetGuidance();
+    }
+
+    public void replayCampaignGuidance(){
+        resetGuidance();
+        hints.removeAll(h -> h instanceof CampaignHint);
+        hints.add(CampaignHint.values());
+        hints.sort(Hint::order);
+        if(current instanceof CampaignHint) hide();
+    }
+
+    private static void resetGuidance(){
+        Core.settings.remove(campaignDoneKey);
+        QuatiaMilestones.reset();
+        campaignStartPos = null;
         for(CampaignHint hint : CampaignHint.values()){
             Core.settings.remove(hint.name() + "-hint-done");
             //the enum caches its finished state after the first read; clear the cache too, or the
@@ -238,7 +253,12 @@ public class HintsFragment{
     void checkNext(){
         if(current != null) return;
 
-        hints.removeAll(h -> !h.valid() || h.finished() || (h.show() && h.complete()));
+        hints.removeAll(h -> {
+            if(!h.valid() || h.finished()) return true;
+            if(!h.show() || !h.complete()) return false;
+            if(h instanceof CampaignHint) h.finish();
+            return true;
+        });
         hints.sort(Hint::order);
 
         Hint first = findHint();
@@ -279,9 +299,26 @@ public class HintsFragment{
                 cont.actions(Actions.alpha(0f), Actions.alpha(1f, 1f, Interp.smooth));
                 //Phone hints are read at arm's length; give the overlay real padding and a
                 //wider text column instead of shrinking the global UI scale.
-                cont.margin(Vars.mobile ? 10f : 6f).add(hint.text())
+                cont.margin(Vars.mobile ? 10f : 6f);
+                var label = cont.add(hint.text())
                     .width(Vars.mobile ? 320f : 400f).left().labelAlign(Align.left).wrap();
+                if(hint == CampaignHint.campaignNext){
+                    label.get().update(new Runnable(){
+                        long next;
+                        public void run(){
+                            if(Time.millis() < next) return;
+                            next = Time.millis() + 1000L;
+                            label.get().setText(hint.text());
+                        }
+                    });
+                }
             });
+            if(hint == CampaignHint.campaignNext){
+                t.row();
+                t.button("@ok", Styles.cleart, () -> {
+                    if(current == hint) complete();
+                }).size(180f, 56f).left();
+            }
             t.row();
             t.button(hint instanceof CampaignHint ? "@hint.skipAll" : "@hint.skip", Styles.nonet, () -> {
                 if(current != null){
@@ -604,20 +641,24 @@ public class HintsFragment{
                 Unit unit = player.unit();
                 if(unit == null || player.dead()) return false;
                 if(campaignStartPos == null) campaignStartPos = new Vec2(unit.x, unit.y);
-                return !unit.within(campaignStartPos, 64f);
+                return QuatiaMilestones.extracted() || !unit.within(campaignStartPos, 64f);
             }
         ),
         campaignMine(
             () -> active() && !dialogOpen(),
-            () -> !player.dead() && player.unit() != null && player.unit().hasItem()
+            QuatiaMilestones::extracted
         ),
         campaignDeposit(
             () -> active(),
-            () -> !player.dead() && player.unit() != null && !player.unit().hasItem()
+            () -> QuatiaMilestones.delivered() || (!player.dead() && player.unit() != null && !player.unit().hasItem())
         ),
         campaignBuild(
             () -> active() && !dialogOpen(),
-            () -> ui.hints.placedBlocks.contains(Blocks.mechanicalDrill) || ui.hints.placedBlocks.contains(Blocks.conveyor)
+            QuatiaMilestones::delivered
+        ),
+        campaignNext(
+            () -> active() && !dialogOpen(),
+            () -> false
         ),
         campaignWeapon(
             () -> active() && !dialogOpen(),
@@ -653,6 +694,7 @@ public class HintsFragment{
         }
 
         @Override public boolean finished(){
+            if(this == campaignNext && (campaignWeapon.finished() || (campaignBuild.finished() && !QuatiaMilestones.delivered()))) return true;
             if(!cached){
                 cached = true;
                 finished = Core.settings.getBool(name() + "-hint-done", false);
@@ -688,6 +730,7 @@ public class HintsFragment{
         }
 
         @Override public String text(){
+            if(this == campaignNext) return Core.bundle.get("hint.campaignNext") + "\n" + QuatiaMilestones.nextGoal();
             if(text == null){
                 text = Vars.mobile && Core.bundle.has("hint." + name() + ".mobile")
                     ? Core.bundle.get("hint." + name() + ".mobile")

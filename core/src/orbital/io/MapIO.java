@@ -83,7 +83,21 @@ public class MapIO{
             ver.readRegion("meta", stream, counter, ver::readStringMap);
 
             Pixmap floors = new Pixmap(map.width, map.height);
-            Pixmap walls = new Pixmap(map.width, map.height);
+            try{
+                renderPreview(map, stream, counter, ver, floors);
+            }catch(Throwable failure){
+                floors.dispose();
+                throw failure;
+            }
+            return floors;
+        }finally{
+            content.setTemporaryMapper(null);
+        }
+    }
+
+    private static void renderPreview(Map map, DataInputStream stream, CounterInputStream counter, SaveVersion ver, Pixmap floors) throws IOException{
+        Pixmap walls = new Pixmap(map.width, map.height);
+        try{
             int black = 255;
             int shade = Color.rgba8888(0f, 0f, 0f, 0.5f);
 
@@ -97,10 +111,16 @@ public class MapIO{
                 public void setBlock(Block type){
                     //do not super.setBlock as that affects the current world
                     this.block = type;
-                    this.build = type.newBuilding().init(this, this.team(), false, 0);
+                    build = null;
+                    if(type.hasBuilding()){
+                        build = orbital.gen.Building.create();
+                        build.block = type;
+                        build.tile = this;
+                        build.team = Team.derelict;
+                    }
                     int c = colorFor(type, Blocks.air, Blocks.air, team());
                     if(c != black){
-                        walls.setRaw(x, floors.height - 1 - y, c);
+                        walls.set(x, floors.height - 1 - y, c);
                         floors.set(x, floors.height - 1 - y + 1, shade);
                     }
                 }
@@ -111,13 +131,16 @@ public class MapIO{
             ver.readRegion("content", stream, counter, MapIO::readPreviewContentHeader);
             if(ver.version == 11) ver.skipChunk(stream);
             ver.readRegion("preview_map", stream, counter, in -> ver.readMap(in, new SaveReadState(new WorldContext(){
-                @Override public void resize(int width, int height){}
+                final boolean generating = world.isGenerating();
+                @Override public void resize(int width, int height){
+                    if(width != map.width || height != map.height) throw new IllegalArgumentException("Invalid preview dimensions");
+                }
                 @Override public boolean isGenerating(){return false;}
                 @Override public void begin(){
                     world.setGenerating(true);
                 }
                 @Override public void end(){
-                    world.setGenerating(false);
+                    world.setGenerating(generating);
                 }
 
                 @Override
@@ -170,7 +193,7 @@ public class MapIO{
                         if(color != 0){
                             walls.set(tile.x, walls.height - 1 - tile.y, color);
                         }
-                    }else if(!overlays[tile.array()] && block == Blocks.air){
+                    }else if(!overlays[tile.x + tile.y * width] && block == Blocks.air){
                         int color = floor.minimapColor(tile);
                         if(color != 0){
                             floors.set(tile.x, floors.height - 1 - tile.y, color);
@@ -182,10 +205,8 @@ public class MapIO{
             }}));
 
             floors.draw(walls, true);
-            walls.dispose();
-            return floors;
         }finally{
-            content.setTemporaryMapper(null);
+            walls.dispose();
         }
     }
 

@@ -228,6 +228,10 @@ public class BuildingEvolutionDialog extends BaseDialog{
             rebuild();
         }).left().pad(6f);
         bar.add().growX();
+        if(group.targetCount > 0 && !net.active()){
+            bar.button(Core.bundle.format("batch.next", orbital.game.EvolutionBatch.next(group.targetLevel)),
+                () -> new EvolutionBatchDialog(group, this::rebuild).show()).height(48f).pad(4f);
+        }
         bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(6f);
         cont.add(bar).growX().row();
 
@@ -268,6 +272,9 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
             Building sample = group.evolvingSample;
             if(sample != null){
+                if(sample.evolveUntil > sample.evolveTarget){
+                    pane.add(Core.bundle.format("batch.running", sample.evolveUntil)).left().row();
+                }
                 pane.add(new Bar(
                     () -> Core.bundle.format("building.level.evolving", sample.level, sample.evolveTarget),
                     () -> ResearchDialog.cyan,

@@ -320,6 +320,7 @@ public abstract class SaveVersion extends SaveFileReader{
             }
 
             //read blocks
+            LegacyCommandTiles commands = new LegacyCommandTiles();
             for(int i = 0; i < width * height; i++){
                 Block block = content.block(stream.readShort());
                 Tile tile = context.tile(i);
@@ -344,6 +345,13 @@ public abstract class SaveVersion extends SaveFileReader{
                     isCenter = stream.readBoolean();
                 }
 
+                if(!hadEntity && block instanceof orbital.world.blocks.campaign.ColonyCommand){
+                    int count = hadData ? 1 : 1 + stream.readUnsignedByte();
+                    commands.add(i, count, block);
+                    i += count - 1;
+                    continue;
+                }
+
                 //set block only if this is the center; otherwise, it's handled elsewhere
                 if(isCenter){
                     tile.setBlock(block);
@@ -364,7 +372,9 @@ public abstract class SaveVersion extends SaveFileReader{
 
                 if(hadEntity){
                     if(isCenter){ //only read entity for center blocks
-                        if(block.hasBuilding()){
+                        if(state.preview){
+                            PreviewBuilding.read(stream, tile, stream.readInt());
+                        }else if(block.hasBuilding()){
                             try{
                                 readChunkReads(stream, (in, len) -> {
                                     byte revision = in.b();
@@ -390,6 +400,7 @@ public abstract class SaveVersion extends SaveFileReader{
                     i += consecutives;
                 }
             }
+            commands.restore(state, width, height);
         }finally{
             if(!generating) context.end();
         }

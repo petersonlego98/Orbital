@@ -22,6 +22,10 @@ public final class BuildingGroup{
     public final Seq<Building> buildings = new Seq<>(false, 8, Building.class);
     private final Team team;
 
+    public Team team(){
+        return team;
+    }
+
     /** Lowest and highest level among all members. */
     public int lowestLevel, highestLevel;
     /** Members with an evolution timer still running. */

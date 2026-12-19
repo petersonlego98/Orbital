@@ -46,6 +46,12 @@ public class Fx3D{
         return texture;
     }
 
+    /** Release only the GPU objects owned by this particle renderer. */
+    public void dispose(){
+        batch.dispose();
+        texture.dispose();
+    }
+
     public void clear(){
         pool.addAll(particles);
         particles.clear();

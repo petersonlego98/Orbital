@@ -323,6 +323,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
                 mods.eachClass(Mod::init);
                 finished = true;
                 applyGameplayFrameSettings();
+                orbital.game.metrics.FunnelTracker.init();
                 Events.fire(new ClientLoadEvent());
                 Log.info("Total time to load: @ms", Time.timeSinceMillis(beginTime));
                 clientLoaded = true;
@@ -366,7 +367,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
                     //On desktop, open the star map focused on the last played sector right after
                     //loading, leaving the player ready to enter it. PlanetDialog.show() switches to
                     //the system view when there is no current sector, so lookAt() must run after it.
-                    if(!mobile && ui != null && ui.planet != null){
+                    if(!mobile && ui != null && ui.planet != null && Planets.qatia.sectors.contains(Sector::hasBase)){
                         try{
                             //Capture the target planet/sector BEFORE show(): show() calls
                             //viewSystem() when there is no current sector, replacing state.planet
@@ -482,6 +483,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
     @Override
     public void exit(){
+        OfflineProgression.checkpoint(true);
         //on graceful exit, finish the launch normally.
         Vars.finishLaunch();
     }
@@ -582,11 +584,13 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void resume(){
         if(finished){
             super.resume();
+            orbital.game.metrics.FunnelTracker.open();
         }
     }
 
     @Override
     public void pause(){
+        if(finished) OfflineProgression.checkpoint(true);
         //when the user tabs out on mobile, the exit() event doesn't fire reliably - in that case, just assume they're about to kill the app
         //this isn't 100% reliable but it should work for most cases
         if(mobile){

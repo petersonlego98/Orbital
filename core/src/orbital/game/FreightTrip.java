@@ -1,9 +1,17 @@
 package orbital.game;
 
 public class FreightTrip{
+    /** Null for trips written before transfer receipts. */
+    public String id;
     public String planet, item;
     public int sector, amount;
+    public String route;
+    public int distance, fuel;
     public long departure, arrival;
+
+    public boolean due(long now){
+        return now >= arrival;
+    }
 
     public float progress(long now){
         if(now >= arrival) return 1f;

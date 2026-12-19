@@ -1131,6 +1131,11 @@ public class CoreBlock extends StorageBlock{
                     noEffect = false;
                 }else{
                     super.handleItem(source, item);
+                    if(state.isCampaign() && team == state.rules.defaultTeam && source != null &&
+                        source.team == team && (source.block.category == Category.distribution ||
+                        source.block instanceof orbital.world.blocks.production.Drill)){
+                        Events.fire(orbital.game.EventType.FunnelEvent.automation);
+                    }
                 }
             }else if(((state.rules.coreIncinerates && items.get(item) >= storageCapacity) || incinerate) && !noEffect){
                 //create item incineration effect at random intervals

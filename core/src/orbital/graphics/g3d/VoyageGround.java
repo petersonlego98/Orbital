@@ -1,5 +1,6 @@
 package orbital.graphics.g3d;
 
+import static orbital.graphics.g3d.VoyageGeometry.*;
 import arc.*;
 import arc.graphics.*;
 import arc.graphics.g3d.*;
@@ -16,7 +17,6 @@ import orbital.world.*;
 final class VoyageGround{
     /** Radius of the landscape; its border dissolves into the sky. */
     static final float reach = 300f;
-    private static final int rings = 62, spokes = 112, stride = 7;
     private static final float first = 5f;
 
     final Color low, mid, high, horizon = new Color(), zenith = new Color();
@@ -59,7 +59,7 @@ final class VoyageGround{
             floors[i].setFilter(Texture.TextureFilter.mipMapLinearLinear, Texture.TextureFilter.nearest);
             floors[i].setWrap(Texture.TextureWrap.repeat);
         }
-        mesh = build();
+        mesh = VoyageGeometry.mesh((int)seed, biome, air, this::buildVertices);
     }
 
     private float noise(int salt, int octaves, float scale, float x, float z){
@@ -84,9 +84,8 @@ final class VoyageGround{
         return h * relief * open * (0.5f + 0.75f * Mathf.clamp(r / 190f));
     }
 
-    private Mesh build(){
+    private float[] buildVertices(){
         float[] vertices = new float[(1 + rings * spokes) * stride];
-        short[] indices = new short[spokes * 3 + (rings - 1) * spokes * 6];
         Vec3 a = new Vec3(), b = new Vec3();
         Color masks = new Color();
         for(int i = 0; i < vertices.length / stride; i++){
@@ -107,22 +106,7 @@ final class VoyageGround{
             float cleared = 1f - Interp.smooth.apply(Mathf.clamp((r - 13f) / 16f));
             vertices[o + 6] = masks.set(Mathf.clamp(0.42f + h / relief * 0.55f), noise(21, 3, 0.05f, x, z), cleared, 1f).toFloatBits();
         }
-        int cursor = 0;
-        for(int s = 0; s < spokes; s++){
-            int next = (s + 1) % spokes;
-            indices[cursor++] = 0;
-            indices[cursor++] = (short)(1 + next);
-            indices[cursor++] = (short)(1 + s);
-            for(int ring = 0; ring < rings - 1; ring++){
-                int p = 1 + ring * spokes + s, q = 1 + ring * spokes + next;
-                for(int index : new int[]{p, q, p + spokes, q, q + spokes, p + spokes}) indices[cursor++] = (short)index;
-            }
-        }
-        Mesh result = new Mesh(true, vertices.length / stride, indices.length, VertexAttribute.position3, VertexAttribute.normal, VertexAttribute.color);
-        result.setVertices(vertices);
-        result.getIndicesBuffer().clear();
-        result.getIndicesBuffer().put(indices).flip();
-        return result;
+        return vertices;
     }
 
     /** @param flame light of the engines; its strength goes in {@code power} */

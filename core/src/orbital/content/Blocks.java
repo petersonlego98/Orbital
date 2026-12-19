@@ -6735,6 +6735,8 @@ public class Blocks{
             requirements(Category.logic, with(Items.lead, 200, Items.silicon, 150, Items.metaglass, 100, Items.phaseFabric, 75));
 
             displaySize = 176;
+            //the music player is exclusive to the large monitor
+            musicPlayer = true;
 
             size = 6;
         }};

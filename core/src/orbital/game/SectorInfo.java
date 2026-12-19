@@ -19,6 +19,12 @@ import static orbital.Vars.*;
 public class SectorInfo{
     public boolean colonyHub;
     public FreightTrip freight;
+    public @Nullable SectorContracts contracts;
+    public int freightFuel = FreightFuel.capacity;
+    public long freightRefill;
+    public @Nullable Seq<String> freightCorridors;
+    /** Receipts travel with the credited stock, including in sector snapshots. */
+    public @Nullable Seq<String> freightReceipts;
     /** Packed tiles of the ships parked in the sector; null until the first one is placed. */
     public @Nullable int[] ships;
     /** average window size in samples */

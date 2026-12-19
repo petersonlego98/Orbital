@@ -45,6 +45,38 @@ class CampaignCloudTest{
     }
 
     @Test
+    void conflictingInventoriesKeepBothCopiesAndRestoreExactlyOne() throws Exception{
+        var items = GlobalInventory.items();
+        var original = items.copy();
+        try{
+            items.clear();
+            items.add(Items.copper, 100);
+            var base = CampaignProfile.capture(CampaignProfile.inventory);
+            items.add(Items.copper, 200);
+            var device = CampaignProfile.capture(CampaignProfile.inventory);
+            items.clear();
+            items.add(Items.lead, 400);
+            var cloud = CampaignProfile.capture(CampaignProfile.inventory);
+            assertEquals(conflict, decide(base.hash, device.hash, cloud.hash, false));
+            for(var version : new CampaignPacket[]{device, cloud}){
+                CampaignBackup.keep(version);
+                var backup = dataDirectory.child("campaign-backups").child(version.key).child(version.hash).child("snapshot.bin");
+                assertEquals(version.hash, decode(version.key, backup.readBytes()).hash);
+            }
+            CampaignProfile.restore(device);
+            assertEquals(300, items.get(Items.copper));
+            assertEquals(0, items.get(Items.lead));
+            CampaignProfile.restore(cloud);
+            assertEquals(0, items.get(Items.copper));
+            assertEquals(400, items.get(Items.lead));
+        }finally{
+            items.clear();
+            items.add(original);
+            GlobalInventory.save();
+        }
+    }
+
+    @Test
     void inventoryReplacesInsteadOfMultiplying() throws Exception{
         var items = GlobalInventory.items();
         var before = items.copy();
@@ -124,7 +156,47 @@ class CampaignCloudTest{
             world.tile(14, 14).setBlock(Blocks.microProcessor, Team.sharded);
             world.tile(14, 14).build.setLevel(7);
             sector.info.oreValues.put(Items.copper, 456);
+            String receipt = java.util.UUID.randomUUID().toString();
+            sector.info.freightReceipts = arc.struct.Seq.with(receipt);
+            FreightTrip cargo = new FreightTrip();
+            cargo.planet = Planets.lumen.name;
+            cargo.sector = 0;
+            cargo.item = Items.copper.name;
+            cargo.amount = 30;
+            cargo.departure = 1000L;
+            cargo.arrival = 46000L;
+            sector.info.freight = cargo;
             SaveIO.save(file);
+            var legacy = store.capture();
+            store.validate(legacy);
+            cargo.id = "invalid";
+            sector.saveInfo();
+            var invalid = store.capture();
+            assertThrows(IOException.class, () -> store.validate(invalid));
+            cargo.id = java.util.UUID.randomUUID().toString();
+            sector.info.freightFuel = 101;
+            sector.saveInfo();
+            var overfilled = store.capture();
+            assertThrows(IOException.class, () -> store.validate(overfilled));
+            sector.info.freightFuel = 81;
+            sector.info.contracts = new SectorContracts();
+            sector.info.contracts.supply.started = 500;
+            sector.info.contracts.supply.delivered = 100;
+            sector.info.contracts.supply.claimed = true;
+            sector.saveInfo();
+            var badContract = store.capture();
+            assertThrows(IOException.class, () -> store.validate(badContract));
+            sector.info.contracts.supply.claimed = false;
+            sector.info.contracts.research.started = 1000;
+            sector.info.contracts.research.delivered = LocalContract.research.goal;
+            sector.info.contracts.research.claimed = true;
+            sector.info.freightRefill = 1000;
+            sector.info.freightCorridors = arc.struct.Seq.with(cargo.planet + "/0");
+            cargo.route = "corridor";
+            cargo.distance = 360;
+            cargo.fuel = 19;
+            cargo.arrival = 37000;
+            sector.saveInfo();
             var packet = decode(store.key, store.capture().encode());
             store.validate(packet);
             CampaignBackup.keep(packet);
@@ -136,7 +208,28 @@ class CampaignCloudTest{
             file.delete();
             sector.clearInfo();
             logic.reset();
+            store.restore(legacy);
+            assertNull(sector.info.freight.id);
+            assertEquals(100, sector.info.freightFuel);
+            assertNull(sector.info.contracts);
+            assertNull(sector.info.freight.route);
+            assertThrows(IOException.class, () -> store.restore(invalid));
+            assertEquals(legacy.hash, store.capture().hash);
             store.restore(packet);
+            store.restore(packet);
+            assertEquals(cargo.id, sector.info.freight.id);
+            assertEquals(30, sector.info.freight.amount);
+            assertEquals(81, sector.info.freightFuel);
+            assertTrue(sector.info.contracts.research.claimed);
+            assertEquals(100, sector.info.contracts.supply.delivered);
+            assertFalse(sector.info.contracts.supply.claimed);
+            assertEquals(1000, sector.info.freightRefill);
+            assertEquals(cargo.planet + "/0", sector.info.freightCorridors.first());
+            assertEquals("corridor", sector.info.freight.route);
+            assertEquals(19, sector.info.freight.fuel);
+            assertEquals(360, sector.info.freight.distance);
+            assertEquals(1, sector.info.freightReceipts.size);
+            assertEquals(receipt, sector.info.freightReceipts.first());
             assertSame(sector, sector.save.getSector());
             assertEquals(456, sector.info.oreValues.get(Items.copper, 0));
             assertEquals(packet.hash, store.capture().hash);

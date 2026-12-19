@@ -14,7 +14,7 @@ public final class LumenPreview extends BaseDialog{
     public static boolean enabled;
     private final LumenScene scene = new LumenScene();
     private float seconds;
-    private boolean paused;
+    private boolean paused, closing;
     private int level;
     private Planet destination;
 
@@ -23,7 +23,11 @@ public final class LumenPreview extends BaseDialog{
         shouldPause = false;
         clearChildren();
         addCloseListener();
-        hidden(scene::dispose);
+        shown(() -> closing = false);
+        hidden(() -> {
+            closing = true;
+            scene.dispose();
+        });
         select(10);
         addListener(scene.camera);
         Table panel = new Table();
@@ -50,7 +54,7 @@ public final class LumenPreview extends BaseDialog{
         }).growX();
         stack(new Element(){
             @Override public void draw(){
-                scene.render(seconds);
+                if(!closing) scene.render(seconds);
             }
         }, panel).grow();
         update(() -> {

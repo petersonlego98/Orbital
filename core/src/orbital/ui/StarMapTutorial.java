@@ -73,6 +73,9 @@ public final class StarMapTutorial{
             hook();
 
             boolean started = ClickTutorial.create(id)
+                .onFinish(done -> {
+                    if(done && launchStarted()) Events.fire(orbital.game.EventType.FunnelEvent.tutorialCompleted);
+                })
                 //the launch resets the world: keep the run so the last step can close it (and set the flag)
                 .keepOnReset()
                 .steps(
@@ -97,6 +100,7 @@ public final class StarMapTutorial{
                 ).start();
 
             if(started){
+                Events.fire(orbital.game.EventType.FunnelEvent.tutorialStarted);
                 //the old text-only first-open hint says the same thing: the coach replaces it
                 Core.settings.put("orbital.starmap-hint-done", true);
             }

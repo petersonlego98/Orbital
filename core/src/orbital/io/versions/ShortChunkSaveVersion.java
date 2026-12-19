@@ -121,7 +121,9 @@ public class ShortChunkSaveVersion extends SaveVersion{
 
                 if(hadEntity){
                     if(isCenter){ //only read entity for center blocks
-                        if(block.hasBuilding()){
+                        if(state.preview){
+                            PreviewBuilding.read(stream, tile, stream.readUnsignedShort());
+                        }else if(block.hasBuilding()){
                             try{
                                 readLegacyShortChunk(stream, (in, len) -> {
                                     byte revision = in.b();

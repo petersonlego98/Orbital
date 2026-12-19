@@ -50,7 +50,7 @@ final class CampaignSync{
     }
 
     void sync(CampaignPacket local) throws Exception{
-        boolean localWasRejected = false;
+        String selectedHash = null;
         var result = session.await(client.open(slot.key, local != null, SnapshotsClient.RESOLUTION_POLICY_MANUAL));
         for(int retries = 0; result.isConflict(); retries++){
             var conflict = result.getConflict();
@@ -70,7 +70,7 @@ final class CampaignSync{
                 else{
                     winner = CampaignChoice.chooseSecond(session, slot, left, right, true) ? right : left;
                     CampaignPacket rejected = winner == left ? right : left;
-                    localWasRejected = rejected.hash.equals(hash(local));
+                    if(selectedHash != null || rejected.hash.equals(hash(local))) selectedHash = winner.hash;
                 }
                 session.verify();
                 var contents = conflict.getResolutionSnapshotContents();
@@ -92,7 +92,11 @@ final class CampaignSync{
             CampaignPacket remote = read(snapshot);
             String base = session.game(slot::base);
             var action = CampaignPacket.decide(base, hash(local), hash(remote), session.game(slot::deleted));
-            if(localWasRejected && remote != null && action != nothing) action = restore;
+            // A retry may have introduced a third version. Do not silently accept
+            // a different balance than the one the player actually selected.
+            if(selectedHash != null && remote != null && action != nothing){
+                action = remote.hash.equals(selectedHash) ? restore : conflict;
+            }
             if(action == nothing){
                 if(local != null && !local.hash.equals(base)) mark(local);
                 return;

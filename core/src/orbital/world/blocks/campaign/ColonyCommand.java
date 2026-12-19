@@ -19,6 +19,7 @@ public class ColonyCommand extends Block{
         this.global = global;
         size = global ? 7 : 5;
         solid = consumesTap = alwaysUnlocked = true;
+        destructible = true; // Attach CommandBuild for taps, ownership and persistence.
         requirements(Category.effect, ItemStack.with(Items.copper, global ? 900 : 350,
             Items.lead, global ? 600 : 200, Items.silicon, global ? 450 : 120));
         buildType = CommandBuild::new;

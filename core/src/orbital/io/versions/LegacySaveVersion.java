@@ -65,6 +65,11 @@ public abstract class LegacySaveVersion extends LegacyRegionSaveVersion{
                 }
 
                 if(block.hasBuilding()){
+                    if(state.preview){
+                        PreviewBuilding.readLegacy(stream, tile);
+                        context.onReadBuilding();
+                        continue;
+                    }
                     try{
                         readLegacyShortChunk(stream, (in, len) -> {
                             byte version = in.b();

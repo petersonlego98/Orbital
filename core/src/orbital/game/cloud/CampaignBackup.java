@@ -30,7 +30,12 @@ public final class CampaignBackup{
                 out.write(bytes);
                 out.getFD().sync();
             }
-            if(!Arrays.equals(bytes, temp.readBytes()) || !temp.file().renameTo(target.file())){
+            if(!Arrays.equals(bytes, temp.readBytes())) throw new IOException("Incomplete campaign staging file");
+            if(File.separatorChar == '\\'){
+                // File.renameTo on Windows refuses to replace a previously restored save.
+                java.nio.file.Files.move(temp.file().toPath(), target.file().toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }else if(!temp.file().renameTo(target.file())){
                 throw new IOException("Unable to install campaign file");
             }
         }finally{

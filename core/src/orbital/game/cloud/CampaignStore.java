@@ -95,7 +95,33 @@ public final class CampaignStore{
         SectorInfo info = JsonIO.readBytes(SectorInfo.class, null,
             new DataInputStream(new ByteArrayInputStream(packet.info)));
         if(info == null || info.items == null || info.resources == null) throw new IOException("Invalid sector information");
+        if(info.freightFuel < 0 || info.freightFuel > FreightFuel.capacity || info.freightRefill < 0){
+            throw new IOException("Invalid freight fuel");
+        }
+        if(info.contracts != null && !info.contracts.valid()) throw new IOException("Invalid sector contracts");
+        FreightTrip trip = info.freight;
+        if(trip != null){
+            if(trip.item == null || trip.item.isEmpty() || trip.planet == null || trip.planet.isEmpty()
+                || trip.sector < 0 || trip.amount < 1 || trip.amount > 1000
+                || (sector.planet.name.equals(trip.planet) && sector.id == trip.sector)){
+                throw new IOException("Invalid pending freight");
+            }
+            if(trip.id != null) validateReceipt(trip.id);
+        }
+        if(info.freightReceipts != null){
+            for(String id : info.freightReceipts) validateReceipt(id);
+        }
         return info;
+    }
+
+    private static void validateReceipt(String id) throws IOException{
+        try{
+            if(id == null || id.length() != 36 || !UUID.fromString(id).toString().equals(id)){
+                throw new IOException("Invalid freight identity");
+            }
+        }catch(IllegalArgumentException invalid){
+            throw new IOException("Invalid freight identity", invalid);
+        }
     }
 
     public SaveMeta validate(CampaignPacket packet) throws IOException{
@@ -133,5 +159,6 @@ public final class CampaignStore{
         Core.settings.put(infoKey(), packet.info);
         sector.info = info;
         saves.attachRestoredSector(sector, meta);
+        arc.Events.fire(orbital.game.EventType.FunnelEvent.restored);
     }
 }

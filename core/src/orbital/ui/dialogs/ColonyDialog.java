@@ -18,6 +18,23 @@ public class ColonyDialog extends BaseDialog{
         this.global = global;
         origin = state.getSector();
         addCloseButton();
+        buttons.button("@contracts.title", () -> {
+            var board = new ContractBoard(origin, command);
+            if(!board.usable()){
+                ui.showInfo("@contracts.failed");
+                return;
+            }
+            var contracts = new ContractsDialog(board);
+            contracts.hidden(() -> {
+                if(!command.isValid() || !state.isCampaign()){
+                    hide();
+                    return;
+                }
+                cont.clearChildren();
+                cont.pane(this::overview).grow();
+            });
+            contracts.show();
+        }).size(225f, 54f);
         cont.pane(this::overview).grow();
     }
 
@@ -45,14 +62,24 @@ public class ColonyDialog extends BaseDialog{
                 t.row();
                 if(s.info.freight != null){
                     FreightTrip trip = s.info.freight;
-                    t.label(() -> FreightStatus.describe(trip)).colspan(2).left();
+                    t.label(() -> s.info.freight == trip ? FreightStatus.describe(s, trip) : "").colspan(2).width(320f).wrap().left();
                     Sector to = FreightNetwork.target(trip);
-                    if(to != null){
-                        t.button("@colony.follow", () -> {
-                            hide();
-                            new FreightView(s, to, trip).show();
-                        }).height(48f);
-                    }
+                    t.table(actions -> {
+                        if(to != null){
+                            actions.button("@colony.follow", () -> {
+                                if(s.info.freight != trip) return;
+                                hide();
+                                new FreightView(s, to, trip).show();
+                            }).disabled(b -> s.info.freight != trip).height(48f).row();
+                        }
+                        actions.button("@colony.return", () -> ui.showConfirm(Core.bundle.format("colony.return.details",
+                            FreightStatus.cargo(trip), s.planet.localizedName, s.id), () -> {
+                            if(command.isValid() && FreightRecovery.returnCargo(s, trip, System.currentTimeMillis())){
+                                hide();
+                                new ColonyDialog(command, global).show();
+                            }else ui.showInfo("@colony.changed");
+                        })).disabled(b -> !FreightRecovery.canReturn(s, trip, System.currentTimeMillis())).height(48f);
+                    });
                     t.row();
                 }
             }
@@ -69,24 +96,38 @@ public class ColonyDialog extends BaseDialog{
         d.cont.add("@colony.reserve");
         var reserve = d.cont.field("100", v -> {}).width(105f).get();
         d.cont.row();
+        arc.struct.Seq<Runnable> refresh = new arc.struct.Seq<>();
         d.cont.pane(list -> source.items().each((item, available) -> {
             if(available <= 0) return;
-            list.button(item.localizedName + "  × " + available, () -> {
+            var button = list.button(item.localizedName + "  × " + available, () -> {
                 int quantity = arc.util.Strings.parseInt(amount.getText(), -1);
                 int keep = arc.util.Strings.parseInt(reserve.getText(), -1);
-                if(!command.isValid() || !FreightNetwork.send(source, target, item, quantity, keep)){
+                if(!command.isValid() || quantity <= 0 || keep < 0){
                     ui.showInfo("@colony.failed");
                     return;
                 }
-                d.hide();
-                hide();
-                //the whole trip in 3D; closing it leaves the cargo on its way
-                if(!Core.settings.getBool("skipcoreanimation")){
-                    if(source == origin) FreightEffects.takeOff();
-                    new FreightView(source, target, source.info.freight).show();
-                }else if(source == origin) FreightEffects.play(command, false);
-            }).width(290f).height(50f).row();
+                var routes = new FreightRouteDialog(command, source, target, item, quantity, keep, () -> {
+                    d.hide();
+                    hide();
+                    if(!Core.settings.getBool("skipcoreanimation")){
+                        if(source == origin) FreightEffects.takeOff();
+                        new FreightView(source, target, source.info.freight).show();
+                    }else if(source == origin) FreightEffects.play(command, false);
+                });
+                routes.hidden(() -> refresh.each(Runnable::run));
+                routes.show();
+            }).width(290f).height(50f).get();
+            if(item == orbital.content.Items.copper){
+                refresh.add(() -> button.setText(item.localizedName + "  × " + source.items().get(item)));
+            }
+            list.row();
         })).colspan(2).grow();
+        d.hidden(() -> {
+            if(isShown()){
+                cont.clearChildren();
+                cont.pane(this::overview).grow();
+            }
+        });
         d.show();
     }
 }

@@ -1,6 +1,7 @@
 package orbital.game;
 
 import arc.*;
+import arc.struct.Seq;
 import arc.util.Nullable;
 import orbital.type.*;
 
@@ -32,9 +33,29 @@ public final class OfflineProgression{
     public static final int[] capModuleLevelThresholds = {1, 2, 4, 6, 8, 10};
 
     private static boolean processed;
+    private static long nextCheckpoint;
     private static @Nullable Report pendingReport;
 
     private OfflineProgression(){
+    }
+
+    /** Do not count the previous foreground session as time away on the next cold launch. */
+    public static void updateCursor(){
+        if(!processed) processOnce();
+        long now = System.currentTimeMillis();
+        if(now >= nextCheckpoint){
+            nextCheckpoint = now + 60_000L;
+            checkpoint(false);
+        }
+    }
+
+    public static void checkpoint(boolean flush){
+        if(!processed || Core.settings == null) return;
+        long now = System.currentTimeMillis();
+        if(now > Core.settings.getLong(lastProcessedKey, 0L)){
+            Core.settings.put(lastProcessedKey, now);
+            if(flush) Core.settings.forceSave();
+        }
     }
 
     /** Work completed by one offline processing pass. */
@@ -47,18 +68,21 @@ public final class OfflineProgression{
         public final int moduleUpgradesCompleted;
         /** Items produced by captured sectors while away (already stored in those sectors). */
         public final ItemSeq itemsProduced;
+        public final Seq<OfflineStorage.FullStock> fullStocks;
 
-        Report(long absentMillis, long creditedMillis, int artifactsCompleted, int moduleUpgradesCompleted, ItemSeq itemsProduced){
+        Report(long absentMillis, long creditedMillis, int artifactsCompleted, int moduleUpgradesCompleted, OfflineStorage storage){
             this.absentMillis = absentMillis;
             this.creditedMillis = creditedMillis;
             this.artifactsCompleted = artifactsCompleted;
             this.moduleUpgradesCompleted = moduleUpgradesCompleted;
-            this.itemsProduced = itemsProduced;
+            this.itemsProduced = storage.produced;
+            this.fullStocks = storage.full;
         }
 
         /** @return whether there is anything worth reporting to the player. */
         public boolean shouldShow(){
-            return OfflineProgression.shouldShow(creditedMillis, artifactsCompleted, moduleUpgradesCompleted, itemsProduced.total);
+            return OfflineProgression.shouldShow(creditedMillis, artifactsCompleted, moduleUpgradesCompleted, itemsProduced.total)
+                || (creditedMillis >= minReportMillis && !fullStocks.isEmpty());
         }
     }
 
@@ -110,28 +134,7 @@ public final class OfflineProgression{
 
     /** @return credited production stored into captured sectors for {@code creditedMillis} away. */
     public static ItemSeq produceOffline(long creditedMillis){
-        ItemSeq produced = new ItemSeq();
-        if(creditedMillis <= 0L || content == null) return produced;
-
-        int seconds = (int)(creditedMillis / 1000L);
-        for(var planet : content.planets()){
-            for(var sector : planet.sectors){
-                if(!sector.hasBase() || sector.isBeingPlayed() || sector.isAttacked()) continue;
-
-                long before = produced.total;
-                sector.info.production.each((item, stat) -> {
-                    if(stat.mean <= 0f) return;
-                    int amount = Math.min((int)(stat.mean * seconds), sector.info.storageCapacity - sector.info.items.get(item));
-                    if(amount > 0){
-                        sector.info.items.add(item, amount);
-                        produced.add(item, amount);
-                    }
-                });
-                sector.info.minutesCaptured += seconds / 60f;
-                if(produced.total > before) sector.saveInfo();
-            }
-        }
-        return produced;
+        return OfflineStorage.collect(creditedMillis).produced;
     }
 
     /**
@@ -140,7 +143,7 @@ public final class OfflineProgression{
      * so an interrupted pass simply re-runs next launch.
      */
     public static Report processOnce(){
-        if(processed || Core.settings == null) return new Report(0L, 0L, 0, 0, new ItemSeq());
+        if(processed || Core.settings == null) return new Report(0L, 0L, 0, 0, new OfflineStorage());
         processed = true;
 
         long now = System.currentTimeMillis();
@@ -149,15 +152,15 @@ public final class OfflineProgression{
             //first run (or pre-feature save): start the cursor now, no retroactive credit
             Core.settings.put(lastProcessedKey, now);
             Core.settings.forceSave();
-            return new Report(0L, 0L, 0, 0, new ItemSeq());
+            return new Report(0L, 0L, 0, 0, new OfflineStorage());
         }
 
         long credited = creditedMillis(last, now, capMillisForLevel(capLevel()));
         int artifacts = ExpeditionClock.processDueArtifacts();
         int modules = ModuleLevels.processDueUpgrades();
-        ItemSeq produced = produceOffline(credited);
+        OfflineStorage produced = OfflineStorage.collect(credited);
 
-        Core.settings.put(lastProcessedKey, now);
+        Core.settings.put(lastProcessedKey, Math.max(last, now));
         Core.settings.forceSave();
 
         Report report = new Report(Math.max(0L, now - last), credited, artifacts, modules, produced);

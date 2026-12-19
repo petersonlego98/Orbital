@@ -70,6 +70,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
     /** Upgrading takes time: these transient fields track the in-progress evolution. */
     public transient boolean evolving = false;
     public transient int evolveTarget = 1;
+    public transient int evolveUntil = 1;
     public transient float evolveTimer = 0f, evolveDuration = 0f;
 
     transient Tile tile;
@@ -178,7 +179,8 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
 
     /** Starts a timed evolution toward {@code target}; the level is applied when the timer ends. */
     public void startEvolution(int target, float duration){
-        evolveTarget = BuildingLevels.clamp(target);
+        evolveUntil = evolveTarget = BuildingLevels.clamp(target);
+        noSleep();
         evolveDuration = Math.max(0.01f, duration);
         evolveTimer = 0f;
         evolving = evolveTarget > level;
@@ -193,10 +195,21 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
     void updateEvolution(){
         if(!evolving) return;
         evolveTimer += Time.delta;
-        if(evolveTimer >= evolveDuration){
+        while(evolving && evolveTimer >= evolveDuration){
+            evolveTimer -= evolveDuration;
             setLevel(evolveTarget);
-            evolving = false;
-            evolveTimer = 0f;
+            if(state.isCampaign() && team == state.rules.defaultTeam && !net.client()){
+                switch(level){
+                    case 5, 10, 25, 50, 75, 100 -> Events.fire(orbital.game.EventType.FunnelEvent.valueOf("level" + level));
+                }
+            }
+            if(level >= evolveUntil){
+                evolving = false;
+                evolveTimer = 0f;
+            }else{
+                evolveTarget = level + 1;
+                evolveDuration = BuildingLevels.evolutionDuration(evolveTarget) * 60f;
+            }
         }
     }
 
@@ -243,7 +256,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         write.f(health);
         write.b(rotation | 0b10000000);
         write.b(team.id);
-        write.b(5); //version: 5 adds a visibility flag and the building level
+        write.b(evolving ? 6 : 5); //v6 appends the paid queue only while running
         write.b(enabled ? 1 : 0);
         //write presence of items/power/liquids/cons, so removing/adding them does not corrupt future saves.
         write.b(moduleBitmask());
@@ -269,6 +282,12 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         write.b(writeVisibility ? 1 : 0);
         if(writeVisibility) write.l(visibleFlags);
         write.b((byte)level);
+        if(evolving){
+            write.b(evolveTarget);
+            write.b(evolveUntil);
+            write.f(evolveDuration);
+            write.f(evolveTimer);
+        }
     }
 
     public final void readBase(Reads read){
@@ -327,6 +346,22 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         if(version >= 5){
             if(read.b() == 1) visibleFlags = read.l();
             level = BuildingLevels.clamp(read.ub());
+        }
+
+        evolving = false;
+        evolveUntil = evolveTarget = level;
+        evolveTimer = evolveDuration = 0f;
+        if(version >= 6){
+            int next = read.ub(), end = read.ub();
+            float duration = read.f(), elapsed = read.f();
+            if(next > level && end >= next && end <= BuildingLevels.maxLevel &&
+                Float.isFinite(duration) && duration > 0f && elapsed >= 0f && elapsed < duration){
+                evolveTarget = next;
+                evolveUntil = end;
+                evolveDuration = duration;
+                evolveTimer = elapsed;
+                evolving = true;
+            }
         }
 
         float baseMaxForLevel = block == null ? 1f : block.health * BuildingLevels.healthMultiplier(level);
@@ -716,6 +751,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
 
     /** Call when nothing is happening to the entity. This increments the internal sleep timer. */
     public void sleep(){
+        if(evolving) return;
         sleepTime += Time.delta;
         if(!sleeping && sleepTime >= timeToSleep){
             remove();

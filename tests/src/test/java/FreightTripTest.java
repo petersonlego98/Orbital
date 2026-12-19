@@ -3,6 +3,15 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FreightTripTest{
+    @Test void arrivalIsInclusiveAndDoesNotDependOnElapsedSubtraction(){
+        var trip = new FreightTrip();
+        trip.departure = 1000;
+        trip.arrival = 16000;
+        assertFalse(trip.due(999));
+        assertFalse(trip.due(15999));
+        assertTrue(trip.due(16000));
+        assertTrue(trip.due(Long.MAX_VALUE));
+    }
     @Test void respectsReserveCapacityAndHold(){
         assertEquals(500, FreightTrip.load(1500, 1000, 900, 800));
         assertEquals(200, FreightTrip.load(1500, 1000, 900, 200));

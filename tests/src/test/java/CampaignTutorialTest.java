@@ -41,6 +41,8 @@ public class CampaignTutorialTest{
         "hint.campaignMine", "hint.campaignMine.mobile",
         "hint.campaignDeposit",
         "hint.campaignBuild", "hint.campaignBuild.mobile",
+        "hint.campaignNext", "quatia.discover", "quatia.explore",
+        "quatia.research", "quatia.research.empty",
         "hint.campaignWeapon", "hint.campaignWeapon.mobile",
         "hint.campaignDefend", "hint.campaignDefend.mobile",
         "hint.campaignMap", "hint.campaignMap.mobile",

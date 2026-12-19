@@ -22,6 +22,8 @@ ios/libs/
 /net/build/
 /tools/build/
 /tests/build/
+/*/build-stability-p9/
+/*/build-founder-p10/
 /server/build/
 ios/libs/
 changelog
