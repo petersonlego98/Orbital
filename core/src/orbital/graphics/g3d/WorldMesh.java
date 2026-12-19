@@ -89,7 +89,8 @@ public final class WorldMesh implements GenericMesh{
         if(!close && far == null) far = new LunarGeometry(surface, radius, 30).upload();
         Mesh mesh = close ? near : far;
         direction.set(body.solarSystem.position).sub(body.position).nor();
-        eye.set(Vars.renderer.planets.cam.position).sub(body.position).scl(1f / body.radius);
+        float scale = viewScale(transform);
+        eye.set(Vars.renderer.planets.cam.position).sub(body.position).scl(1f / Math.max(0.0001f, body.radius * scale));
         if(hole){
             renderHole(params, projection, transform, mesh);
             return;
@@ -186,6 +187,16 @@ public final class WorldMesh implements GenericMesh{
 
     boolean isHole(){
         return hole;
+    }
+
+    float meshRadius(){
+        return radius;
+    }
+
+    /** Uniform scale of a transform, so the eye stays in the same units when a body is drawn far away. */
+    static float viewScale(Mat3D transform){
+        float x = transform.val[Mat3D.M00], y = transform.val[Mat3D.M10], z = transform.val[Mat3D.M20];
+        return Mathf.sqrt(x * x + y * y + z * z);
     }
 
     Color color(){

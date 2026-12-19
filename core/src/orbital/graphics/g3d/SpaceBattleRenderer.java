@@ -11,10 +11,12 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import orbital.content.*;
 import orbital.game.space.*;
 import orbital.game.space.SpaceBattle.*;
 import orbital.graphics.g3d.Fx3D.*;
 import orbital.graphics.g3d.Model3D.*;
+import orbital.type.*;
 
 import static orbital.Vars.*;
 
@@ -36,6 +38,9 @@ public class SpaceBattleRenderer{
     };
     private static final int shadowSize = 1024;
     private static final float shadowRange = 19f;
+    /** All game bodies orbit their real stars in systems placed very far around the arena. */
+    private static final float celestialOrbitScale = 2600f, celestialBaseDistance = 130000f, celestialDistanceStep = 35000f;
+    private static final float celestialFar = 420000f;
 
     public final Camera3D cam = new Camera3D();
     /** Orbit around the Oct: degrees and distance. Yaw 0 looks at -Z, away from the portal. */
@@ -47,15 +52,23 @@ public class SpaceBattleRenderer{
     private final Mat3D ship = new Mat3D(), part = new Mat3D(), view = new Mat3D();
     private final Vec3 focus = new Vec3(), point = new Vec3(), base = new Vec3(), normal = new Vec3(), hitDir = new Vec3(0f, 1f, 0f);
     /** Just above the horizon, where the default view can see it, on the side the light comes from. */
-    private final Vec3 sunDir = new Vec3(0.5f, -0.02f, -0.86f).nor(), planetDir = new Vec3(-0.62f, -0.07f, -0.78f).nor();
+    private final Vec3 sunDir = new Vec3(0.5f, -0.02f, -0.86f).nor();
     private final Color color = new Color();
     private final Scene scene = new Scene();
     private final float[] lightPower = new float[4];
     private final Seq<Shard> shards = new Seq<>();
+    private final Seq<CelestialBody> celestialBodies = new Seq<>();
+    private final Seq<Planet> celestialPlanets = new Seq<>();
+    private final Seq<Vec3> savedPlanetPositions = new Seq<>();
+    private final ObjectMap<Planet, Vec3> celestialLayout = new ObjectMap<>();
+    private final PlanetParams celestialView = new PlanetParams();
+    private final Mat3D bodyTransform = new Mat3D();
+    private final Vec3 savedPlanetCamera = new Vec3(), savedPlanetDirection = new Vec3(), savedPlanetUp = new Vec3();
+    private boolean celestialBuilt;
 
     private Fx3D fx;
     private FrameBuffer shadowMap;
-    private Shader skyShader, shieldShader;
+    private Shader shieldShader;
     private boolean snapped, max = true;
     private float portalAlpha, storm, shake, fovKick, shieldFx, shieldPower;
 
@@ -64,6 +77,13 @@ public class SpaceBattleRenderer{
         final Vec3 pos = new Vec3(), vel = new Vec3(), axis = new Vec3();
         final Color tint = new Color();
         float angle, spin, size, time, life;
+    }
+
+    /** One far-away body from the game's planet list, scaled so it still reads in the sky. */
+    private static class CelestialBody{
+        Planet planet;
+        final Vec3 pos = new Vec3();
+        float radius, scale, spin;
     }
 
     /** Returns to the starting view and makes the camera jump to the ship instead of gliding there. */
@@ -87,10 +107,146 @@ public class SpaceBattleRenderer{
         Models3D.plain("artifact", Surface.relic);
         for(String name : new String[]{"rock", "rock-low"}) Models3D.plain(name, Surface.rock);
         ice();
+        ensureCelestialBodies();
         if(fx == null){
             fx = new Fx3D();
-            skyShader = new Shader(Core.files.internal("shaders/sky3d.vert"), Core.files.internal("shaders/sky3d.frag"));
             shieldShader = new Shader(Core.files.internal("shaders/shield3d.vert"), Core.files.internal("shaders/shield3d.frag"));
+        }
+    }
+
+    /** Lays every planet and star of the game around the arena, each solar system very far away. */
+    private void ensureCelestialBodies(){
+        if(celestialBuilt) return;
+        celestialBuilt = true;
+        celestialView.systemView = true;
+        celestialView.drawUi = false;
+        celestialView.uiAlpha = 0f;
+        celestialView.drawSkybox = true;
+
+        ObjectMap<Planet, Seq<Planet>> systems = new ObjectMap<>();
+        Seq<Planet> roots = new Seq<>();
+        for(Planet planet : content.planets()){
+            Planet root = planet.solarSystem;
+            Seq<Planet> list = systems.get(root);
+            if(list == null){
+                list = new Seq<>();
+                systems.put(root, list);
+                roots.add(root);
+            }
+            list.add(planet);
+        }
+
+        int count = roots.size;
+        for(int i = 0; i < count; i++){
+            Planet root = roots.get(i);
+            Vec3 center = new Vec3();
+            if(root == Planets.sun){
+                center.set(sunDir);
+            }else{
+                float angle = i * 360f / count + 18f;
+                float elevation = -0.18f + 0.18f * (i % 4);
+                float horizontal = Mathf.sqrt(Math.max(0f, 1f - elevation * elevation));
+                center.set(Mathf.cosDeg(angle) * horizontal, elevation, Mathf.sinDeg(angle) * horizontal);
+            }
+            center.scl(celestialBaseDistance + (i % 4) * celestialDistanceStep);
+
+            float tiltX = (i * 37 % 50) - 25f, tiltZ = (i * 53 % 60) - 30f;
+            Seq<Planet> members = systems.get(root);
+            for(Planet planet : members){
+                layoutPlanet(planet, root, center, tiltX, tiltZ);
+            }
+            for(Planet planet : members){
+                Vec3 pos = celestialLayout.get(planet);
+                CelestialBody body = new CelestialBody();
+                body.planet = planet;
+                body.pos.set(pos);
+                body.radius = celestialRadius(planet, pos);
+                float base = planet.mesh instanceof WorldMesh world ? world.meshRadius() : planet.radius;
+                body.scale = body.radius / Math.max(0.001f, base);
+                body.spin = (planet.id % 2 == 0 ? 1f : -1f) * (1.5f + planet.id % 4);
+                celestialBodies.add(body);
+                celestialPlanets.add(planet);
+                savedPlanetPositions.add(new Vec3(planet.position));
+            }
+        }
+    }
+
+    private void layoutPlanet(Planet planet, Planet root, Vec3 center, float tiltX, float tiltZ){
+        if(celestialLayout.containsKey(planet)) return;
+        Vec3 pos = new Vec3();
+        if(planet.parent == null || planet.parent.solarSystem != root){
+            pos.set(center);
+        }else{
+            layoutPlanet(planet.parent, root, center, tiltX, tiltZ);
+            Vec3 parent = celestialLayout.get(planet.parent);
+            float angle = planet.orbitOffset;
+            float orbit = planet.orbitRadius * celestialOrbitScale;
+            Vec3 offset = new Vec3(Mathf.cosDeg(angle) * orbit, 0f, Mathf.sinDeg(angle) * orbit);
+            offset.rotate(Vec3.X, tiltX).rotate(Vec3.Z, tiltZ);
+            pos.set(parent).add(offset);
+        }
+        celestialLayout.put(planet, pos);
+    }
+
+    private static float celestialRadius(Planet planet, Vec3 pos){
+        boolean star = planet.mesh instanceof WorldMesh mesh && mesh.isStar();
+        boolean hole = planet.mesh instanceof WorldMesh mesh && mesh.isHole();
+        float degrees = star ? 1.5f : hole ? 0.95f : Mathf.clamp(0.24f + planet.radius * 0.20f, 0.26f, 0.65f);
+        return Math.max(1f, pos.len()) * (float)Math.tan(degrees * Mathf.degRad);
+    }
+
+    private void drawCelestialBodies(SpaceBattle battle){
+        if(celestialBodies.isEmpty()) return;
+        for(int i = 0; i < celestialPlanets.size; i++){
+            Planet planet = celestialPlanets.get(i);
+            savedPlanetPositions.get(i).set(planet.position);
+            planet.position.set(celestialBodies.get(i).pos);
+        }
+        PlanetRenderer planets = renderer.planets;
+        float oldNear = cam.near, oldFar = cam.far;
+        savedPlanetCamera.set(planets.cam.position);
+        savedPlanetDirection.set(planets.cam.direction);
+        savedPlanetUp.set(planets.cam.up);
+        cam.near = 1000f;
+        cam.far = celestialFar;
+        cam.update();
+        planets.cam.position.set(cam.position);
+        planets.cam.direction.set(cam.direction);
+        planets.cam.up.set(cam.up);
+
+        Gl.disable(Gl.blend);
+        Gl.enable(Gl.depthTest);
+        Gl.depthMask(true);
+        Gl.enable(Gl.cullFace);
+        Gl.cullFace(Gl.back);
+        Gl.clear(Gl.depthBufferBit);
+        try{
+            for(CelestialBody body : celestialBodies){
+                Planet planet = body.planet;
+                if(planet.mesh == null || !cam.frustum.containsSphere(body.pos, body.radius * 1.3f)) continue;
+                bodyTransform.setToTranslation(body.pos)
+                    .rotate(Vec3.Y, planet.getRotation() + battle.time * body.spin)
+                    .scale(body.scale, body.scale, body.scale);
+                planet.draw(celestialView, cam.combined, bodyTransform);
+            }
+        }finally{
+            for(int i = 0; i < celestialPlanets.size; i++){
+                celestialPlanets.get(i).position.set(savedPlanetPositions.get(i));
+            }
+            planets.cam.position.set(savedPlanetCamera);
+            planets.cam.direction.set(savedPlanetDirection);
+            planets.cam.up.set(savedPlanetUp);
+            cam.near = oldNear;
+            cam.far = oldFar;
+            cam.update();
+            //the bodies are background: reset depth so the arena and ships always draw in front
+            Gl.depthMask(true);
+            Gl.clear(Gl.depthBufferBit);
+            Gl.disable(Gl.blend);
+            Gl.enable(Gl.depthTest);
+            Gl.depthMask(true);
+            Gl.enable(Gl.cullFace);
+            Gl.cullFace(Gl.back);
         }
     }
 
@@ -244,6 +400,7 @@ public class SpaceBattleRenderer{
 
         Model3D.scene = scene;
         drawSky(battle, planets);
+        drawCelestialBodies(battle);
         drawScenery(battle);
         if(battle.state != State.lost) drawPlayer(battle);
         for(Ship enemy : battle.enemies) drawEnemy(enemy);
@@ -500,7 +657,7 @@ public class SpaceBattleRenderer{
         scene.shadowMap = shadowMap.getTexture();
     }
 
-    /** Skybox, nebula, flare star and the ringed planet: all infinitely far, so drawn from the origin. */
+    /** Skybox, nebula and the sun flare: all infinitely far, so drawn from the origin. */
     private void drawSky(SpaceBattle battle, PlanetRenderer planets){
         base.set(cam.position);
         cam.position.setZero();
@@ -524,13 +681,6 @@ public class SpaceBattleRenderer{
         fx.sprite(Fx3D.glow, point, (46f + storm * 22f) * pulse, color.set(sun).lerp(Color.white, 0.4f + storm * 0.4f), 1f);
         fx.sprite(Fx3D.glow, point, 26f * pulse, Color.white, 1f);
         fx.sprite(Fx3D.star, point, (120f + storm * 120f) * pulse, battle.time * 0.6f, flame, 0.6f + storm * 0.4f, 0f);
-
-        fx.face(planetDir);
-        skyShader.bind();
-        skyShader.setUniformf("u_sun", 0.80f, 0.27f, 0.53f);
-        skyShader.setUniformf("u_axis", -0.33f, 0.88f, 0.34f);
-        skyShader.setUniformf("u_time", battle.time);
-        fx.custom(skyShader, Model3D.rockDetail(), point.set(planetDir).scl(250f), 46f * 2.4f, 2.4f);
         fx.end();
 
         cam.position.set(base);
