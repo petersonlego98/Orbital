@@ -66,6 +66,7 @@ public class SpaceBattleRenderer{
     private final PlanetParams celestialView = new PlanetParams();
     private final Mat3D bodyTransform = new Mat3D();
     private final Vec3 savedPlanetCamera = new Vec3(), savedPlanetDirection = new Vec3(), savedPlanetUp = new Vec3();
+    private final Vec3 celestialOffset = new Vec3();
     private boolean celestialBuilt;
     private SpaceBattle obstacleBattle;
 
@@ -85,8 +86,9 @@ public class SpaceBattleRenderer{
     /** One far-away body from the game's planet list, scaled so it still reads in the sky. */
     private static class CelestialBody{
         Planet planet;
-        final Vec3 pos = new Vec3();
-        float radius, scale, spin;
+        CelestialBody parentBody;
+        final Vec3 pos = new Vec3(), center = new Vec3();
+        float radius, scale, spin, tiltX, tiltZ;
     }
 
     /** Returns to the starting view and makes the camera jump to the ship instead of gliding there. */
@@ -121,6 +123,18 @@ public class SpaceBattleRenderer{
     public static ObjectMap<Planet, Vec3> layoutCelestial(Seq<Planet> planets, Vec3 sunDir){
         ObjectMap<Planet, Vec3> layout = new ObjectMap<>();
         ObjectMap<Planet, Seq<Planet>> systems = new ObjectMap<>();
+        Seq<Planet> roots = groupSystems(planets, systems);
+        for(int i = 0; i < roots.size; i++){
+            Planet root = roots.get(i);
+            Vec3 center = rootCenter(root, i, roots.size, sunDir);
+            for(Planet planet : systems.get(root)){
+                layoutPlanet(planet, root, center, tiltX(i), tiltZ(i), layout);
+            }
+        }
+        return layout;
+    }
+
+    private static Seq<Planet> groupSystems(Seq<Planet> planets, ObjectMap<Planet, Seq<Planet>> systems){
         Seq<Planet> roots = new Seq<>();
         for(Planet planet : planets){
             Planet root = planet.solarSystem;
@@ -132,27 +146,34 @@ public class SpaceBattleRenderer{
             }
             list.add(planet);
         }
+        return roots;
+    }
 
-        int count = roots.size;
-        for(int i = 0; i < count; i++){
-            Planet root = roots.get(i);
-            Vec3 center = new Vec3();
-            if(root == Planets.sun){
-                center.set(sunDir);
-            }else{
-                float angle = i * 360f / count + 18f;
-                float elevation = -0.12f + 0.08f * (i % 4);
-                float horizontal = Mathf.sqrt(Math.max(0f, 1f - elevation * elevation));
-                center.set(Mathf.cosDeg(angle) * horizontal, elevation, Mathf.sinDeg(angle) * horizontal);
-            }
-            center.scl(celestialBaseDistance + (i % 4) * celestialDistanceStep);
-
-            float tiltX = (i * 37 % 50) - 25f, tiltZ = (i * 53 % 60) - 30f;
-            for(Planet planet : systems.get(root)){
-                layoutPlanet(planet, root, center, tiltX, tiltZ, layout);
-            }
+    private static Vec3 rootCenter(Planet root, int i, int count, Vec3 sunDir){
+        Vec3 center = new Vec3();
+        if(root == Planets.sun){
+            center.set(sunDir);
+        }else{
+            float angle = i * 360f / count + 18f;
+            float elevation = -0.12f + 0.08f * (i % 4);
+            float horizontal = Mathf.sqrt(Math.max(0f, 1f - elevation * elevation));
+            center.set(Mathf.cosDeg(angle) * horizontal, elevation, Mathf.sinDeg(angle) * horizontal);
         }
-        return layout;
+        return center.scl(celestialBaseDistance + (i % 4) * celestialDistanceStep);
+    }
+
+    private static float tiltX(int i){
+        return (i * 37 % 50) - 25f;
+    }
+
+    private static float tiltZ(int i){
+        return (i * 53 % 60) - 30f;
+    }
+
+    private static Vec3 orbitOffset(Planet planet, float tiltX, float tiltZ, Vec3 out){
+        float angle = planet.getOrbitAngle();
+        float orbit = planet.orbitRadius * celestialOrbitScale;
+        return out.set(Mathf.cosDeg(angle) * orbit, 0f, Mathf.sinDeg(angle) * orbit).rotate(Vec3.X, tiltX).rotate(Vec3.Z, tiltZ);
     }
 
     private static void layoutPlanet(Planet planet, Planet root, Vec3 center, float tiltX, float tiltZ, ObjectMap<Planet, Vec3> layout){
@@ -163,11 +184,7 @@ public class SpaceBattleRenderer{
         }else{
             layoutPlanet(planet.parent, root, center, tiltX, tiltZ, layout);
             Vec3 parent = layout.get(planet.parent);
-            float angle = planet.orbitOffset;
-            float orbit = planet.orbitRadius * celestialOrbitScale;
-            Vec3 offset = new Vec3(Mathf.cosDeg(angle) * orbit, 0f, Mathf.sinDeg(angle) * orbit);
-            offset.rotate(Vec3.X, tiltX).rotate(Vec3.Z, tiltZ);
-            pos.set(parent).add(offset);
+            pos.set(parent).add(orbitOffset(planet, tiltX, tiltZ, new Vec3()));
         }
         layout.put(planet, pos);
     }
@@ -181,31 +198,63 @@ public class SpaceBattleRenderer{
         celestialView.drawSkybox = true;
 
         Seq<Planet> planets = new Seq<>(content.planets());
-        ObjectMap<Planet, Vec3> layout = layoutCelestial(planets, sunDir);
-        for(Planet planet : planets){
-            Vec3 pos = layout.get(planet);
-            CelestialBody body = new CelestialBody();
-            body.planet = planet;
-            body.pos.set(pos);
-            float base = planet.mesh instanceof WorldMesh world ? world.meshRadius() : planet.radius;
-            body.radius = Math.max(2.4f, base * celestialWorldScale);
-            body.scale = body.radius / Math.max(0.001f, base);
-            body.spin = (planet.id % 2 == 0 ? 1f : -1f) * (1.5f + planet.id % 4);
-            celestialBodies.add(body);
-            celestialPlanets.add(planet);
-            savedPlanetPositions.add(new Vec3(planet.position));
+        ObjectMap<Planet, Seq<Planet>> systems = new ObjectMap<>();
+        Seq<Planet> roots = groupSystems(planets, systems);
+        ObjectMap<Planet, CelestialBody> byPlanet = new ObjectMap<>();
+        for(int i = 0; i < roots.size; i++){
+            Planet root = roots.get(i);
+            Vec3 center = rootCenter(root, i, roots.size, sunDir);
+            float tx = tiltX(i), tz = tiltZ(i);
+            for(Planet planet : systems.get(root)){
+                addCelestial(planet, root, center, tx, tz, byPlanet);
+            }
         }
     }
 
+    private void addCelestial(Planet planet, Planet root, Vec3 center, float tx, float tz, ObjectMap<Planet, CelestialBody> byPlanet){
+        if(byPlanet.containsKey(planet)) return;
+        CelestialBody parent = null;
+        if(planet.parent != null && planet.parent.solarSystem == root){
+            addCelestial(planet.parent, root, center, tx, tz, byPlanet);
+            parent = byPlanet.get(planet.parent);
+        }
+        CelestialBody body = new CelestialBody();
+        body.planet = planet;
+        body.parentBody = parent;
+        body.center.set(center);
+        body.tiltX = tx;
+        body.tiltZ = tz;
+        float base = planet.mesh instanceof WorldMesh world ? world.meshRadius() : planet.radius;
+        body.radius = Math.max(2.4f, base * celestialWorldScale);
+        body.scale = body.radius / Math.max(0.001f, base);
+        body.spin = (planet.id % 2 == 0 ? 1f : -1f) * (1.5f + planet.id % 4);
+        celestialBodies.add(body);
+        byPlanet.put(planet, body);
+        celestialPlanets.add(planet);
+        savedPlanetPositions.add(new Vec3(planet.position));
+        updateCelestialPosition(body);
+    }
+
+    private void updateCelestialPosition(CelestialBody body){
+        if(body.parentBody == null) body.pos.set(body.center);
+        else body.pos.set(body.parentBody.pos).add(orbitOffset(body.planet, body.tiltX, body.tiltZ, celestialOffset));
+    }
+
+    private void updateCelestialPositions(){
+        for(CelestialBody body : celestialBodies) updateCelestialPosition(body);
+    }
+
     private void syncCelestialObstacles(SpaceBattle battle){
-        if(obstacleBattle == battle) return;
-        obstacleBattle = battle;
-        battle.bodies.clear();
-        for(CelestialBody body : celestialBodies){
-            SpaceBattle.Body obstacle = new SpaceBattle.Body();
+        if(obstacleBattle != battle){
+            obstacleBattle = battle;
+            battle.bodies.clear();
+            for(int i = 0; i < celestialBodies.size; i++) battle.bodies.add(new SpaceBattle.Body());
+        }
+        for(int i = 0; i < celestialBodies.size && i < battle.bodies.size; i++){
+            CelestialBody body = celestialBodies.get(i);
+            SpaceBattle.Body obstacle = battle.bodies.get(i);
             obstacle.pos.set(body.pos);
             obstacle.radius = body.radius;
-            battle.bodies.add(obstacle);
         }
     }
 
@@ -381,6 +430,7 @@ public class SpaceBattleRenderer{
     public void render(SpaceBattle battle, int width, int height, float delta){
         PlanetRenderer planets = renderer.planets;
         ensureCelestialBodies();
+        updateCelestialPositions();
         syncCelestialObstacles(battle);
         updateCamera(battle, width, height, delta);
         updateScene(battle, delta);

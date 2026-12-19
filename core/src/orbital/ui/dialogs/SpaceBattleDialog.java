@@ -285,6 +285,11 @@ public class SpaceBattleDialog extends BaseDialog{
             updateFilm(seconds);
             return;
         }
+        //same orbital clock as the star map: bodies keep drifting at the same speed here
+        float orbitDelta = Core.graphics.getDeltaTime();
+        if(orbitDelta > 0f && orbitDelta < 1f){
+            for(var planet : content.planets()) planet.visualTimeOffset += orbitDelta * 10f;
+        }
         warp = Math.max(0f, warp - seconds / warpTime);
         readInput();
         turnCamera(seconds);
@@ -338,15 +343,18 @@ public class SpaceBattleDialog extends BaseDialog{
         }
     }
 
-    /** Mouse on computers, right stick on touch screens. */
+    /** Mouse on computers and x86, right stick on touch screens. */
     private void turnCamera(float seconds){
         float yaw = 0f, pitch = 0f;
         if(lookPointer != -1){
-            float x = look.x / Scl.scl(stickRadius), y = look.y / Scl.scl(stickRadius), force = Mathf.len(x, y);
-            //gentle near the middle, for aiming
-            yaw = x * force * stickYaw * seconds;
-            pitch = y * force * stickPitch * seconds;
-        }else if(Core.app.isDesktop() && !mobile && battle.state == State.fighting && !Core.input.isTouched()){
+            float x = look.x / Scl.scl(stickRadius), y = look.y / Scl.scl(stickRadius), len = Mathf.len(x, y);
+            //linear response from the first touch: no quadratic ramp-up delay when the finger starts moving
+            if(len > 0.03f){
+                float response = Mathf.clamp((len - 0.03f) / 0.97f);
+                yaw = x / len * response * stickYaw * seconds;
+                pitch = y / len * response * stickPitch * seconds;
+            }
+        }else if((Core.app.isDesktop() || desktopUI) && !mobile && battle.state == State.fighting && !Core.input.isTouched()){
             yaw = Core.input.deltaX() * mouseTurn;
             pitch = Core.input.deltaY() * mouseTurn * 0.8f;
             mouseIdle = yaw != 0f || pitch != 0f ? 0f : mouseIdle + seconds;
