@@ -1,6 +1,7 @@
 package orbital.ui.dialogs;
 
 import arc.*;
+import arc.math.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.util.*;
@@ -9,6 +10,7 @@ import orbital.editor.*;
 import orbital.game.*;
 import orbital.gen.*;
 import orbital.net.EosLobbies;
+import orbital.ui.DesktopLayout;
 
 import static orbital.Vars.*;
 
@@ -27,6 +29,7 @@ public class PausedDialog extends BaseDialog{
 
         stack(cont, new Table(t -> {
             t.bottom().left();
+            float size = DesktopLayout.s(70f);
             t.button(Icon.book, () -> {
                 Rules toEdit = Vars.state.rules.copy();
                 rulesDialog.show(toEdit, () -> state.rules.copy());
@@ -35,7 +38,8 @@ public class PausedDialog extends BaseDialog{
                     Vars.state.rules = toEdit;
                     Call.setRules(toEdit);
                 });
-            }).size(70f).tooltip("@customize").visible(() -> state.rules.allowEditRules && (net.server() || !net.active()));
+            }).size(size).tooltip("@customize").visible(() -> state.rules.allowEditRules && (net.server() || !net.active()))
+                .get().resizeImage(size * 0.55f);
         })).grow().row();
 
         shown(() -> {
@@ -62,36 +66,37 @@ public class PausedDialog extends BaseDialog{
         });
 
         if(!mobile){
-            float tpad = -60f;
+            float u = DesktopLayout.scale();
+            float dw = Mathf.clamp(DesktopLayout.width() * 0.38f, 380f, 660f);
+            float dh = Mathf.clamp(DesktopLayout.height() * 0.10f, 68f, 104f);
+            float gap = DesktopLayout.s(5f);
+            float fullWidth = dw * 2f + gap * 2f;
 
             if(steam){
-                tpad = 0f;
-
                 cont.check("@steam.friendsonly", !Core.settings.getBool("steampublichost2"), val -> {
                     Core.settings.put("steampublichost2", !val);
                     platform.updateLobby();
-                }).colspan(2).left().with(c -> ui.addDescTooltip(c, "@steam.friendsonly.tooltip")).width(440f)
-                    .visible(() -> net.server()).center().colspan(2).fillX().padBottom(10f).padTop(-60f).row();
+                }).colspan(2).left().with(c -> ui.addDescTooltip(c, "@steam.friendsonly.tooltip")).width(DesktopLayout.s(440f))
+                    .visible(() -> net.server()).center().colspan(2).fillX().padBottom(DesktopLayout.s(10f)).row();
             }
 
-            float dw = 220f;
-            cont.defaults().width(dw).height(55).pad(5f);
+            cont.defaults().width(dw).height(dh).pad(gap);
 
             boolean showObjective = state.rules.sector != null && state.rules.sector.preset != null && state.rules.sector.preset.description != null;
 
             if(showObjective){
-                cont.button("@objective", Icon.info, () -> ui.fullText.show("@objective", state.rules.sector != null && state.rules.sector.preset != null ? state.rules.sector.preset.description : "oh dear")).padTop(tpad);
+                cont.button("@objective", Icon.info, () -> ui.fullText.show("@objective", state.rules.sector != null && state.rules.sector.preset != null ? state.rules.sector.preset.description : "oh dear"));
             }
 
-            cont.button("@abandon", Icon.cancel, () -> ui.planet.abandonSectorConfirm(state.rules.sector, this::hide)).padTop(tpad)
-            .colspan(showObjective ? 1 : 2).width(showObjective ? dw : dw * 2 + 10f)
+            cont.button("@abandon", Icon.cancel, () -> ui.planet.abandonSectorConfirm(state.rules.sector, this::hide))
+            .colspan(showObjective ? 1 : 2).width(showObjective ? dw : fullWidth)
             .disabled(b -> net.client() || state.gameOver).visible(() -> state.rules.sector != null).row();
 
             cont.button("@back", Icon.left, this::hide).name("back");
             cont.button("@settings", Icon.settings, ui.settings::show).name("settings");
             if(hasEosLobby()){
                 cont.row();
-                cont.button("@eos.lobby.id", Icon.copy, this::showLobbyInvite).colspan(2).width(dw * 2 + 10f);
+                cont.button("@eos.lobby.id", Icon.copy, this::showLobbyInvite).colspan(2).width(fullWidth);
             }
 
             if(!state.isCampaign() && !state.isEditor()){
@@ -109,7 +114,7 @@ public class PausedDialog extends BaseDialog{
                 }else{
                     ui.host.show();
                 }
-            }).disabled(b -> !((steam && net.server()) || !net.active())).colspan(state.isEditor() ? 1 : 2).width(state.isEditor() ? dw : dw * 2 + 10f)
+            }).disabled(b -> !((steam && net.server()) || !net.active())).colspan(state.isEditor() ? 1 : 2).width(state.isEditor() ? dw : fullWidth)
                 .update(e -> e.setText(net.server() && steam ? "@invitefriends" : state.isEditor() ? "@hostserver.mobile" : "@hostserver"));
 
             if(state.isEditor()){
@@ -121,8 +126,8 @@ public class PausedDialog extends BaseDialog{
 
             cont.row();
 
-            cont.button("@quit", Icon.exit, this::showQuitConfirm).colspan(2).width(dw + 10f).update(s -> s.setText(control.saves.getCurrent() != null && control.saves.getCurrent().isAutosave() ? "@save.quit" : "@quit"));
-
+            cont.button("@quit", Icon.exit, this::showQuitConfirm).colspan(2).width(fullWidth).update(s -> s.setText(control.saves.getCurrent() != null && control.saves.getCurrent().isAutosave() ? "@save.quit" : "@quit"));
+            DesktopLayout.scaleTextButtons(cont, Mathf.clamp(u * 1.02f, 1.15f, 1.55f), dh * 0.55f);
         }else{
             cont.defaults().size(130f).pad(5);
             cont.buttonRow("@back", Icon.play, this::hide);

@@ -63,6 +63,12 @@ public class BuildingStatusFragment{
             hide();
             return;
         }
+        //normal own buildings use the unified popup in BlockConfigFragment; this panel is only
+        //the fallback when that popup is suppressed (for example a rule forcing configure closed)
+        if(tapped.shouldShowConfigure(player) && !tapped.shouldHideConfigure(player)){
+            hide();
+            return;
+        }
         if(tapped == build && panel.visible) return;
         build = tapped;
         configOpen = false;

@@ -33,7 +33,9 @@ public class ContentInfoDialog extends BaseDialog{
 
         //explicit X close button: module info cards open this same dialog and need a
         //visible close affordance at the top of the button row
-        buttons.button(Icon.cancel, Styles.clearNonei, this::hide).size(64f).padLeft(8f);
+        float closeSize = DesktopLayout.s(64f);
+        buttons.button(Icon.cancel, Styles.clearNonei, this::hide).size(closeSize).padLeft(DesktopLayout.s(8f))
+            .get().resizeImage(closeSize * 0.6f);
 
         keyDown(key -> {
             if(key == Binding.blockInfo.value.key){
@@ -44,7 +46,7 @@ public class ContentInfoDialog extends BaseDialog{
 
     /** Fills a table with the exact information shown when inspecting content in the game. */
     public void buildInfo(Table table, UnlockableContent content){
-        buildInfo(table, content, 500f);
+        buildInfo(table, content, DesktopLayout.active() ? Math.min(DesktopLayout.width() - 120f, 1100f) : 500f);
     }
 
     /** @param width usable width for wrapped description and details. */
@@ -82,7 +84,7 @@ public class ContentInfoDialog extends BaseDialog{
 
         if(withTitle){
             table.table(title1 -> {
-                title1.image(content.uiIcon).size(iconXLarge).scaling(Scaling.fit);
+                title1.image(content.uiIcon).size(DesktopLayout.s(iconXLarge)).scaling(Scaling.fit);
                 title1.add("[accent]" + content.localizedName + (settings.getBool("console") ? "\n[gray]" + content.name : "")).padLeft(5);
             });
             table.row();
@@ -225,6 +227,7 @@ public class ContentInfoDialog extends BaseDialog{
         }
 
         content.displayExtra(table);
+        DesktopLayout.scaleLabels(table, DesktopLayout.scale());
     }
 
     /** Scales the first number in a displayed stat label by the module's level factor. */
@@ -308,7 +311,7 @@ public class ContentInfoDialog extends BaseDialog{
         cont.clear();
 
         Table table = new Table();
-        table.margin(10);
+        table.margin(DesktopLayout.s(10f));
         buildInfo(table, content);
 
         ScrollPane pane = new ScrollPane(table);

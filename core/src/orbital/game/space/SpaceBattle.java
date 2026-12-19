@@ -155,7 +155,7 @@ public class SpaceBattle{
     public static final float maxShield = 400f;
 
     public State state = State.fighting;
-    public int wave, kills;
+    public int wave, kills, wavesCleared;
     public float shield = maxShield, fuel = maxFuel, time;
     /** Where the last shot struck the Oct, and how long ago. */
     public final Vec3 lastHit = new Vec3();
@@ -289,6 +289,7 @@ public class SpaceBattle{
 
     private void updateWaves(float delta){
         if(enemies.any()) return;
+        if(wave > wavesCleared) wavesCleared = wave;
         if(wave >= totalWaves){
             state = State.won;
             cues.get(Cue.won, player.pos);

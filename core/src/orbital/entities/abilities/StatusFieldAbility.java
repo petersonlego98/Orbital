@@ -56,6 +56,11 @@ public class StatusFieldAbility extends Ability{
     }
 
     @Override
+    public float cooldownFraction(){
+        return reload <= 0f ? -1f : Mathf.clamp(timer / reload);
+    }
+
+    @Override
     public void update(Unit unit){
         timer += Time.delta;
 

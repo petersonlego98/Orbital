@@ -7,6 +7,7 @@ import orbital.entities.*;
 import orbital.entities.units.*;
 import orbital.game.Teams.*;
 import orbital.gen.*;
+import orbital.input.UnitOrders;
 import orbital.world.*;
 import orbital.world.blocks.ConstructBlock.*;
 
@@ -178,43 +179,48 @@ public class BuilderAI extends AIController{
             }
 
             //find new plan
-            if(!onlyAssist && !unit.team.data().plans.isEmpty() && following == null && timer.get(timerTarget3, rebuildPeriod)){
-                var blocks = unit.team.data().plans;
+            if(!onlyAssist && following == null && timer.get(timerTarget3, rebuildPeriod)){
+                //construction mode also adopts every half-built site of the team
+                if(unit.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.rebuildCommand){
+                    UnitOrders.queueIncompleteConstructions(unit);
+                }
+                if(!unit.team.data().plans.isEmpty()){
+                    var blocks = unit.team.data().plans;
 
+                    if(hold){
+                        //essentially build turret behavior (find first plan in range)
+                        for(int i = 0; i < blocks.size; i++){
+                            var block = blocks.get(i);
+                            if(state.rules.infiniteResources || unit.within(block.x * tilesize, block.y * tilesize, unit.type.buildRange)){
+                                var btype = block.block;
 
-                if(hold){
-                    //essentially build turret behavior (find first plan in range)
-                    for(int i = 0; i < blocks.size; i++){
-                        var block = blocks.get(i);
-                        if(state.rules.infiniteResources || unit.within(block.x * tilesize, block.y * tilesize, unit.type.buildRange)){
-                            var btype = block.block;
-
-                            if(Build.validPlace(btype, unit.team(), block.x, block.y, block.rotation)){
-                                unit.addBuild(new BuildPlan(block.x, block.y, block.rotation, block.block, block.config));
-                                //shift build plan to tail so next unit builds something else
-                                blocks.addLast(blocks.removeIndex(i));
-                                lastPlan = block;
-                                break;
+                                if(Build.validPlace(btype, unit.team(), block.x, block.y, block.rotation)){
+                                    unit.addBuild(new BuildPlan(block.x, block.y, block.rotation, block.block, block.config));
+                                    //shift build plan to tail so next unit builds something else
+                                    blocks.addLast(blocks.removeIndex(i));
+                                    lastPlan = block;
+                                    break;
+                                }
                             }
                         }
-                    }
-                }else{
-                    BlockPlan block = blocks.first();
-
-                    //check if it's already been placed
-                    if(world.tile(block.x, block.y) != null && world.tile(block.x, block.y).block() == block.block){
-                        blocks.removeFirst();
-                    }else if(Build.validPlace(block.block, unit.team(), block.x, block.y, block.rotation)
-                    && (!alwaysFlee || !nearEnemy(block.x, block.y))){ //check if it's valid
-
-                        lastPlan = block;
-                        //add build plan
-                        unit.addBuild(new BuildPlan(block.x, block.y, block.rotation, block.block, block.config));
-                        //shift build plan to tail so next unit builds something else
-                        blocks.addLast(blocks.removeFirst());
                     }else{
-                        //shift head of queue to tail, try something else next time
-                        blocks.addLast(blocks.removeFirst());
+                        BlockPlan block = blocks.first();
+
+                        //check if it's already been placed
+                        if(world.tile(block.x, block.y) != null && world.tile(block.x, block.y).block() == block.block){
+                            blocks.removeFirst();
+                        }else if(Build.validPlace(block.block, unit.team(), block.x, block.y, block.rotation)
+                        && (!alwaysFlee || !nearEnemy(block.x, block.y))){ //check if it's valid
+
+                            lastPlan = block;
+                            //add build plan
+                            unit.addBuild(new BuildPlan(block.x, block.y, block.rotation, block.block, block.config));
+                            //shift build plan to tail so next unit builds something else
+                            blocks.addLast(blocks.removeFirst());
+                        }else{
+                            //shift head of queue to tail, try something else next time
+                            blocks.addLast(blocks.removeFirst());
+                        }
                     }
                 }
             }

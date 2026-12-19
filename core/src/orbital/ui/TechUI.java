@@ -174,6 +174,12 @@ public final class TechUI{
             return this;
         }
 
+        /** Uses a live label supplier; useful for buttons naming the current target or mode. */
+        public Key text(Prov<CharSequence> text){
+            if(text != null) label.update(() -> label.setText(text.get()));
+            return this;
+        }
+
         /** @param armed whether the order waits for a tap on the map. */
         public Key armedIf(Boolp armed){
             this.armed = armed;

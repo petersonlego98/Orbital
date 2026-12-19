@@ -45,7 +45,8 @@ public final class PetronioRenderer{
         if(deposits.isEmpty()) return;
 
         Draw.draw(LootRenderer.markerLayer, PetronioRenderer::drawMarkers);
-        Draw.draw(Layer.playerName + 2, PetronioRenderer::drawLabels);
+        //keep labels just above the border; the 3D cargo ship draws above both
+        Draw.draw(LootRenderer.markerLayer + 0.5f, PetronioRenderer::drawLabels);
     }
 
     private static void rebuild(){
@@ -104,6 +105,6 @@ public final class PetronioRenderer{
 
         PetronioOreBlock petronio = (PetronioOreBlock)nearest.overlay();
         String label = petronio.labelWord + " T" + OreTier.of(OreReserves.remaining(nearest));
-        LootRenderer.drawWorldText(label, nearest.worldx(), nearest.worldy() + 30f, Layer.playerName + 2, 0.9f);
+        LootRenderer.drawWorldText(label, nearest.worldx(), nearest.worldy() + 30f, LootRenderer.markerLayer + 0.5f, 0.9f);
     }
 }

@@ -103,7 +103,7 @@ public class Planets{
             atmosphereRadOut = 0.14f;
             bloom = true;
             updateLighting = false;
-            defaultEnv = Env.terrestrial;
+            defaultEnv = Env.terrestrial | Env.groundWater | Env.groundOil;
             iconColor = Color.valueOf("e08a5a");
             //the ember loop is the ambient voice of the tidally locked world
             ambientMusic = Seq.with(Musics.kriosEmber);
@@ -248,7 +248,8 @@ public class Planets{
             icon = "planet";
             bloom = false;
             updateLighting = true;
-            defaultEnv = Env.terrestrial;
+            //ground water/oil flags keep the water and oil extractors in the construction menu
+            defaultEnv = Env.terrestrial | Env.groundWater | Env.groundOil;
             //Every one of the 272 sectors is habitable.
             allowLaunchToNumbered = true;
             ruleSetter = rules -> {

@@ -1,6 +1,7 @@
 import orbital.content.Blocks;
 import orbital.content.Items;
 import orbital.engine.world.OreReserves;
+import orbital.io.SaveIO;
 import orbital.type.ItemRarity;
 import orbital.world.blocks.environment.Floor;
 import orbital.world.Tile;
@@ -72,6 +73,59 @@ class QuatiaResourcesTest{
         assertEquals(reserve, OreReserves.remaining(ore));
         assertEquals(0, OreReserves.restore(ore, 5));
         assertEquals(0, OreReserves.restore(world.tile(6, 6), 5));
+    }
+
+    @Test
+    void restoreUsesTheDepositsRealLimitInsteadOfRarity(){
+        Tiles tiles = new Tiles(16, 16);
+        world.tiles = tiles;
+        world.beginMapLoad();
+        tiles.fill();
+        for(Tile tile : tiles) tile.setFloor((Floor)Blocks.stone);
+        Tile ore = world.tile(5, 5);
+        //Gier-style graded deposit: a small actual reserve, not the common-rarity 400.
+        OreReserves.setReserve(ore, Blocks.orePetronioRed, 10, 30);
+        world.endMapLoad();
+
+        assertEquals(30, OreReserves.capacity(ore));
+        assertEquals(10, OreReserves.remaining(ore));
+        assertEquals(20, OreReserves.space(ore));
+
+        OreReserves.consume(ore, 4);
+        assertEquals(6, OreReserves.remaining(ore));
+        assertEquals(24, OreReserves.space(ore));
+        assertEquals(24, OreReserves.restore(ore, 999));
+        assertEquals(30, OreReserves.remaining(ore));
+        assertEquals(0, OreReserves.restore(ore, 999));
+
+        //A tile whose extraData was seeded directly also has no assumed reserve above it.
+        Tile seeded = world.tile(6, 5);
+        seeded.setOverlay(Blocks.orePetronioGreen);
+        seeded.extraData = 20;
+        OreReserves.consume(seeded, 5);
+        assertEquals(15, OreReserves.remaining(seeded));
+        assertEquals(5, OreReserves.restore(seeded, 999));
+        assertEquals(20, OreReserves.remaining(seeded));
+    }
+
+    @Test
+    void customDepositLimitsSurviveSaveLoad(){
+        Tiles tiles = new Tiles(16, 16);
+        world.tiles = tiles;
+        world.beginMapLoad();
+        tiles.fill();
+        for(Tile tile : tiles) tile.setFloor((Floor)Blocks.stone);
+        Tile ore = world.tile(5, 5);
+        OreReserves.setReserve(ore, Blocks.orePetronioRed, 12, 30);
+        world.endMapLoad();
+
+        SaveIO.write(saveDirectory.child("ore-limit.msav"));
+        logic.reset();
+        SaveIO.load(saveDirectory.child("ore-limit.msav"));
+        Tile loaded = world.tile(5, 5);
+        assertEquals(30, OreReserves.capacity(loaded));
+        assertEquals(12, OreReserves.remaining(loaded));
+        assertEquals(18, OreReserves.space(loaded));
     }
 
     @Test

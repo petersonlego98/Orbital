@@ -60,7 +60,7 @@ public class BuildCatalogDialog extends BaseDialog{
 
         addCloseListener();
         onResize(() -> {
-            if(wide != HudFragment.compactWide()){
+            if(wide != wideLayout()){
                 arrange();
                 refreshFilters();
             }
@@ -68,43 +68,52 @@ public class BuildCatalogDialog extends BaseDialog{
         });
     }
 
+    private static boolean wideLayout(){
+        return HudFragment.compactWide() || DesktopLayout.active();
+    }
+
     /**
      * Lays the dialog out for the screen. Vertical: categories, search and blocks stacked.
      * Horizontal: categories in a column of their own and the blocks beside them, because stacked
-     * categories alone would fill the short screen.
+     * categories alone would fill the short screen. Desktop uses the same horizontal version as
+     * the wide touch layout, scaled to the window.
      */
     private void arrange(){
-        wide = HudFragment.compactWide();
+        wide = wideLayout();
         cont.clearChildren();
         cont.top();
 
         //info, evolution and close live in the header; the footer has no Back or X
+        float headerSize = DesktopLayout.s(44f);
         Table header = new Table();
         header.top().right();
         header.button(Icon.info, Styles.clearNonei, this::openConstructionInfo)
-            .size(44f).tooltip("@building.info.title").name("construction-info");
+            .size(headerSize).tooltip("@building.info.title").name("construction-info")
+            .get().resizeImage(headerSize * 0.62f);
         header.button(Icon.tree, Styles.clearNonei, this::openEvolution)
-            .size(44f).tooltip("@building.level.evolution");
-        header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
+            .size(headerSize).tooltip("@building.level.evolution")
+            .get().resizeImage(headerSize * 0.62f);
+        header.button(Icon.cancel, Styles.clearNonei, this::hide).size(headerSize).tooltip("@close")
+            .get().resizeImage(headerSize * 0.62f);
 
         Table find = new Table();
-        find.image(Icon.zoom).padRight(8f);
+        find.image(Icon.zoom).size(DesktopLayout.s(20f)).padRight(DesktopLayout.s(8f));
         find.field(search, text -> {
             search = normalize(text);
             rebuild();
-        }).growX().maxTextLength(maxNameLength).get().setMessageText("@players.search");
+        }).growX().height(DesktopLayout.s(34f)).maxTextLength(maxNameLength).get().setMessageText("@players.search");
 
         if(wide){
             cats.remove();
             catsPane.setWidget(cats);
             //two cards of 130 units and their pads
-            cont.add(catsPane).growY().width(276f).padRight(8f);
+            cont.add(catsPane).growY().width(DesktopLayout.s(276f)).padRight(DesktopLayout.s(8f));
             cont.table(blocks -> {
                 blocks.top();
                 blocks.table(top -> {
-                    top.add(find).growX().padRight(8f);
+                    top.add(find).growX().padRight(DesktopLayout.s(8f));
                     top.add(header);
-                }).growX().padBottom(6f).row();
+                }).growX().padBottom(DesktopLayout.s(6f)).row();
                 blocks.add(preview).growX().row();
                 blocks.add(pane).grow();
             }).grow();
@@ -122,6 +131,7 @@ public class BuildCatalogDialog extends BaseDialog{
         cats.clearChildren();
         java.util.Arrays.fill(categoryCards, null);
         cats.top().left();
+        float u = DesktopLayout.scale();
         int shown = 0;
         for(Category cat : Category.all){
             //Only show module categories if this sector has a placeable block in them.
@@ -137,12 +147,19 @@ public class BuildCatalogDialog extends BaseDialog{
             });
             Image icon = new Image(ui.getIcon(cat.name()));
             icon.touchable = Touchable.disabled;
-            filter.add(icon).size(40f).row();
-            filter.label(() -> Core.bundle.get("category." + picked.name(), picked.name())
-                    .replace("/", "\n"))
-                .style(Styles.outlineLabel).fontScale(0.6f).center()
-                .width(122f).height(38f);
-            cats.add(filter).width(130f).pad(2f);
+            filter.add(icon).size(DesktopLayout.s(40f)).row();
+            if(mobile){
+                filter.label(() -> Core.bundle.get("category." + picked.name(), picked.name())
+                        .replace("/", "\n"))
+                    .style(Styles.outlineLabel).fontScale(0.6f).center()
+                    .width(122f).height(38f);
+            }else{
+                filter.label(() -> Core.bundle.get("category." + picked.name(), picked.name())
+                        .replace("/", "\n"))
+                    .style(Styles.outlineLabel).fontScale(0.6f * u).center()
+                    .width(DesktopLayout.s(122f)).height(DesktopLayout.s(38f));
+            }
+            cats.add(filter).width(DesktopLayout.s(130f)).pad(DesktopLayout.s(2f));
             categoryCards[picked.ordinal()] = filter;
             //three per row gives each full name room without splitting words
             //(two in the side column of a horizontal screen)
@@ -155,7 +172,7 @@ public class BuildCatalogDialog extends BaseDialog{
     @Override
     public Dialog show(){
         CampaignConstruction.refresh();
-        if(wide != HudFragment.compactWide()) arrange();
+        if(wide != wideLayout()) arrange();
         refreshFilters();
         rebuild();
         Dialog result = super.show();
@@ -169,22 +186,24 @@ public class BuildCatalogDialog extends BaseDialog{
     private void rebuild(){
         preview.clearChildren();
         list.clear();
-        list.top().left().margin(10f);
+        list.top().left().margin(DesktopLayout.s(10f));
 
+        float u = DesktopLayout.scale();
         float scale = Math.max(0.01f, Scl.scl(1f));
         lastPaneWidth = pane.getWidth();
         float width = pane.getWidth();
         if(width <= 1f) width = list.getWidth();
         if(width <= 1f) width = Core.graphics.getWidth() - Scl.scl(80f);
         //Both list margins and the two pads around each card occupy pane width.
-        float available = Math.max(1f, width / scale - 20f);
-        float preferred = mobile ? 132f : 124f;
-        float[] layout = TestFeaturesCatalogDialog.catalogGridLayout(available, preferred + 4f, 0f);
+        float available = Math.max(1f, width / scale - DesktopLayout.s(20f));
+        float preferred = (mobile ? 132f : 124f) * u;
+        float[] layout = TestFeaturesCatalogDialog.catalogGridLayout(available, preferred + DesktopLayout.s(4f), 0f);
         int columns = (int)layout[0];
         //at most four columns on mobile: five squeezed the card names under the info button
         //and broke long block names mid-word at phone widths
         if(mobile && !wide) columns = Math.min(columns, 4);
-        float cell = Math.max(1f, Math.min((float)Math.floor(available / columns) - 4f, TestFeaturesCatalogDialog.maxCell));
+        float maxCell = TestFeaturesCatalogDialog.maxCell * u;
+        float cell = Math.max(1f, Math.min((float)Math.floor(available / columns) - DesktopLayout.s(4f), maxCell));
 
         //the category icons are a real filter: only the chosen category is listed
         Seq<Block> blocks = new Seq<>();
@@ -194,7 +213,8 @@ public class BuildCatalogDialog extends BaseDialog{
         }
 
         list.add(Core.bundle.get("category." + category.name(), category.name()))
-            .style(Styles.outlineLabel).left().padBottom(4f).colspan(columns).row();
+            .style(Styles.outlineLabel).fontScale(DesktopLayout.active() ? u : 1f).left()
+            .padBottom(DesktopLayout.s(4f)).colspan(columns).row();
 
         int index = 0;
         for(Block block : blocks){
@@ -204,7 +224,7 @@ public class BuildCatalogDialog extends BaseDialog{
         }
         if(index % columns != 0) list.row();
 
-        if(blocks.isEmpty()) list.add("@none.found").padLeft(54f).padTop(10f);
+        if(blocks.isEmpty()) list.add("@none.found").padLeft(DesktopLayout.s(54f)).padTop(DesktopLayout.s(10f));
     }
 
     /** Adds one buildable block; the whole framed card arms the build tool and closes the menu. */
@@ -218,9 +238,11 @@ public class BuildCatalogDialog extends BaseDialog{
                     preview.clearChildren();
                     Table details = new Table();
                     preview.add(details).growX();
-                    details.image(Icon.lock).size(22f).color(Pal.accent).padRight(6f);
-                    details.label(() -> ConstructionCost.summary(block)).wrap().growX().left();
-                    details.button(Icon.info, Styles.cleari, () -> openConstructionInfo(block)).size(42f);
+                    details.image(Icon.lock).size(DesktopLayout.s(22f)).color(Pal.accent).padRight(DesktopLayout.s(6f));
+                    details.label(() -> ConstructionCost.summary(block)).fontScale(DesktopLayout.active() ? DesktopLayout.scale() : 1f).wrap().growX().left();
+                    float infoSize = DesktopLayout.s(42f);
+                    details.button(Icon.info, Styles.cleari, () -> openConstructionInfo(block)).size(infoSize)
+                        .get().resizeImage(infoSize * 0.62f);
                     details.update(() -> {
                         if(!CampaignConstruction.locked(block)) preview.clearChildren();
                     });
@@ -232,35 +254,39 @@ public class BuildCatalogDialog extends BaseDialog{
                 hide();
             }
         });
+        float u = DesktopLayout.scale();
         Image icon = new Image(blockIcon(block));
         icon.touchable = Touchable.disabled;
         icon.update(() -> {
             if(CampaignConstruction.locked(block) || !canAfford(block)) icon.setColor(Color.gray);
             else icon.setColor(Color.white);
         });
-        entry.add(icon).size(Math.max(1f, cell - 6f) * 0.72f).row();
+        entry.add(icon).size(Math.max(1f, cell - DesktopLayout.s(6f)) * 0.72f).row();
         entry.label(() -> block.localizedName == null ? block.name : block.localizedName)
-            .style(Styles.outlineLabel).fontScale(0.55f).center().wrap()
-            .width(cell - 52f).height(34f);
+            .style(Styles.outlineLabel).fontScale(DesktopLayout.active() ? 0.55f * u : 0.55f).center().wrap()
+            .width(cell - DesktopLayout.s(52f)).height(DesktopLayout.s(34f));
 
         boolean freePad = block == Blocks.launchPad && !ExpeditionClock.padFreeUsed();
         Stack stack = new Stack();
         stack.add(entry);
         Label badge = freePad ? Styles.newBadge("GRÁTIS", Color.valueOf("52ff52")) : Styles.newBadge();
+        if(DesktopLayout.active()) badge.setFontScale(0.55f * u);
         badge.visible(() -> !CampaignConstruction.locked(block) && (freePad ||
             (state.stats.placedBlockCount.get(block, 0) == 0 && canAfford(block))));
         badge.setAlignment(Align.topRight);
         stack.add(badge);
-        stack.add(ConstructionLock.overlay(block, 19f));
+        stack.add(ConstructionLock.overlay(block, DesktopLayout.s(19f)));
         //info button on the card corner: opens this construction's detail instead of arming it
+        float cornerSize = DesktopLayout.s(34f);
         ImageButton info = new ImageButton(Icon.info, Styles.cleari);
+        info.resizeImage(cornerSize * 0.62f);
         info.clicked(() -> openConstructionInfo(block));
         Table corner = new Table();
         corner.touchable = Touchable.childrenOnly;
         corner.setFillParent(true);
-        corner.add(info).size(34f).right().bottom().grow();
+        corner.add(info).size(cornerSize).right().bottom().grow();
         stack.add(corner);
-        list.add(stack).size(cell).pad(2f);
+        list.add(stack).size(cell).pad(DesktopLayout.s(2f));
     }
 
     /** @return whether the player's core (plus global inventory) covers this block's cost right now. */
@@ -288,8 +314,9 @@ public class BuildCatalogDialog extends BaseDialog{
             @Override
             public void draw(float x, float y, float width, float height){
                 Draw.color(color);
-                Lines.stroke(Scl.scl(2f));
-                Lines.rect(x + 1f, y + 1f, width - 2f, height - 2f);
+                Lines.stroke(Scl.scl(DesktopLayout.s(2f)));
+                float inset = DesktopLayout.s(1f);
+                Lines.rect(x + inset, y + inset, width - inset * 2f, height - inset * 2f);
                 Draw.reset();
             }
         };

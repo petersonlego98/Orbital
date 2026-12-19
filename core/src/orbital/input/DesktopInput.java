@@ -98,8 +98,8 @@ public class DesktopInput extends InputHandler{
     }
 
     boolean showHint(){
-        return ui.hudfrag.shown() && Core.settings.getBool("hints") && selectPlans.isEmpty() && !player.dead() &&
-            (!isBuilding && !Core.settings.getBool("buildautopause") || player.unit().isBuilding() || !player.dead() && !player.unit().spawnedByCore());
+        return ui.hudfrag.shown() && Core.settings.getBool("hints") && selectPlans.isEmpty() && !player.dead()
+            && (player.unit().isBuilding() || (!isBuilding && !Core.settings.getBool("buildautopause")));
     }
 
     @Override

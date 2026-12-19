@@ -10,9 +10,12 @@ import orbital.ai.*;
 import orbital.ai.types.*;
 import orbital.entities.units.*;
 import orbital.game.EventType.*;
+import orbital.game.BuildingLevels;
+import orbital.game.Team;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.world.blocks.ConstructBlock.*;
 
 import static orbital.Vars.*;
 
@@ -54,6 +57,12 @@ public final class UnitOrders{
     private static @Nullable String refusal;
     private static long refusedAt;
     private static boolean escortChanged, registered;
+    /** Global automatic defend mode: keeps allied combat hulls on the defend command. */
+    private static boolean autoDefend;
+    private static float autoDefendTimer;
+    /** Last attack target picked from the map, highlighted and named on the HUD. */
+    private static @Nullable Position attackFocus;
+    private static @Nullable String attackFocusName;
 
     private UnitOrders(){
     }
@@ -63,7 +72,92 @@ public final class UnitOrders{
         if(registered) return;
         registered = true;
         Events.run(Trigger.update, UnitOrders::updateEscort);
-        Events.on(ResetEvent.class, e -> escort.clear());
+        Events.run(Trigger.update, UnitOrders::updateAutoDefend);
+        Events.on(ResetEvent.class, e -> {
+            escort.clear();
+            autoDefend = false;
+            autoDefendTimer = 0f;
+            clearAttackFocus();
+        });
+    }
+
+    /** Toggles automatic defend mode for every allied combat hull. */
+    public static void toggleAutoDefend(){
+        init();
+        autoDefend = !autoDefend;
+        autoDefendTimer = 0f;
+        if(autoDefend) applyAutoDefend();
+        if(ui != null){
+            ui.showInfoToast("Auto-Defender: " + Core.bundle.get(autoDefend ? "support.hud.active" : "support.hud.inactive"), 2f);
+        }
+    }
+
+    public static boolean autoDefendEnabled(){
+        return autoDefend;
+    }
+
+    /** @return the defend button label showing whether automatic mode is active. */
+    public static String autoDefendLabel(){
+        return Core.bundle.get("tablet.order.defend") + " "
+            + Core.bundle.get(autoDefend ? "support.hud.active" : "support.hud.inactive");
+    }
+
+    private static void updateAutoDefend(){
+        if(attackFocus != null && !validAttackFocus()) clearAttackFocus();
+        if(!autoDefend || state == null || !state.isGame() || state.isPaused() || net.client() || player == null) return;
+        autoDefendTimer -= Time.delta;
+        if(autoDefendTimer > 0f) return;
+        autoDefendTimer = 30f;
+        applyAutoDefend();
+    }
+
+    private static void applyAutoDefend(){
+        if(player == null || Groups.unit == null) return;
+        IntSeq ids = new IntSeq();
+        Unit self = player.unit();
+        Team team = player.team();
+        for(Unit unit : Groups.unit){
+            if(unit == null || unit == self || unit.dead || !unit.isValid() || unit.team != team) continue;
+            if(!unit.type.canAttack || !unit.type.allowCommand(unit, UnitCommand.defendCommand)) continue;
+            if(!(unit.controller() instanceof CommandAI)){
+                if(unit.controller() instanceof Player || unit.controller() instanceof LogicAI) continue;
+                unit.controller(new CommandAI());
+            }
+            if(unit.controller() instanceof CommandAI ai && ai.currentCommand() != UnitCommand.defendCommand){
+                ids.add(unit.id);
+            }
+        }
+        if(ids.size > 0) InputHandler.setUnitCommandChunked(ids, UnitCommand.defendCommand);
+    }
+
+    public static void clearAttackFocus(){
+        attackFocus = null;
+        attackFocusName = null;
+    }
+
+    private static boolean validAttackFocus(){
+        if(attackFocus instanceof Building build) return build.isValid();
+        if(attackFocus instanceof Unit unit) return unit.isValid() && !unit.dead;
+        return false;
+    }
+
+    public static @Nullable Position attackFocus(){
+        if(attackFocus != null && !validAttackFocus()) clearAttackFocus();
+        return attackFocus;
+    }
+
+    public static @Nullable String attackFocusName(){
+        if(attackFocus != null && !validAttackFocus()) clearAttackFocus();
+        return attackFocusName;
+    }
+
+    /** @return the attack button label, naming the current target when there is one. */
+    public static String attackLabel(){
+        String base = Core.bundle.get("tablet.order.attack");
+        String name = attackFocusName();
+        if(name == null || name.isEmpty()) return base;
+        if(name.length() > 12) name = name.substring(0, 11) + "...";
+        return base + ": " + name;
     }
 
     //region reading
@@ -143,6 +237,7 @@ public final class UnitOrders{
 
     public static void move(IntSeq ids, Vec2 pos){
         release(ids);
+        clearAttackFocus();
         clearStances(ids);
         sendTo(ids, pos, false);
     }
@@ -157,12 +252,15 @@ public final class UnitOrders{
         release(ids);
         clearStances(ids);
         Call.commandUnits(player, ids.toArray(), build, target, pos, false, true);
+        attackFocus = build != null ? build : target;
+        attackFocusName = build != null ? build.block.localizedName : target.type.localizedName;
         return true;
     }
 
     /** Goes back and forth between where the group is now and the point, chasing what it meets. */
     public static void patrol(IntSeq ids, Vec2 pos){
         release(ids);
+        clearAttackFocus();
         clearStances(ids);
 
         Vec2 start = new Vec2();
@@ -182,6 +280,7 @@ public final class UnitOrders{
     /** Drops everything: route, target, stances, and a running job such as mining. */
     public static void stop(IntSeq ids){
         release(ids);
+        clearAttackFocus();
         clearStances(ids);
         InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
         IntSeq busy = only(ids, u -> u.controller() instanceof CommandAI ai && ai.currentCommand() != UnitCommand.moveCommand
@@ -191,6 +290,7 @@ public final class UnitOrders{
 
     public static void hold(IntSeq ids){
         release(ids);
+        clearAttackFocus();
         clearStances(ids);
         InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
         InputHandler.setUnitStanceChunked(ids, UnitStance.holdPosition, true);
@@ -198,6 +298,7 @@ public final class UnitOrders{
 
     public static void defend(IntSeq ids){
         release(ids);
+        clearAttackFocus();
         IntSeq able = only(ids, u -> u.type.allowCommand(u, UnitCommand.defendCommand));
         if(able.size > 0) InputHandler.setUnitCommandChunked(able, UnitCommand.defendCommand);
     }
@@ -205,8 +306,27 @@ public final class UnitOrders{
     /** Rebuild command on or off, for the units that can build. */
     public static void construct(IntSeq ids, boolean on){
         release(ids);
+        clearAttackFocus();
         IntSeq able = only(ids, u -> u.type.allowCommand(u, UnitCommand.rebuildCommand));
-        if(able.size > 0) InputHandler.setUnitCommandChunked(able, on ? UnitCommand.rebuildCommand : UnitCommand.moveCommand);
+        if(able.size > 0){
+            InputHandler.setUnitCommandChunked(able, on ? UnitCommand.rebuildCommand : UnitCommand.moveCommand);
+            if(on) queueIncompleteConstructions(able);
+        }
+    }
+
+    private static void queueIncompleteConstructions(IntSeq ids){
+        for(int i = 0; i < ids.size; i++){
+            queueIncompleteConstructions(Groups.unit.getByID(ids.get(i)));
+        }
+    }
+
+    /** Queues every half-built construction of the unit's team so the builder finishes it automatically. */
+    public static void queueIncompleteConstructions(@Nullable Unit unit){
+        if(unit == null || unit.dead || !unit.isValid() || unit.team == null || world == null || Groups.build == null) return;
+        for(Building build : Groups.build){
+            if(!(build instanceof ConstructBuild site) || site.team != unit.team || !BuildingLevels.isIncomplete(site)) continue;
+            unit.addBuild(new BuildPlan(site.tileX(), site.tileY(), site.rotation, site.current, site.lastConfig), true);
+        }
     }
 
     public static void follow(IntSeq ids, boolean on){
@@ -214,6 +334,7 @@ public final class UnitOrders{
             stop(ids);
             return;
         }
+        clearAttackFocus();
         clearStances(ids);
         escort.addAll(ids);
         escortChanged = true;

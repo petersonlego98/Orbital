@@ -73,15 +73,17 @@ class EvolutionBatchTest{
         assertFalse(batch(b).start());
     }
 
-    @Test void exactCostMixedGroupAndNoDoubleCharge(){
+    @Test void exactSharedCostAndNoDoubleCharge(){
         Building a = place(Blocks.duo, 10), b = place(Blocks.duo, 14), high = place(Blocks.duo, 18);
         high.setLevel(3);
+        assertEquals(3, a.level, "identical buildings share the level");
+        assertEquals(3, b.level, "identical buildings share the level");
         state.rules.buildCostMultiplier = 1.25f;
         var batch = batch(a, b, high);
-        assertEquals(2, batch.count);
-        assertEquals(17f, batch.seconds);
+        assertEquals(3, batch.count);
+        assertEquals(9.5f, batch.seconds);
         int expected = 0;
-        for(int i = 2; i <= 5; i++) expected += BuildingLevels.upgradeCost(Blocks.duo, i)[0].amount * 2;
+        for(int i = 4; i <= 5; i++) expected += BuildingLevels.upgradeCost(Blocks.duo, i)[0].amount;
         assertEquals(expected, batch.cost[0].amount);
         core.items.set(Items.copper, expected - 1);
         assertFalse(batch.start());
@@ -90,9 +92,9 @@ class EvolutionBatchTest{
         assertTrue(batch.start());
         assertFalse(batch.start());
         assertEquals(expected, core.items.get(Items.copper));
-        assertFalse(high.evolving);
-        assertEquals(1, a.level);
-        Time.delta = 17 * 60 - 1;
+        assertTrue(high.evolving, "every copy evolves together");
+        assertEquals(3, a.level);
+        Time.delta = Math.round(9.5f * 60) - 1;
         a.updateEvolution();
         assertEquals(4, a.level);
         Time.delta = 1;

@@ -23,6 +23,7 @@ import orbital.graphics.*;
 import orbital.content.Blocks;
 import orbital.content.TurretLoadouts;
 import orbital.engine.OrbitalEngine;
+import orbital.engine.world.OreReserves;
 import orbital.input.*;
 import orbital.io.*;
 import orbital.logic.*;
@@ -378,6 +379,7 @@ public class Vars implements Loadable{
         controlPath = new ControlPathfinder();
         fogControl = new FogControl();
         SaveVersion.addCustomChunk(UnitModulesSave.chunkName, new UnitModulesSave());
+        SaveVersion.addCustomChunk(OreReserves.chunkName, new OreReserves());
         bases = new BaseRegistry();
         logicVars = new GlobalVars();
         assetCache = new DataAssetCache();

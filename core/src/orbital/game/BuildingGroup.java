@@ -48,7 +48,7 @@ public final class BuildingGroup{
         if(team == null) return out;
         IntMap<BuildingGroup> byBlock = new IntMap<>();
         for(Building build : Groups.build){
-            if(build == null || build.block == null || build.team != team) continue;
+            if(build == null || build.block == null || build.team != team || !BuildingLevels.isComplete(build)) continue;
             BuildingGroup group = byBlock.get(build.block.id);
             if(group == null){
                 group = new BuildingGroup(build.block, team);
@@ -66,7 +66,7 @@ public final class BuildingGroup{
     public static @Nullable BuildingGroup of(Block block, Team team){
         BuildingGroup group = new BuildingGroup(block, team);
         for(Building build : Groups.build){
-            if(build != null && build.block == block && build.team == team) group.buildings.add(build);
+            if(build != null && build.block == block && build.team == team && BuildingLevels.isComplete(build)) group.buildings.add(build);
         }
         group.refresh();
         return group.buildings.isEmpty() ? null : group;
@@ -79,7 +79,7 @@ public final class BuildingGroup{
      */
     public boolean refresh(){
         int before = buildings.size;
-        buildings.removeAll(b -> !b.isValid() || b.team != team || b.block != block);
+        buildings.removeAll(b -> !BuildingLevels.isComplete(b) || b.team != team || b.block != block);
 
         lowestLevel = BuildingLevels.maxLevel;
         highestLevel = 1;
@@ -130,12 +130,12 @@ public final class BuildingGroup{
         return targetLevel <= 0 ? new ItemStack[0] : BuildingLevels.upgradeCost(block, targetLevel + 1);
     }
 
-    /** @return the per-building cost multiplied by the number of members the evolution raises. */
+    /** @return the single shared cost for the block type (all copies evolve together). */
     public ItemStack[] totalCost(){
         ItemStack[] unit = unitCost();
         ItemStack[] total = new ItemStack[unit.length];
         for(int i = 0; i < unit.length; i++){
-            total[i] = new ItemStack(unit[i].item, unit[i].amount * targetCount);
+            total[i] = new ItemStack(unit[i].item, unit[i].amount);
         }
         return total;
     }
@@ -143,6 +143,9 @@ public final class BuildingGroup{
     /** @return whether the team core can pay the whole group evolution right now. */
     public boolean canEvolve(){
         if(targetCount <= 0) return false;
+        for(Building build : buildings){
+            if(!BuildingLevels.isComplete(build)) return false;
+        }
         Building core = team.core();
         return core != null && core.items.has(totalCost());
     }
@@ -151,7 +154,7 @@ public final class BuildingGroup{
     public boolean badge(){
         if(canEvolve()) return true;
         for(Building build : buildings){
-            if(build instanceof UnitFactoryBuild factory && factory.canLevelUp()) return true;
+            if(BuildingLevels.isComplete(build) && build instanceof UnitFactoryBuild factory && factory.canLevelUp()) return true;
         }
         return false;
     }
@@ -183,7 +186,7 @@ public final class BuildingGroup{
         int from = targetLevel, target = from + 1, started = 0;
         float duration = BuildingLevels.evolutionDuration(target) * 60f;
         for(Building build : buildings){
-            if(build.evolving || build.level != from) continue;
+            if(!BuildingLevels.isComplete(build) || build.evolving || build.level != from) continue;
             build.startEvolution(target, duration);
             started++;
         }

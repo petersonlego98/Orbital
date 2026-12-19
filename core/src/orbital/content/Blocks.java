@@ -89,12 +89,13 @@ public class Blocks{
     //wall ores
     wallOreBeryllium, graphiticWall, wallOreGraphite, wallOreTungsten,
 
-    //crafting (item crafters removed: their outputs are now natural ores)
-    cryofluidMixer, melter, sporePress, incinerator,
+    //crafting
+    siliconSmelter, siliconCrucible, kiln, graphitePress, plastaniumCompressor, multiPress, phaseWeaver, surgeSmelter, pyratiteMixer, blastMixer, cryofluidMixer,
+    melter, separator, disassembler, sporePress, pulverizer, incinerator, coalCentrifuge,
 
-    //crafting - erekir (liquid/heat infrastructure only)
-    electrolyzer, atmosphericConcentrator, electricHeater, slagHeater, phaseHeater, heatRedirector, smallHeatRedirector, heatRouter, slagIncinerator,
-    slagCentrifuge, cyanogenSynthesizer,
+    //crafting - erekir
+    siliconArcFurnace, electrolyzer, oxidationChamber, atmosphericConcentrator, electricHeater, slagHeater, phaseHeater, heatRedirector, smallHeatRedirector, heatRouter, slagIncinerator,
+    carbideCrucible, slagCentrifuge, surgeCrucible, cyanogenSynthesizer, phaseSynthesizer, heatReactor,
 
     //sandbox
     powerSource, powerVoid, itemSource, itemVoid, liquidSource, liquidVoid, payloadSource, payloadVoid, illuminator, heatSource,
@@ -1183,6 +1184,233 @@ public class Blocks{
 
 
 
+        graphitePress = new GenericCrafter("graphite-press"){{
+            requirements(Category.crafting, with(Items.copper, 75, Items.lead, 30));
+
+            craftEffect = Fx.pulverizeMedium;
+            outputItem = new ItemStack(Items.graphite, 1);
+            craftTime = 90f;
+            size = 2;
+            hasItems = true;
+
+            consumeItem(Items.coal, 2);
+        }};
+
+        multiPress = new GenericCrafter("multi-press"){{
+            requirements(Category.crafting, with(Items.titanium, 100, Items.silicon, 25, Items.lead, 100, Items.graphite, 50));
+
+            craftEffect = Fx.pulverizeMedium;
+            outputItem = new ItemStack(Items.graphite, 2);
+            craftTime = 30f;
+            itemCapacity = 20;
+            size = 3;
+            hasItems = true;
+            hasLiquids = true;
+            hasPower = true;
+
+            consumePower(1.8f);
+            consumeItem(Items.coal, 3);
+            consumeLiquid(Liquids.water, 0.1f);
+        }};
+
+        siliconSmelter = new GenericCrafter("silicon-smelter"){{
+            requirements(Category.crafting, with(Items.copper, 30, Items.lead, 25));
+            craftEffect = Fx.smeltsmoke;
+            outputItem = new ItemStack(Items.silicon, 1);
+            craftTime = 40f;
+            size = 2;
+            hasPower = true;
+            hasLiquids = false;
+            drawer = new DrawMulti(new DrawDefault(), new DrawFlame(Color.valueOf("ffef99")));
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.07f;
+
+            consumeItems(with(Items.coal, 1, Items.sand, 2));
+            consumePower(0.50f);
+        }};
+
+        siliconCrucible = new AttributeCrafter("silicon-crucible"){{
+            requirements(Category.crafting, with(Items.titanium, 120, Items.metaglass, 80, Items.plastanium, 35, Items.silicon, 60));
+            craftEffect = Fx.smeltsmoke;
+            outputItem = new ItemStack(Items.silicon, 8);
+            craftTime = 90f;
+            size = 3;
+            hasPower = true;
+            hasLiquids = false;
+            itemCapacity = 30;
+            boostScale = 0.15f;
+            outputScale = 0.15f;
+            drawer = new DrawMulti(new DrawDefault(), new DrawFlame(Color.valueOf("ffef99")));
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.07f;
+
+            consumeItems(with(Items.coal, 4, Items.sand, 6, Items.pyratite, 1));
+            consumePower(4f);
+        }};
+
+        kiln = new GenericCrafter("kiln"){{
+            requirements(Category.crafting, with(Items.copper, 60, Items.graphite, 30, Items.lead, 30));
+            craftEffect = Fx.smeltsmoke;
+            outputItem = new ItemStack(Items.metaglass, 1);
+            craftTime = 30f;
+            size = 2;
+            hasPower = hasItems = true;
+            drawer = new DrawMulti(new DrawDefault(), new DrawFlame(Color.valueOf("ffc099")));
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.07f;
+
+            consumeItems(with(Items.lead, 1, Items.sand, 1));
+            consumePower(0.60f);
+        }};
+
+        plastaniumCompressor = new GenericCrafter("plastanium-compressor"){{
+            requirements(Category.crafting, with(Items.silicon, 80, Items.lead, 115, Items.graphite, 60, Items.titanium, 80));
+            hasItems = true;
+            liquidCapacity = 60f;
+            craftTime = 60f;
+            outputItem = new ItemStack(Items.plastanium, 1);
+            size = 2;
+            health = 320;
+            hasPower = hasLiquids = true;
+            craftEffect = Fx.formsmoke;
+            updateEffect = Fx.plasticburn;
+            drawer = new DrawMulti(new DrawDefault(), new DrawFade());
+
+            consumeLiquid(Liquids.oil, 0.25f);
+            consumePower(3f);
+            consumeItem(Items.titanium, 2);
+        }};
+
+        phaseWeaver = new GenericCrafter("phase-weaver"){{
+            requirements(Category.crafting, with(Items.silicon, 130, Items.lead, 120, Items.thorium, 75));
+            craftEffect = Fx.smeltsmoke;
+            outputItem = new ItemStack(Items.phaseFabric, 1);
+            craftTime = 120f;
+            size = 2;
+            hasPower = true;
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawWeave(), new DrawDefault());
+            envEnabled |= Env.space;
+
+            ambientSound = Sounds.loopTech;
+            ambientSoundVolume = 0.02f;
+
+            consumeItems(with(Items.thorium, 4, Items.sand, 10));
+            consumePower(5f);
+            itemCapacity = 30;
+        }};
+
+        surgeSmelter = new GenericCrafter("surge-smelter"){{
+            requirements(Category.crafting, with(Items.silicon, 80, Items.lead, 80, Items.thorium, 70));
+            craftEffect = Fx.smeltsmoke;
+            outputItem = new ItemStack(Items.surgeAlloy, 1);
+            craftTime = 75f;
+            size = 3;
+            hasPower = true;
+            itemCapacity = 20;
+            drawer = new DrawMulti(new DrawDefault(), new DrawFlame());
+
+            consumePower(4f);
+            consumeItems(with(Items.copper, 3, Items.lead, 4, Items.titanium, 2, Items.silicon, 3));
+        }};
+
+        pyratiteMixer = new GenericCrafter("pyratite-mixer"){{
+            requirements(Category.crafting, with(Items.copper, 50, Items.lead, 25));
+            hasItems = true;
+            hasPower = true;
+            outputItem = new ItemStack(Items.pyratite, 1);
+            envEnabled |= Env.space;
+
+            size = 2;
+            ambientSound = Sounds.loopMachineSpin;
+            ambientSoundVolume = 0.1f;
+
+            consumePower(0.20f);
+            consumeItems(with(Items.coal, 1, Items.lead, 2, Items.sand, 2));
+        }};
+
+        blastMixer = new GenericCrafter("blast-mixer"){{
+            requirements(Category.crafting, with(Items.lead, 30, Items.titanium, 20));
+            hasItems = true;
+            hasPower = true;
+            outputItem = new ItemStack(Items.blastCompound, 1);
+            size = 2;
+            envEnabled |= Env.space;
+            ambientSound = Sounds.loopMachineSpin;
+            ambientSoundVolume = 0.12f;
+
+            consumeItems(with(Items.pyratite, 1, Items.sporePod, 1));
+            consumePower(0.40f);
+        }};
+
+        separator = new Separator("separator"){{
+            requirements(Category.crafting, with(Items.copper, 30, Items.titanium, 25));
+            results = with(
+                Items.copper, 5,
+                Items.lead, 3,
+                Items.graphite, 2,
+                Items.titanium, 2
+            );
+            hasPower = true;
+            craftTime = 35f;
+            size = 2;
+
+            consumePower(1.1f);
+            consumeLiquid(Liquids.slag, 4f / 60f);
+
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawLiquidTile(), new DrawRegion("-spinner", 3, true), new DrawDefault());
+        }};
+
+        disassembler = new Separator("disassembler"){{
+            requirements(Category.crafting, with(Items.plastanium, 40, Items.titanium, 100, Items.silicon, 150, Items.thorium, 80));
+            results = with(
+                Items.sand, 2,
+                Items.graphite, 1,
+                Items.titanium, 1,
+                Items.thorium, 1
+            );
+            hasPower = true;
+            craftTime = 15f;
+            size = 3;
+            itemCapacity = 20;
+
+            consumePower(4f);
+            consumeItem(Items.scrap);
+            consumeLiquid(Liquids.slag, 0.12f);
+
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawLiquidTile(), new DrawRegion("-spinner", 3, true), new DrawDefault());
+        }};
+
+        pulverizer = new GenericCrafter("pulverizer"){{
+            requirements(Category.crafting, with(Items.copper, 30, Items.lead, 25));
+            outputItem = new ItemStack(Items.sand, 1);
+            craftEffect = Fx.pulverize;
+            craftTime = 40f;
+            updateEffect = Fx.pulverizeSmall;
+            hasItems = hasPower = true;
+            drawer = new DrawMulti(new DrawDefault(), new DrawRegion("-rotator"){{
+                spinSprite = true;
+                rotateSpeed = 2f;
+            }}, new DrawRegion("-top"));
+            ambientSound = Sounds.loopGrind;
+            ambientSoundVolume = 0.025f;
+
+            consumeItem(Items.scrap, 1);
+            consumePower(0.50f);
+        }};
+
+        coalCentrifuge = new GenericCrafter("coal-centrifuge"){{
+            requirements(Category.crafting, with(Items.titanium, 20, Items.graphite, 40, Items.lead, 30));
+            craftEffect = Fx.coalSmeltsmoke;
+            outputItem = new ItemStack(Items.coal, 1);
+            craftTime = 30f;
+            size = 2;
+            hasPower = hasItems = hasLiquids = true;
+            rotateDraw = false;
+
+            consumeLiquid(Liquids.oil, 0.1f);
+            consumePower(0.7f);
+        }};
+
         cryofluidMixer = new GenericCrafter("cryofluid-mixer"){{
             requirements(Category.crafting, with(Items.lead, 65, Items.silicon, 40, Items.titanium, 60));
             outputLiquid = new LiquidStack(Liquids.cryofluid, 12f / 60f);
@@ -1256,6 +1484,153 @@ public class Blocks{
 
         //erekir
 
+
+        siliconArcFurnace = new GenericCrafter("silicon-arc-furnace"){{
+            requirements(Category.crafting, with(Items.beryllium, 70, Items.graphite, 80));
+            craftEffect = Fx.none;
+            outputItem = new ItemStack(Items.silicon, 4);
+            craftTime = 50f;
+            size = 3;
+            hasPower = true;
+            hasLiquids = false;
+            envEnabled |= Env.space | Env.underwater;
+            envDisabled = Env.none;
+            itemCapacity = 30;
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawArcSmelt(), new DrawDefault());
+            fogRadius = 3;
+            researchCost = with(Items.beryllium, 150, Items.graphite, 50);
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.12f;
+
+            consumeItems(with(Items.graphite, 1, Items.sand, 4));
+            consumePower(5f);
+        }};
+
+        oxidationChamber = new HeatProducer("oxidation-chamber"){{
+            requirements(Category.crafting, with(Items.tungsten, 120, Items.graphite, 80, Items.silicon, 100, Items.beryllium, 120));
+            size = 3;
+
+            outputItem = new ItemStack(Items.oxide, 1);
+            researchCostMultiplier = 1.1f;
+
+            consumeLiquid(Liquids.ozone, 2f / 60f);
+            consumeItem(Items.beryllium);
+            consumePower(0.5f);
+
+            rotateDraw = false;
+
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawLiquidRegion(), new DrawDefault(), new DrawHeatOutput());
+            ambientSound = Sounds.loopExtract;
+            ambientSoundVolume = 0.08f;
+
+            regionRotated1 = 2;
+            craftTime = 60f * 2f;
+            liquidCapacity = 30f;
+            heatOutput = 5f;
+        }};
+
+        carbideCrucible = new HeatCrafter("carbide-crucible"){{
+            requirements(Category.crafting, with(Items.tungsten, 110, Items.thorium, 150, Items.oxide, 60));
+            craftEffect = Fx.none;
+            outputItem = new ItemStack(Items.carbide, 1);
+            craftTime = 60f * 2.25f/4f;
+            size = 3;
+            itemCapacity = 20;
+            hasPower = hasItems = true;
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawCrucibleFlame(), new DrawDefault(), new DrawHeatInput());
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.09f;
+
+            heatRequirement = 40f;
+            maxEfficiency = 1f;
+
+            consumeItems(with(Items.tungsten, 2, Items.graphite, 3));
+            consumePower(2f);
+        }};
+
+        surgeCrucible = new HeatCrafter("surge-crucible"){{
+            requirements(Category.crafting, with(Items.silicon, 100, Items.graphite, 80, Items.tungsten, 80, Items.oxide, 80));
+
+            size = 3;
+
+            itemCapacity = 20;
+            heatRequirement = 40f;
+            maxEfficiency = 1f;
+            craftTime = 60f * 3f/4f;
+            liquidCapacity = 80f * 5;
+
+            ambientSound = Sounds.loopSmelter;
+            ambientSoundVolume = 0.9f;
+
+            outputItem = new ItemStack(Items.surgeAlloy, 1);
+
+            craftEffect = new RadialEffect(Fx.surgeCruciSmoke, 4, 90f, 5f);
+
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawCircles(){{
+                color = Color.valueOf("ffc073").a(0.24f);
+                strokeMax = 2.5f;
+                radius = 10f;
+                amount = 3;
+            }}, new DrawLiquidRegion(Liquids.slag), new DrawDefault(), new DrawHeatInput(),
+            new DrawHeatRegion(){{
+                color = Color.valueOf("ff6060ff");
+            }},
+            new DrawHeatRegion("-vents"){{
+                color.a = 1f;
+            }});
+
+            consumeItem(Items.silicon, 3);
+            consumeLiquid(Liquids.slag, 160f / 60f);
+            consumePower(1.5f);
+        }};
+
+        phaseSynthesizer = new HeatCrafter("phase-synthesizer"){{
+            requirements(Category.crafting, with(Items.carbide, 90, Items.silicon, 100, Items.thorium, 100, Items.tungsten, 200));
+
+            size = 3;
+
+            itemCapacity = 40;
+            heatRequirement = 32f;
+            maxEfficiency = 1f;
+            craftTime = 60f * 2f / 4f;
+            liquidCapacity = 10f * 4;
+
+            ambientSound = Sounds.loopTech;
+            ambientSoundVolume = 0.04f;
+
+            outputItem = new ItemStack(Items.phaseFabric, 1);
+
+            drawer = new DrawMulti(new DrawRegion("-bottom"), new DrawSpikes(){{
+                color = Color.valueOf("ffd59e");
+                stroke = 1.5f;
+                layers = 2;
+                amount = 12;
+                rotateSpeed = 0.5f;
+                layerSpeed = -0.9f;
+            }}, new DrawMultiWeave(){{
+                glowColor = new Color(1f, 0.4f, 0.4f, 0.8f);
+            }}, new DrawDefault(), new DrawHeatInput(), new DrawHeatRegion("-vents"){{
+                color = new Color(1f, 0.4f, 0.3f, 1f);
+            }});
+
+            consumeItems(with(Items.thorium, 2, Items.sand, 6));
+            consumeLiquid(Liquids.ozone, 8f / 60f);
+            consumePower(8f);
+        }};
+
+        heatReactor = new HeatProducer("heat-reactor"){{
+            requirements(Category.crafting, BuildVisibility.debugOnly, with(Items.oxide, 70, Items.graphite, 20, Items.carbide, 10, Items.thorium, 80));
+            size = 3;
+            craftTime = 60f * 10f;
+
+            craftEffect = new RadialEffect(Fx.heatReactorSmoke, 4, 90f, 7f);
+
+            itemCapacity = 20;
+            outputItem = new ItemStack(Items.fissileMatter, 1);
+
+            consumeItem(Items.thorium, 3);
+            consumeLiquid(Liquids.nitrogen, 1f / 60f);
+        }};
 
         electrolyzer = new GenericCrafter("electrolyzer"){{
             requirements(Category.crafting, with(Items.silicon, 50, Items.graphite, 40, Items.beryllium, 130, Items.tungsten, 80));

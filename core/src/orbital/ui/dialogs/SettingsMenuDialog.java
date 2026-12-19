@@ -6,6 +6,7 @@ import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.Texture.*;
 import arc.input.*;
+import arc.math.*;
 import arc.scene.*;
 import arc.scene.event.*;
 import arc.scene.style.*;
@@ -106,7 +107,7 @@ public class SettingsMenuDialog extends BaseDialog{
 
         prefs = new Table(OrbitalTheme.windowBackdrop());
         prefs.top();
-        prefs.margin(mobile ? 20f : 14f);
+        prefs.margin(DesktopLayout.s(mobile ? 20f : 14f));
 
         rebuildMenu();
 
@@ -117,7 +118,8 @@ public class SettingsMenuDialog extends BaseDialog{
         planetDataDialog.addCloseButton();
 
         planetDataDialog.cont.table(Tex.button, t -> {
-            t.defaults().size(280f, 60f).left();
+            t.defaults().size(DesktopLayout.active() ? Mathf.clamp(DesktopLayout.width() * 0.5f, 480f, 860f) : DesktopLayout.s(280f),
+                DesktopLayout.s(60f)).left();
             TextButtonStyle style = Styles.flatt;
 
             t.button(bundle.format("settings.planetselect", "[#" + planet.iconColor + "]" + planet.localizedName), Icon.planet, style, () -> {
@@ -132,12 +134,13 @@ public class SettingsMenuDialog extends BaseDialog{
                         p.button(plan.localizedName, Styles.flatTogglet, () -> {
                             planet = plan;
                             dialog.hide();
-                        }).size(110f, 45f).checked(planet == plan);
+                        }).size(DesktopLayout.s(110f), DesktopLayout.s(45f)).checked(planet == plan);
 
                         if(++i % 4 == 0){
                             p.row();
                         }
                     }
+                    DesktopLayout.scaleLabels(p, DesktopLayout.scale());
                 });
                 dialog.setFillParent(false);
                 dialog.addCloseButton();
@@ -190,13 +193,15 @@ public class SettingsMenuDialog extends BaseDialog{
             }).marginLeft(4);
 
             t.row();
+            DesktopLayout.scaleLabels(t, DesktopLayout.scale());
         });
 
         dataDialog = new BaseDialog("@settings.data");
         dataDialog.addCloseButton();
 
         dataDialog.cont.table(Tex.button, t -> {
-            t.defaults().size(280f, 60f).left();
+            t.defaults().size(DesktopLayout.active() ? Mathf.clamp(DesktopLayout.width() * 0.5f, 480f, 860f) : DesktopLayout.s(280f),
+                DesktopLayout.s(60f)).left();
             TextButtonStyle style = Styles.flatt;
 
             t.button("@settings.cleardata", Icon.trash, style, () -> ui.showConfirm("@confirm", "@settings.clearall.confirm", () -> {
@@ -318,6 +323,7 @@ public class SettingsMenuDialog extends BaseDialog{
                     FileChooser.export("logs", "txt", file -> file.writeString(getLogs()));
                 }
             }).marginLeft(4);
+            DesktopLayout.scaleLabels(t, DesktopLayout.scale());
         });
 
         row();
@@ -365,40 +371,68 @@ public class SettingsMenuDialog extends BaseDialog{
     void rebuildMenu(){
         menu.clearChildren();
 
-        TextButtonStyle style = Styles.flatt;
+        boolean desktop = DesktopLayout.active();
+        float u = DesktopLayout.scale();
+        float marg = mobile ? 14f : 8f;
+        float isize = iconMed;
+        float menuWidth, menuHeight, fontScale = 1f;
+        if(desktop){
+            menuWidth = Mathf.clamp((DesktopLayout.width() - DesktopLayout.s(160f)) / 2f, 420f, 680f);
+            menuHeight = DesktopLayout.s(74f);
+            isize *= Mathf.clamp(u * 1.05f, 1f, 1.6f);
+            fontScale = Mathf.clamp(u * 0.95f, 1f, 1.45f);
+            marg = DesktopLayout.s(marg);
+            menu.defaults().size(menuWidth, menuHeight).pad(DesktopLayout.s(4f));
+        }else{
+            menuWidth = mobile ? 340f : 440f;
+            menuHeight = mobile ? 76f : 60f;
+            //Mobile rows are taller so the label and icon are not squeezed into a strip;
+            //the panel and its content keep the DPI-detected global scale.
+            //desktop rows are wider: at 300f the long "Developer options" label spilled out of its button
+            menu.defaults().size(menuWidth, menuHeight);
+        }
 
-        float marg = mobile ? 14f : 8f, isize = iconMed;
-
-        //Mobile rows are taller so the label and icon are not squeezed into a strip;
-        //the panel and its content keep the DPI-detected global scale.
-        //desktop rows are wider: at 300f the long "Developer options" label spilled out of its button
-        menu.defaults().size(mobile ? 340f : 440f, mobile ? 76f : 60f);
-        menu.button("@settings.game", Icon.settings, style, isize, () -> visible(0)).marginLeft(marg).row();
-        menu.button("@settings.constructions", Icon.hammer, style, isize, () -> visible(1)).marginLeft(marg).row();
-        menu.button("@settings.graphics", Icon.image, style, isize, () -> visible(2)).marginLeft(marg).row();
+        int[] col = {0};
+        addMenuButton("@settings.game", Icon.settings, () -> visible(0), desktop, false, marg, isize, col);
+        addMenuButton("@settings.constructions", Icon.hammer, () -> visible(1), desktop, false, marg, isize, col);
+        addMenuButton("@settings.graphics", Icon.image, () -> visible(2), desktop, false, marg, isize, col);
         //the layout switch lives here, so the area has to be reachable from the touch UI too
-        menu.button("@settings.advancedgraphics", Icon.terminal, style, isize, () -> visible(3)).marginLeft(marg).row();
-        menu.button("@settings.sound", Icon.volumeUp, style, isize, () -> visible(4)).marginLeft(marg).row();
-        menu.button("@settings.language", Icon.chat, style, isize, ui.language::show).marginLeft(marg).row();
+        addMenuButton("@settings.advancedgraphics", Icon.terminal, () -> visible(3), desktop, false, marg, isize, col);
+        addMenuButton("@settings.sound", Icon.volumeUp, () -> visible(4), desktop, false, marg, isize, col);
+        addMenuButton("@settings.language", Icon.chat, ui.language::show, desktop, false, marg, isize, col);
         //the controls menu is now relevant on the phone too: the module number keys and the
         //gamepad switches live there, and a Bluetooth keyboard or a controller is the only
         //thing missing to rebind
-        menu.button("@settings.controls", Icon.move, style, isize, ui.controls::show).marginLeft(marg).row();
+        addMenuButton("@settings.controls", Icon.move, ui.controls::show, desktop, false, marg, isize, col);
 
-        menu.button("@settings.data", Icon.save, style, isize, () -> dataDialog.show()).marginLeft(marg).row();
-        menu.button("@settings.dev", Icon.fileCode, style, isize, () -> visible(5)).marginLeft(marg).row();
+        addMenuButton("@settings.data", Icon.save, () -> dataDialog.show(), desktop, false, marg, isize, col);
+        addMenuButton("@settings.dev", Icon.fileCode, () -> visible(5), desktop, false, marg, isize, col);
         //ui.about is created after this dialog, so the reference must be resolved lazily.
-        menu.button("@about.button", Icon.info, style, isize, () -> ui.about.show()).marginLeft(marg).row();
+        addMenuButton("@about.button", Icon.info, () -> ui.about.show(), desktop, false, marg, isize, col);
 
         int i = 6;
         for(var cat : categories){
             int index = i;
-            if(cat.icon == null){
-                menu.button(cat.name, style, () -> visible(index)).marginLeft(marg).row();
-            }else{
-                menu.button(cat.name, cat.icon, style, isize, () -> visible(index)).with(b -> ((Image)b.getChildren().get(1)).setScaling(Scaling.fit)).marginLeft(marg).row();
-            }
+            addMenuButton(cat.name, cat.icon, () -> visible(index), desktop, cat.icon != null, marg, isize, col);
             i++;
+        }
+        if(desktop && col[0] % 2 != 0) menu.row();
+        if(desktop) DesktopLayout.scaleTextButtons(menu, fontScale, isize);
+    }
+
+    private void addMenuButton(String text, @Nullable Drawable icon, Runnable action, boolean desktop, boolean fitIcon,
+                               float marg, float isize, int[] col){
+        Cell<?> cell;
+        if(icon == null){
+            cell = menu.button(text, Styles.flatt, action).marginLeft(marg);
+        }else{
+            cell = menu.button(text, icon, Styles.flatt, isize, action).marginLeft(marg);
+            if(fitIcon) ((Image)((TextButton)cell.get()).getChildren().get(1)).setScaling(Scaling.fit);
+        }
+        if(desktop){
+            if(col[0]++ % 2 == 1) menu.row();
+        }else{
+            menu.row();
         }
     }
 
@@ -796,8 +830,9 @@ public class SettingsMenuDialog extends BaseDialog{
         Seq<String[]> mics = platform.microphones();
         String current = orbital.net.VoiceChat.micId();
         float width = Math.min(Core.graphics.getWidth() / Scl.scl() - 60f, 440f);
+        float rowHeight = DesktopLayout.s(54f);
         dialog.cont.pane(p -> {
-            p.defaults().size(width, 54f).padBottom(4f);
+            p.defaults().size(DesktopLayout.active() ? DesktopLayout.s(width) : width, rowHeight).padBottom(DesktopLayout.s(4f));
             p.button("@voice.mic.default", Styles.flatTogglet, () -> {
                 orbital.net.VoiceChat.setMic("", "");
                 dialog.hide();
@@ -923,13 +958,16 @@ public class SettingsMenuDialog extends BaseDialog{
 
     @Override
     public void addCloseButton(){
-        buttons.button("@back", Icon.left, () -> {
+        TextButton backButton = buttons.button("@back", Icon.left, () -> {
             if(prefs.getChildren().first() != menu){
                 back();
             }else{
                 hide();
             }
-        }).size(210f, 64f);
+        }).size(DesktopLayout.s(210f), DesktopLayout.s(64f)).get();
+        if(DesktopLayout.active()){
+            DesktopLayout.scaleButton(backButton, DesktopLayout.scale(), DesktopLayout.s(34f));
+        }
 
         keyDown(key -> {
             if(key == KeyCode.escape || key == KeyCode.back){
@@ -978,6 +1016,7 @@ public class SettingsMenuDialog extends BaseDialog{
 
         /** The one column width every setting row uses, so labels and controls line up on every page. */
         float rowWidth(){
+            if(DesktopLayout.active()) return Mathf.clamp(DesktopLayout.width() - 220f, 620f, 1120f);
             return Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f);
         }
 
@@ -1079,11 +1118,11 @@ public class SettingsMenuDialog extends BaseDialog{
                 //time (table.add after table.table) left a phantom cell that shifted the buttons
                 //right, and a fixed 180f per option overflowed the pane in portrait anyway.
                 //Buttons now share the row width equally.
-                Table options = table.table().left().width(table.rowWidth()).padTop(3f).get();
+                Table options = table.table().left().width(table.rowWidth()).padTop(DesktopLayout.s(3f)).get();
                 ButtonGroup<TextButton> group = new ButtonGroup<>();
                 //equal fixed shares, not growX: growX distributed only the leftover space, so
                 //each button kept its own text width and the row looked uneven
-                float gap = values.size > 1 ? 6f : 0f;
+                float gap = values.size > 1 ? DesktopLayout.s(6f) : 0f;
                 float buttonWidth = (table.rowWidth() - gap * (values.size - 1)) / values.size;
                 for(int i = 0; i < values.size; i++){
                     String value = values.get(i);
@@ -1097,7 +1136,7 @@ public class SettingsMenuDialog extends BaseDialog{
                         }
                     });
                     float share = buttonWidth + (last ? 0f : gap);
-                    options.add(button).group(group).update(b -> b.setChecked(value.equals(settings.getString(name, def)))).width(share).minWidth(share).maxWidth(share).height(45f).padRight(last ? 0f : gap);
+                    options.add(button).group(group).update(b -> b.setChecked(value.equals(settings.getString(name, def)))).width(share).minWidth(share).maxWidth(share).height(DesktopLayout.s(45f)).padRight(last ? 0f : gap);
                 }
                 addDesc(options);
                 table.row();
@@ -1142,14 +1181,14 @@ public class SettingsMenuDialog extends BaseDialog{
 
                 TextButton button = new TextButton(label(currentValue()), Styles.flatt);
                 button.clicked(() -> showOptions(button));
-                addDesc(table.add(button).left().width(table.rowWidth()).height(45f).padTop(3f).get());
+                addDesc(table.add(button).left().width(table.rowWidth()).height(DesktopLayout.s(45f)).padTop(DesktopLayout.s(3f)).get());
                 table.row();
             }
 
             private void showOptions(TextButton button){
                 BaseDialog dialog = new BaseDialog(title);
                 dialog.cont.pane(p -> {
-                    p.defaults().size(300f, 45f).left();
+                    p.defaults().size(DesktopLayout.s(300f), DesktopLayout.s(45f)).left();
                     for(int i = 0; i < values.size; i++){
                         String value = values.get(i);
                         p.button(labels.get(i), Styles.flatTogglet, () -> {
@@ -1192,7 +1231,11 @@ public class SettingsMenuDialog extends BaseDialog{
                     settings.remove(setting.name);
                 }
                 rebuild();
-            }).margin(14).width(240f).pad(6).left();
+            }).margin(DesktopLayout.s(14f)).width(DesktopLayout.s(240f)).height(DesktopLayout.s(52f))
+                .pad(DesktopLayout.s(6f)).left();
+            if(DesktopLayout.active()){
+                DesktopLayout.scaleLabels(this, DesktopLayout.scale());
+            }
         }
 
         public abstract static class Setting{
@@ -1239,7 +1282,7 @@ public class SettingsMenuDialog extends BaseDialog{
                     }
                 }, labelWidth);
 
-                addDesc(table.add(box).width(rowWidth).fillX().minHeight(mobile ? 58f : 45f).left().padTop(mobile ? 10f : 7f).get());
+                addDesc(table.add(box).width(rowWidth).fillX().minHeight(DesktopLayout.s(mobile ? 58f : 45f)).left().padTop(DesktopLayout.s(mobile ? 10f : 7f)).get());
                 table.row();
             }
         }
@@ -1272,7 +1315,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 //row and the value its own right-aligned row below it.
                 content.add(title, Styles.outlineLabel).left().growX().wrap().row();
                 content.add(value).right().padLeft(10f);
-                content.margin(3f, 33f, 3f, 33f);
+                content.margin(DesktopLayout.s(3f), DesktopLayout.s(33f), DesktopLayout.s(3f), DesktopLayout.s(33f));
                 content.touchable = Touchable.disabled;
 
                 slider.changed(() -> {
@@ -1290,8 +1333,8 @@ public class SettingsMenuDialog extends BaseDialog{
                 Table row = new Table();
                 float rowWidth = table.rowWidth();
                 row.add(content).growX().row();
-                row.add(slider).growX().padTop(2f);
-                addDesc(table.add(row).width(rowWidth).left().padTop(4f).get());
+                row.add(slider).growX().padTop(DesktopLayout.s(2f));
+                addDesc(table.add(row).width(rowWidth).left().padTop(DesktopLayout.s(4f)).get());
                 table.row();
             }
         }
@@ -1319,8 +1362,8 @@ public class SettingsMenuDialog extends BaseDialog{
                     }
                 });
 
-                Table prefTable = table.table().left().width(table.rowWidth()).padTop(3f).get();
-                prefTable.add(field).growX();
+                Table prefTable = table.table().left().width(table.rowWidth()).padTop(DesktopLayout.s(3f)).get();
+                prefTable.add(field).growX().minHeight(DesktopLayout.s(34f));
                 prefTable.label(() -> title);
                 addDesc(prefTable);
                 table.row();

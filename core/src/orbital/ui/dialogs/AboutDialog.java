@@ -36,10 +36,11 @@ public class AboutDialog extends BaseDialog{
         //720px-wide phone 400f is 660px while the pane only offers ~626px, so the last
         //~34px of every paragraph was clipped ("Foca[do]", truncated repo URLs).
         //Leave room for the dialog padding, the 12f insets and the scrollbar.
-        float w = Math.min(Core.graphics.getWidth() / Scl.scl(1f) - 60f, Core.graphics.isPortrait() ? 400f : 650f);
+        float w = Math.min(Core.graphics.getWidth() / Scl.scl(1f) - 60f,
+            DesktopLayout.active() ? Math.min(DesktopLayout.width() - 160f, 1000f) : Core.graphics.isPortrait() ? 400f : 650f);
 
         Table in = new Table();
-        in.margin(12f);
+        in.margin(DesktopLayout.s(12f));
         ScrollPane pane = new ScrollPane(in);
         pane.setFadeScrollBars(false);
 
@@ -48,7 +49,7 @@ public class AboutDialog extends BaseDialog{
         body(in, "about.game.text", w);
 
         in.button("@founder.preview", Icon.star, Styles.flatt, () -> new FounderDialog().show())
-            .width(w).height(54f).row();
+            .width(w).height(DesktopLayout.s(54f)).row();
 
         section(in, "about.section.community", w);
         addLink(in, "about.links.discord", Icon.discord, discordURL);
@@ -74,7 +75,8 @@ public class AboutDialog extends BaseDialog{
 
         section(in, "about.section.privacy", w);
         in.button(Core.bundle.get("about.privacy.button"), Icon.fileText, Styles.flatt, () -> ui.privacy.show())
-            .growX().height(44f).padBottom(16f).row();
+            .growX().height(DesktopLayout.s(44f)).padBottom(DesktopLayout.s(16f)).row();
+        DesktopLayout.scaleLabels(in, DesktopLayout.scale());
 
         Core.app.post(() -> {
             if(isShown() && pane.parent != null) Core.scene.setScrollFocus(pane);
@@ -86,7 +88,8 @@ public class AboutDialog extends BaseDialog{
 
         addCloseButton();
 
-        buttons.button("@credits", this::showCredits).size(200f, 64f);
+        TextButton credits = buttons.button("@credits", this::showCredits).size(DesktopLayout.s(200f), DesktopLayout.s(64f)).get();
+        if(DesktopLayout.active()) DesktopLayout.scaleButton(credits, DesktopLayout.scale(), 0f);
     }
 
     private void section(Table table, String key, float width){
@@ -107,7 +110,7 @@ public class AboutDialog extends BaseDialog{
                 ui.showErrorMessage("@linkfail");
                 Core.app.setClipboardText(url);
             }
-        }).growX().height(44f).padBottom(4f).row();
+        }).growX().height(DesktopLayout.s(44f)).padBottom(DesktopLayout.s(4f)).row();
     }
 
     public void showCredits(){

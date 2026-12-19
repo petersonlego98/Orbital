@@ -233,6 +233,7 @@ public class World{
             }
         }
 
+        BuildingLevels.shareAll();
         addDarkness(tiles);
 
         Groups.resize(-finalWorldBounds, -finalWorldBounds, tiles.width * tilesize + finalWorldBounds * 2, tiles.height * tilesize + finalWorldBounds * 2);

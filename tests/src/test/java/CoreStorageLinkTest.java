@@ -134,6 +134,42 @@ public class CoreStorageLinkTest{
     }
 
     @Test
+    void chainedContainersAddItemCapacityWithoutEachTouchingTheCore(){
+        CoreBuild core = (CoreBuild)place(Blocks.coreShard, 10, 10);
+        StorageBuild first = (StorageBuild)place(Blocks.container, 12, 10);
+        StorageBuild second = (StorageBuild)place(Blocks.container, 14, 10);
+        StorageBuild third = (StorageBuild)place(Blocks.vault, 17, 10);
+        assertSame(core, first.linkedCore);
+        assertSame(core, second.linkedCore, "a container next to another container joins the core chain");
+        assertSame(core, third.linkedCore, "a vault next to the chain joins too");
+        assertSame(core.items, third.items);
+        assertEquals(4000 + 300 + 300 + 1000, core.storageCapacity);
+
+        //removing the middle copy detaches the rest of the chain and lowers the capacity
+        world.tile(12, 10).remove();
+        core.onProximityUpdate();
+        assertNull(second.linkedCore);
+        assertNull(third.linkedCore);
+        assertEquals(4000, core.storageCapacity);
+    }
+
+    @Test
+    void chainedTanksAddLiquidCapacityWithoutEachTouchingTheCore(){
+        CoreBuild core = (CoreBuild)place(Blocks.coreShard, 10, 10);
+        LiquidRouterBuild tank = (LiquidRouterBuild)place(Blocks.liquidTank, 7, 10);
+        LiquidRouterBuild container = (LiquidRouterBuild)place(Blocks.liquidContainer, 4, 10);
+        assertSame(core, tank.linkedCore);
+        assertSame(core, container.linkedCore, "a tank next to another tank joins the core chain");
+        assertSame(core.liquids, container.liquids);
+        assertEquals(1000f + 1800f + 700f, core.liquidStorageCapacity, eps);
+
+        world.tile(7, 10).remove();
+        core.onProximityUpdate();
+        assertNull(container.linkedCore);
+        assertEquals(1000f, core.liquidStorageCapacity, eps);
+    }
+
+    @Test
     void contentsOfAnUnlinkedTankMergeOnce(){
         LiquidRouterBuild tank = (LiquidRouterBuild)place(Blocks.liquidTank, 7, 10);
         tank.liquids.add(Liquids.water, 300f);

@@ -153,6 +153,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         this.block = block;
         this.team = team;
 
+        level = BuildingLevels.sharedLevel(block, team, self());
         health = block.health;
         maxHealth(block.health);
         applyLevelStats(1f);
@@ -166,15 +167,19 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         }
 
         initialized = true;
+        BuildingLevels.inheritEvolution(self());
 
         return self();
     }
 
-    /** Sets this building's level, preserving the current health ratio. */
+    /** Sets this building's level, preserving the current health ratio; identical copies share it. */
     public void setLevel(int nextLevel){
         float ratio = maxHealth <= 0f ? 1f : health / maxHealth;
-        level = BuildingLevels.clamp(nextLevel);
+        int clamped = BuildingLevels.clamp(nextLevel);
+        boolean changed = level != clamped;
+        level = clamped;
         applyLevelStats(ratio);
+        if(changed) BuildingLevels.propagate(self(), clamped);
     }
 
     /** Starts a timed evolution toward {@code target}; the level is applied when the timer ends. */
@@ -503,8 +508,8 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
     /** Called clientside when the client taps a block to config.
      * @return whether the configuration UI should be shown. */
     public boolean configTapped(){
-        //any building below max level gets the shared upgrade panel, even without its own config
-        return block.configurable || level < BuildingLevels.maxLevel;
+        //every own building gets the unified status/evolution popup, even without its own config
+        return block.configurable || level < BuildingLevels.maxLevel || (Vars.player != null && team == Vars.player.team());
     }
 
     public float calculateHeat(float[] sideHeat){

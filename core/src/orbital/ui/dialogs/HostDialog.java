@@ -1,6 +1,7 @@
 package orbital.ui.dialogs;
 
 import arc.*;
+import arc.math.*;
 import arc.scene.ui.*;
 import arc.util.*;
 import orbital.game.EventType.*;
@@ -20,30 +21,33 @@ public class HostDialog extends BaseDialog{
 
         addCloseButton();
 
+        float fw = DesktopLayout.active() ? Mathf.clamp(DesktopLayout.width() * 0.42f, 420f, 760f) : DesktopLayout.s(w);
+        float rowHeight = DesktopLayout.s(70f);
         cont.table(t -> {
-            t.add("@name").padRight(10);
+            t.add("@name").padRight(DesktopLayout.s(10f));
             t.field(Core.settings.getString("name"), text -> {
                 player.name(text);
                 Core.settings.put("name", text);
                 ui.listfrag.rebuild();
-            }).grow().pad(8).get().setMaxLength(40);
+            }).grow().minHeight(DesktopLayout.s(36f)).pad(DesktopLayout.s(8f)).get().setMaxLength(40);
 
             ImageButton button = t.button(Tex.whiteui, Styles.squarei, 40, () -> {
                 new PaletteDialog().show(color -> {
                     player.color.set(color);
                     Core.settings.put("color-0", color.rgba());
                 });
-            }).size(54f).get();
+            }).size(DesktopLayout.s(54f)).get();
+            button.resizeImage(DesktopLayout.s(30f));
             button.update(() -> button.getStyle().imageUpColor = player.color());
-        }).width(w).height(70f).pad(4).colspan(3);
+        }).width(fw).height(rowHeight).pad(DesktopLayout.s(4f)).colspan(3);
 
         if(steam){
             cont.row();
 
-            cont.add().width(65f);
+            cont.add().width(DesktopLayout.s(65f));
 
             cont.check("@steam.friendsonly", !Core.settings.getBool("steampublichost2"), val -> Core.settings.put("steampublichost2", !val)).colspan(2).left()
-                .with(c -> ui.addDescTooltip(c, "@steam.friendsonly.tooltip")).padBottom(15f).row();
+                .with(c -> ui.addDescTooltip(c, "@steam.friendsonly.tooltip")).padBottom(DesktopLayout.s(15f)).row();
         }
 
         cont.row();
@@ -51,17 +55,18 @@ public class HostDialog extends BaseDialog{
         TextField[] portField = {null};
 
         cont.table(t -> {
-            t.add("@server.port").padRight(10);
+            t.add("@server.port").padRight(DesktopLayout.s(10f));
             portField[0] = t.field(String.valueOf(Core.settings.getInt("port", port)), text -> Core.settings.put("port", Strings.parseInt(text, 6567)))
-            .pad(8).grow().maxTextLength(5).valid(text -> {
+            .pad(DesktopLayout.s(8f)).grow().minHeight(DesktopLayout.s(36f)).maxTextLength(5).valid(text -> {
                 int port = Strings.parseInt(text);
                 return port >= 1 && port <= 65535;
             }).get();
-        }).width(w).height(70f).pad(4).colspan(3);
+        }).width(fw).height(rowHeight).pad(DesktopLayout.s(4f)).colspan(3);
 
         cont.row();
 
-        cont.add().width(65f);
+        float side = DesktopLayout.s(65f);
+        cont.add().width(side);
 
         cont.button("@host", () -> {
             if(Core.settings.getString("name").trim().isEmpty()){
@@ -70,13 +75,14 @@ public class HostDialog extends BaseDialog{
             }
 
             runHost();
-        }).width(w).height(70f).disabled(b -> !portField[0].isValid());
+        }).width(fw).height(rowHeight).disabled(b -> !portField[0].isValid());
 
         if(!steam){
-            cont.button("?", () -> ui.showInfo("@host.info")).size(65f, 70f).padLeft(6f);
+            cont.button("?", () -> ui.showInfo("@host.info")).size(side, rowHeight).padLeft(DesktopLayout.s(6f));
         }else{
-            cont.add().size(65f, 70f).padLeft(6f);
+            cont.add().size(side, rowHeight).padLeft(DesktopLayout.s(6f));
         }
+        DesktopLayout.scaleLabels(cont, DesktopLayout.scale());
 
         shown(() -> {
             if(!steam){

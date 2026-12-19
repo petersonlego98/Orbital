@@ -213,8 +213,9 @@ class UnitCommandPanel extends TechUI.Panel{
         Seq<TechUI.Key> keys = new Seq<>();
         if(own()) ownKeys(keys);
         else allyKeys(keys);
-        if(threatened()){
-            keys.add(key(Icon.defense, "tablet.order.defend", HudFragment::defendAllies).id("unit-defend-compact"));
+        if(!net.active()){
+            keys.add(key(Icon.defense, "tablet.order.defend", HudFragment::defendAllies)
+                .active(UnitOrders::autoDefendEnabled).text(UnitOrders::autoDefendLabel).id("unit-defend-compact"));
         }
 
         //the keys fill the row evenly: 4 to 6 of them across, whatever the screen and the orders
@@ -288,10 +289,12 @@ class UnitCommandPanel extends TechUI.Panel{
 
     /** An order that needs a place: the first press arms it, a second one gives up. */
     private TechUI.Key mapKey(arc.scene.style.Drawable icon, MapOrder order){
-        return key(icon, "tablet.order." + order.name(), () -> {
+        TechUI.Key key = key(icon, "tablet.order." + order.name(), () -> {
             if(TestFeaturesMoveControl.armedOrder() == order) TestFeaturesMoveControl.cancelCommand();
             else TestFeaturesMoveControl.armCommand(order, ids);
         }).armedIf(() -> TestFeaturesMoveControl.armedOrder() == order);
+        if(order == MapOrder.attack) key.text(UnitOrders::attackLabel);
+        return key;
     }
 
     private static TechUI.Key key(arc.scene.style.Drawable icon, String text, Runnable action){

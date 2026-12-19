@@ -29,7 +29,7 @@ public final class EvolutionBatch{
         from = group.targetLevel;
         target = next(from);
         for(Building b : group.buildings){
-            if(!b.evolving && b.level == from) members.add(b);
+            if(BuildingLevels.isComplete(b) && !b.evolving && b.level == from) members.add(b);
         }
         count = members.size;
         cost = BuildingLevels.upgradeCost(group.block, from + 1);
@@ -40,7 +40,7 @@ public final class EvolutionBatch{
             duration += BuildingLevels.evolutionDuration(level);
             ItemStack[] step = BuildingLevels.upgradeCost(group.block, level);
             for(int i = 0; i < step.length; i++){
-                long sum = cost[i].amount + (long)step[i].amount * count;
+                long sum = cost[i].amount + (long)step[i].amount;
                 if(sum > Integer.MAX_VALUE || step[i].amount < 0) tooLarge = true;
                 cost[i].amount = (int)Math.min(Integer.MAX_VALUE, sum);
             }
@@ -59,7 +59,7 @@ public final class EvolutionBatch{
         EvolutionBatch current = new EvolutionBatch(group);
         if(current.from != from || current.count != count || !current.affordable() || current.cost.length != cost.length) return false;
         for(Building b : members){
-            if(!b.isValid() || b.team != group.team() || b.block != group.block || b.evolving || b.level != from) return false;
+            if(!BuildingLevels.isComplete(b) || b.team != group.team() || b.block != group.block || b.evolving || b.level != from) return false;
         }
         for(int i = 0; i < cost.length; i++){
             if(cost[i].item != current.cost[i].item || cost[i].amount != current.cost[i].amount) return false;

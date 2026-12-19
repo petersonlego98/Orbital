@@ -8,6 +8,7 @@ import orbital.core.GameState.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
+import orbital.ui.DesktopLayout;
 import orbital.ui.OrbitalTheme;
 import orbital.ui.Styles;
 
@@ -47,6 +48,9 @@ public class BaseDialog extends Dialog{
         cont.background(OrbitalTheme.windowBackdrop());
         titleTable.row();
         titleImage = titleTable.image(Tex.whiteui, Pal.accent).growX().height(3f).pad(4f).get();
+        if(DesktopLayout.active()){
+            this.title.setFontScale(DesktopLayout.scale());
+        }
 
         hidden(() -> {
             if(shouldPause && state.isGame() && !net.active() && !wasPaused){
@@ -118,8 +122,15 @@ public class BaseDialog extends Dialog{
         //Overlay buttons have to be comfortably tappable on a phone; the global UI scale
         //stays the DPI-detected one, only the overlay control grows.
         float height = mobile ? 76f : 64f;
+        if(DesktopLayout.active()){
+            width *= DesktopLayout.scale();
+            height *= DesktopLayout.scale();
+        }
         buttons.defaults().size(width, height);
-        buttons.button("@back", Icon.left, this::hide).size(width, height);
+        TextButton back = buttons.button("@back", Icon.left, this::hide).size(width, height).get();
+        if(DesktopLayout.active()){
+            DesktopLayout.scaleButton(back, DesktopLayout.scale(), DesktopLayout.s(34f));
+        }
 
         addCloseListener();
     }

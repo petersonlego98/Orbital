@@ -36,6 +36,7 @@ import static orbital.Vars.*;
  * This class should <i>not</i> call any outside methods to change state of modules, but instead fire events.
  */
 public class Logic implements ApplicationListener{
+    private int pendingWaveWins;
 
     public Logic(){
 
@@ -107,6 +108,7 @@ public class Logic implements ApplicationListener{
         });
 
         Events.on(WorldLoadEvent.class, e -> {
+            pendingWaveWins = 0;
 
             if(state.isCampaign()){
                 LaunchPadProgression.onSectorLoad();
@@ -305,6 +307,7 @@ public class Logic implements ApplicationListener{
     }
 
     public void reset(){
+        pendingWaveWins = 0;
         Groups.clear();
         Time.clear();
         Events.fire(new ResetEvent());
@@ -327,9 +330,21 @@ public class Logic implements ApplicationListener{
     public void runWave(){
         spawner.spawnEnemies();
         state.wave++;
+        pendingWaveWins++;
         state.wavetime = state.rules.waveSpacing * (state.isCampaign() ? state.getPlanet().campaignRules.difficulty.waveTimeMultiplier : 1f);
 
         Events.fire(new WaveEvent());
+    }
+
+    private void rewardClearedWaves(){
+        if(pendingWaveWins <= 0 || net.client() || state == null || !state.isGame() || state.gameOver || state.rules == null) return;
+        if(spawner.isSpawning()) return;
+        Team waveTeam = state.rules.waveTeam;
+        if(waveTeam != null && Groups.unit.count(u -> u.team == waveTeam && u.isEnemy() && !u.dead && u.isValid()) > 0) return;
+
+        int cleared = pendingWaveWins;
+        pendingWaveWins = 0;
+        WaveRewards.grant(cleared);
     }
 
     private void checkGameState(){
@@ -639,6 +654,7 @@ public class Logic implements ApplicationListener{
                 Groups.weather.each(w -> state.envAttrs.add(w.weather.attrs, w.opacity));
 
                 updateEntities();
+                rewardClearedWaves();
 
                 Events.fire(Trigger.afterGameUpdate);
     }

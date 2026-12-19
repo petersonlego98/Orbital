@@ -139,15 +139,19 @@ public class ResearchDialog extends BaseDialog{
 
         cont.pane(paneStyle, pane -> {
             pane.top().left();
+            float u = DesktopLayout.scale();
             Table title = new Table();
             title.left();
             title.add("@research.modules.title").style(Styles.outlineLabel).color(cyan).left();
             title.add().growX();
-            title.button(Icon.cancel, Styles.defaulti, this::hide).size(44f).tooltip("@research.detail.close");
-            pane.add(title).growX().padBottom(8f).row();
+            float closeSize = DesktopLayout.s(44f);
+            title.button(Icon.cancel, Styles.defaulti, this::hide).size(closeSize).tooltip("@research.detail.close")
+                .get().resizeImage(closeSize * 0.6f);
+            DesktopLayout.scaleLabels(title, u);
+            pane.add(title).growX().padBottom(DesktopLayout.s(8f)).row();
 
             upgrades = new Table();
-            pane.add(upgrades).width(contentWidth).padBottom(10f).row();
+            pane.add(upgrades).width(contentWidth).padBottom(DesktopLayout.s(10f)).row();
 
             sections = new Table();
             pane.add(sections).width(contentWidth);
@@ -202,9 +206,11 @@ public class ResearchDialog extends BaseDialog{
         if(upgrades == null) return;
         upgrades.clear();
 
+        float u = DesktopLayout.scale();
         Seq<String> active = ModuleLevels.upgrading();
         if(active.isEmpty()){
             upgrades.label(() -> Core.bundle.get("research.modules.none")).color(Color.lightGray).left();
+            DesktopLayout.scaleLabels(upgrades, u);
             return;
         }
 
@@ -216,17 +222,18 @@ public class ResearchDialog extends BaseDialog{
 
             Table card = new Table(Tex.button);
             card.left();
-            card.margin(6f);
-            card.add(new Image(new TextureRegionDrawable(entry.icon))).size(30f).padRight(8f);
+            card.margin(DesktopLayout.s(6f));
+            card.add(new Image(new TextureRegionDrawable(entry.icon))).size(DesktopLayout.s(30f)).padRight(DesktopLayout.s(8f));
             card.label(() -> entry.name + " [lightgray]" + Core.bundle.get("research.modules.upgrading")).left().wrap().growX();
             card.row();
             card.add(new Bar(
                 () -> UI.formatTime(ModuleLevels.remaining(key) * 60f),
                 () -> cyan,
                 () -> ModuleLevels.progress(key)
-            )).colspan(2).height(18f).growX().padTop(4f);
-            upgrades.add(card).growX().padBottom(4f).row();
+            )).colspan(2).height(DesktopLayout.s(18f)).growX().padTop(DesktopLayout.s(4f));
+            upgrades.add(card).growX().padBottom(DesktopLayout.s(4f)).row();
         }
+        DesktopLayout.scaleLabels(upgrades, u);
     }
 
     private void rebuild(){
@@ -249,10 +256,11 @@ public class ResearchDialog extends BaseDialog{
                 }
             });
 
+            float u = DesktopLayout.scale();
             Table header = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, category.color), category.color));
-            header.margin(6f);
+            header.margin(DesktopLayout.s(6f));
             header.add(category.localized()).style(Styles.outlineLabel).center();
-            block.add(header).growX().fillX().height(42f).padTop(8f).row();
+            block.add(header).growX().fillX().height(DesktopLayout.s(42f)).padTop(DesktopLayout.s(8f)).row();
 
             Table grid = new Table();
             grid.left();
@@ -261,13 +269,14 @@ public class ResearchDialog extends BaseDialog{
             int index = 0;
             for(Entry entry : entries){
                 if(entry.category != category) continue;
-                grid.add(moduleCard(entry, category.color)).size(cardWidth, 112f).pad(ResearchLayout.cardPad).left();
+                grid.add(moduleCard(entry, category.color)).size(cardWidth, ResearchLayout.cardHeight()).pad(ResearchLayout.cardPad()).left();
                 if(++index % columns == 0) grid.row();
             }
             if(index % columns != 0) grid.row();
             block.add(grid).left().growX();
             sections.add(block).left().growX().fillX().row();
         }
+        DesktopLayout.scaleLabels(sections, DesktopLayout.scale());
     }
 
     private Stack moduleCard(Entry entry, Color color){
@@ -276,24 +285,24 @@ public class ResearchDialog extends BaseDialog{
         card.touchable = Touchable.enabled;
         card.top().left();
         card.defaults().left();
-        card.margin(5f);
+        card.margin(DesktopLayout.s(5f));
 
         Image icon = new Image(new TextureRegionDrawable(entry.icon));
         icon.setScaling(Scaling.fit);
         icon.touchable = Touchable.disabled;
-        card.add(icon).size(42f).padRight(4f);
+        card.add(icon).size(DesktopLayout.s(42f)).padRight(DesktopLayout.s(4f));
 
         Table badge = new Table(TurretLoadoutDialog.tinted(Tex.whiteui, badgeCyan));
         badge.touchable = Touchable.disabled;
-        badge.margin(2f);
+        badge.margin(DesktopLayout.s(2f));
         Label levelLabel = new Label(() -> Integer.toString(ModuleLevels.level(entry.key)));
         levelLabel.setFontScale(0.9f);
         badge.add(levelLabel).color(Color.valueOf("16242bff")).center();
         boolean showBadge = ModuleLevels.level(entry.key) == 1;
-        if(showBadge) card.add(Styles.newBadge()).right().top().padRight(4f);
-        card.add(badge).size(22f).right().top().row();
+        if(showBadge) card.add(Styles.newBadge()).right().top().padRight(DesktopLayout.s(4f));
+        card.add(badge).size(DesktopLayout.s(22f)).right().top().row();
 
-        card.add(resourceMeter(entry)).colspan(showBadge ? 3 : 2).height(22f).growX().padTop(6f).row();
+        card.add(resourceMeter(entry)).colspan(showBadge ? 3 : 2).height(DesktopLayout.s(22f)).growX().padTop(DesktopLayout.s(6f)).row();
 
         //an invisible layer above the whole card catches every tap, including the gaps
         card.touchable = Touchable.childrenOnly;
@@ -301,6 +310,7 @@ public class ResearchDialog extends BaseDialog{
         Element hit = new Element(){
             @Override
             public void draw(){
+                if(pressed[0] && !Core.input.isTouched()) pressed[0] = false;
                 if(pressed[0]){
                     Draw.color(cyan, 0.25f);
                     Fill.rect(x, y, width, height);
@@ -323,8 +333,21 @@ public class ResearchDialog extends BaseDialog{
             }
 
             @Override
+            public void pan(InputEvent event, float x, float y, float deltaX, float deltaY){
+                pressed[0] = false;
+                super.pan(event, x, y, deltaX, deltaY);
+            }
+
+            @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode button){
+                pressed[0] = false;
                 buildDetail(entry);
+            }
+        });
+        hit.addListener(new InputListener(){
+            @Override
+            public void touchDragged(InputEvent event, float x, float y, int pointer){
+                pressed[0] = false;
             }
         });
         Stack stack = new Stack();
@@ -342,22 +365,28 @@ public class ResearchDialog extends BaseDialog{
         cont.background(TurretLoadoutDialog.tinted(Tex.pane, panel));
         cont.top().left();
 
+        float u = DesktopLayout.scale();
+        float barPad = DesktopLayout.s(6f);
+        float barButtonWidth = DesktopLayout.active() ? DesktopLayout.s(170f) : 0f;
         Table bar = new Table();
         bar.left();
-        bar.button("@research.detail.back", Icon.left, this::buildList).left().pad(6f);
+        bar.button("@research.detail.back", Icon.left, this::buildList).left().pad(barPad).height(DesktopLayout.s(48f))
+            .minWidth(barButtonWidth);
         bar.add().growX();
-        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(6f);
+        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(barPad).height(DesktopLayout.s(48f))
+            .minWidth(barButtonWidth);
+        DesktopLayout.scaleLabels(bar, u);
         cont.add(bar).growX().row();
 
         cont.pane(paneStyle, pane -> {
             pane.top().left();
-            pane.margin(8f);
+            pane.margin(DesktopLayout.s(8f));
 
             Table head = new Table();
             head.left();
             Image icon = new Image(new TextureRegionDrawable(entry.icon));
             icon.setScaling(Scaling.fit);
-            head.add(icon).size(72f).padRight(10f);
+            head.add(icon).size(DesktopLayout.s(72f)).padRight(DesktopLayout.s(10f));
             head.table(info -> {
                 info.left();
                 info.add(entry.name).style(Styles.outlineLabel).color(cyan).left().row();
@@ -371,15 +400,16 @@ public class ResearchDialog extends BaseDialog{
                     gain.setFontScale(0.9f);
                     //steady colour: pulsing alpha made the header flicker on every frame
                     gain.setColor(ModuleLevels.upgrading(entry.key) ? gainColor.cpy().a(0.55f) : gainColor);
-                    info.add(gain).left().padTop(3f);
+                    info.add(gain).left().padTop(DesktopLayout.s(3f));
                 }
             }).growX();
+            DesktopLayout.scaleLabels(head, u);
             pane.add(head).width(contentWidth).row();
 
             //exactly the same information the game shows when inspecting a block
             Table infoBox = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), entry.category.color));
             infoBox.left();
-            infoBox.margin(8f);
+            infoBox.margin(DesktopLayout.s(8f));
             infoBox.setClip(true);
             if(entry.block != null){
                 arc.func.Floatf<Item> mineral = null;
@@ -388,7 +418,7 @@ public class ResearchDialog extends BaseDialog{
                     float gain = ModuleLevels.production(level + 1) / ModuleLevels.production(level) - 1f;
                     mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
                 }
-                new ContentInfoDialog().buildInfo(infoBox, entry.block, contentWidth - 80f, false,
+                new ContentInfoDialog().buildInfo(infoBox, entry.block, contentWidth - DesktopLayout.s(80f), false,
                     mineral, statGains(entry), statScales(entry),
                     ModuleLevels.combat(ModuleLevels.level(entry.key) + 1));
             }else{
@@ -396,17 +426,18 @@ public class ResearchDialog extends BaseDialog{
                 infoBox.add(description(entry)).color(Color.lightGray).wrap().growX().row();
                 infoBox.add("@research.detail.stats").style(Styles.outlineLabel).color(cyan).left().row();
                 infoBox.add(stats(entry)).color(Color.lightGray).wrap().growX();
+                DesktopLayout.scaleLabels(infoBox, u);
             }
-            pane.add(infoBox).left().width(contentWidth).padTop(10f).row();
+            pane.add(infoBox).left().width(contentWidth).padTop(DesktopLayout.s(10f)).row();
         }).grow().with(pane -> pane.setScrollingDisabled(true, false)).row();
 
         Table footer = new Table();
-        footer.margin(4f);
+        footer.margin(DesktopLayout.s(4f));
         Table upgrade = new Table(framed(TurretLoadoutDialog.tinted(Tex.pane, cardBg), entry.category.color));
         upgrade.left();
         upgrade.defaults().left();
-        upgrade.margin(8f);
-        upgrade.add(resourceMeter(entry)).growX().height(18f).row();
+        upgrade.margin(DesktopLayout.s(8f));
+        upgrade.add(resourceMeter(entry)).growX().height(DesktopLayout.s(18f)).row();
         addRequirements(upgrade, entry);
 
         ItemSeq required = cost(entry);
@@ -416,7 +447,7 @@ public class ResearchDialog extends BaseDialog{
                 ModuleLevels.start(entry.key);
                 buildDetail(entry);
             }
-        }).height(50f).growX().padTop(6f).disabled(b ->
+        }).height(DesktopLayout.s(50f)).growX().padTop(DesktopLayout.s(6f)).disabled(b ->
             ModuleLevels.level(entry.key) >= ModuleLevels.maxLevel || ModuleLevels.upgrading(entry.key)
             || (needsCore && ModuleLevels.affordability(required) < 1f)).row();
         upgrade.label(() -> {
@@ -424,8 +455,9 @@ public class ResearchDialog extends BaseDialog{
                 return Core.bundle.get("research.detail.entersector");
             }
             return Core.bundle.format("research.detail.time", UI.formatTime(ModuleLevels.duration(entry.key) * 60f));
-        }).color(Color.lightGray).wrap().growX().padTop(4f).row();
-        footer.add(upgrade).growX().padTop(6f);
+        }).color(Color.lightGray).wrap().growX().padTop(DesktopLayout.s(4f)).row();
+        DesktopLayout.scaleLabels(upgrade, u);
+        footer.add(upgrade).growX().padTop(DesktopLayout.s(6f));
         cont.add(footer).growX();
     }
 
@@ -562,7 +594,7 @@ public class ResearchDialog extends BaseDialog{
             name.setFontScale(0.85f);
             name.setAlignment(Align.left);
             name.setWrap(true);
-            name.setWidth(Math.min(180f, contentWidth - 40f));
+            name.setWidth(DesktopLayout.active() ? Math.max(180f, contentWidth - 80f) : Math.min(180f, contentWidth - 40f));
             table.add(name).color(Color.lightGray).left().growX().row();
         }
     }

@@ -42,6 +42,11 @@ public class ShockwaveAbility extends Ability{
     }
 
     @Override
+    public float cooldownFraction(){
+        return reload <= 0f ? -1f : Mathf.clamp(reloadCounter / reload);
+    }
+
+    @Override
     public void update(Unit unit){
         heat = Mathf.clamp(heat - Time.delta / Math.max(reload, 1f));
 

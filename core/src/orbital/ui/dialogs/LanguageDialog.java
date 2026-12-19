@@ -1,6 +1,7 @@
 package orbital.ui.dialogs;
 
 import arc.*;
+import arc.math.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
@@ -66,13 +67,18 @@ public class LanguageDialog extends BaseDialog{
     }
 
     private void setup(){
+        boolean desktop = DesktopLayout.active();
+        float u = DesktopLayout.scale();
         Table langs = new Table();
-        langs.marginRight(24f).marginLeft(24f).marginTop(8f).marginBottom(8f);
+        langs.marginRight(DesktopLayout.s(24f)).marginLeft(DesktopLayout.s(24f));
+        langs.marginTop(DesktopLayout.s(8f)).marginBottom(DesktopLayout.s(8f));
         ScrollPane pane = new ScrollPane(langs);
         pane.setScrollingDisabled(true, false);
 
         ButtonGroup<TextButton> group = new ButtonGroup<>();
-
+        float buttonWidth = desktop ? Mathf.clamp((DesktopLayout.width() - DesktopLayout.s(140f)) / 2f, 420f, 640f) : 400f;
+        float buttonHeight = DesktopLayout.s(50f);
+        int col = 0;
         for(Locale loc : locales){
             TextButton button = new TextButton(getDisplayName(loc), Styles.flatTogglet);
             button.clicked(() -> {
@@ -82,8 +88,11 @@ public class LanguageDialog extends BaseDialog{
                 player.locale = loc.toString();
                 ui.showInfo("@language.restart");
             });
-            langs.add(button).group(group).update(t -> t.setChecked(loc.equals(getLocale()))).size(400f, 50f).row();
+            langs.add(button).group(group).update(t -> t.setChecked(loc.equals(getLocale())))
+                .size(buttonWidth, buttonHeight).pad(DesktopLayout.s(3f));
+            if(desktop ? (++col % 2 == 0) : true) langs.row();
         }
+        if(desktop) DesktopLayout.scaleLabels(langs, u);
 
         cont.add(pane).growY();
     }

@@ -1,6 +1,7 @@
 package orbital.game;
 
 import arc.*;
+import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.content.Blocks;
@@ -8,6 +9,7 @@ import orbital.content.Items;
 import orbital.content.Planets;
 import orbital.content.WeaponModules;
 import orbital.type.*;
+import orbital.ui.dialogs.ExpeditionUnitsDialog;
 import orbital.ui.dialogs.VoyageFilm;
 import orbital.world.Block;
 import orbital.world.blocks.defense.turrets.Turret;
@@ -20,8 +22,9 @@ import static orbital.Vars.*;
  * When it expires during a run, the player is forced back to the planet map.
  */
 public final class ExpeditionClock{
-    /** Default prototype expedition length: 30 minutes. */
-    public static final int defaultDurationMinutes = 30;
+    /** Expedition length: 10 minutes, shared by the clock, HUD and expiry trigger. */
+    public static final int defaultDurationMinutes = 10;
+    public static final long defaultDurationMillis = defaultDurationMinutes * 60_000L;
     /** Real time the player sees the expiry warning before being withdrawn. */
     public static final long withdrawDelayMillis = 2_500L;
 
@@ -114,6 +117,20 @@ public final class ExpeditionClock{
             return;
         }
 
+        if(headless || ui == null || net.client()){
+            ExpeditionRoster.prepareEntry(new Seq<>());
+            performLaunch(origin);
+            return;
+        }
+        new ExpeditionUnitsDialog(selected -> {
+            ExpeditionRoster.prepareEntry(selected);
+            performLaunch(origin);
+        }).show();
+    }
+
+    private static void performLaunch(@Nullable Sector origin){
+        Sector gier = sector();
+        if(gier == null) return;
         if(!active()) start();
         enterSession();
         ExpeditionClock.origin = origin != null && !isExpedition(origin) ? origin : null;
@@ -164,6 +181,14 @@ public final class ExpeditionClock{
         long startedAt = Core.settings.getLong(startedAtKey, 0L);
         if(startedAt <= 0L) return 0L;
         return Math.max(0L, startedAt + durationMillis() - System.currentTimeMillis());
+    }
+
+    /** @return elapsed fraction of the current expedition, in 0..1, for the HUD progress bar. */
+    public static float progress(){
+        long startedAt = Core.settings.getLong(startedAtKey, 0L);
+        long duration = durationMillis();
+        if(startedAt <= 0L || duration <= 0L) return 0f;
+        return Mathf.clamp(1f - remainingMillis() / (float)duration);
     }
 
     /** @return whether the remaining time should be displayed as a warning. */
@@ -590,17 +615,28 @@ public final class ExpeditionClock{
             logic.reset();
             expeditionSession = false;
 
-            //launched by an Expedition pad: the unit flies back to the base that sent it
-            if(home != null){
-                leaving = false;
-                ui.showInfoToast(collected.total > 0 ? "De volta ao setor " + home.name() + ". Carga recolhida: " + GlobalInventory.format(collected) : "De volta ao setor " + home.name() + ".", 6f);
-                if(renderer != null && homeScale > 0f) renderer.setScale(homeScale);
-                homeScale = 0f;
-                control.playSector(home);
+            //the expedition always returns to Quatia with the existing 3D body-change film
+            Sector destination = home != null && home.planet == Planets.qatia && home.hasBase() ? home : quatiaDestination();
+            if(destination != null && destination != sector){
+                ItemSeq cargo = collected;
+                Runnable arrive = () -> {
+                    leaving = false;
+                    if(renderer != null && homeScale > 0f) renderer.setScale(homeScale);
+                    homeScale = 0f;
+                    ui.showInfoToast(cargo.total > 0
+                        ? "De volta ao setor " + destination.name() + ". Carga recolhida: " + GlobalInventory.format(cargo)
+                        : "De volta ao setor " + destination.name() + ".", 6f);
+                    control.playSector(sector, destination);
+                };
+                if(!headless && ui != null){
+                    VoyageFilm.play(sector, destination, arrive);
+                }else{
+                    arrive.run();
+                }
                 return;
             }
 
-            //point the planet map at Gier before showing it, so no stale planet is used
+            //fallback: point the planet map at Gier before showing it, so no stale planet is used
             ui.planet.viewPlanet(Planets.gier, false);
             ui.planet.show();
             ui.planet.selectSector(sector);
@@ -608,5 +644,13 @@ public final class ExpeditionClock{
 
             leaving = false;
         });
+    }
+
+    /** @return the Quatia sector the expedition returns to when it was not launched from one. */
+    private static @Nullable Sector quatiaDestination(){
+        if(Planets.qatia == null) return null;
+        Sector last = Planets.qatia.getLastSector();
+        if(last != null && last.hasBase()) return last;
+        return Planets.qatia.getStartSector();
     }
 }

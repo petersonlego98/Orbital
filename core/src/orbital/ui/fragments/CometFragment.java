@@ -25,6 +25,8 @@ import static orbital.Vars.*;
 public class CometFragment{
     /** Seconds of play left until the next comet; survives closing the game. */
     private static final String nextKey = "orbital.comet-next";
+    /** The portal strike is a one-time campaign event. */
+    private static final String doneKey = "orbital.comet-done";
     private static final float firstDelay = 6f * 60f, minDelay = 20f * 60f, maxDelay = 30f * 60f;
     /** Seconds: whole alert, and the part of it in which the comet crosses the screen. */
     private static final float alertTime = 7.5f, flyTime = 2.2f;
@@ -65,14 +67,19 @@ public class CometFragment{
             && !state.isEditor() && !state.gameOver && !BattleRoyaleMode.active();
     }
 
-    /** Starts the alert now. */
+    private static boolean alreadyHappened(){
+        return Core.settings.getBool(doneKey, false);
+    }
+
+    /** Starts the alert now, unless the portal was already struck once. */
     public void trigger(){
+        if(alreadyHappened()) return;
         alert = 0f;
         thundered = false;
     }
 
     private void tick(float delta){
-        if(!allowed()){
+        if(!allowed() || alreadyHappened()){
             stopSiren();
             alert = -1f;
             return;
@@ -108,8 +115,10 @@ public class CometFragment{
         if(alert >= alertTime){
             alert = -1f;
             stopSiren();
-            next = Mathf.random(minDelay, maxDelay);
-            save();
+            next = -1f;
+            Core.settings.remove(nextKey);
+            Core.settings.put(doneKey, true);
+            Core.settings.forceSave();
             ui.planet.battle().enterByComet();
         }
     }

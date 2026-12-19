@@ -2308,7 +2308,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(build.isCommandable() && commandMode){
             //TODO handled in tap.
             consumed = true;
-        }else if((build.block.configurable || build.level < BuildingLevels.maxLevel) && build.interactable(player.team())){ //check if tapped block is configurable
+        }else if((build.block.configurable || build.level < BuildingLevels.maxLevel || build.team == player.team()) && build.interactable(player.team())){ //check if tapped block is configurable
             consumed = true;
             if((!config.isShown() && build.shouldShowConfigure(player)) //if the config fragment is hidden, show
             //alternatively, the current selected block can 'agree' to switch config tiles
@@ -2338,7 +2338,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(build.interactable(player.team()) && build.block.consumesTap){
             consumed = true;
         }else if(build.interactable(player.team()) && build.block.synthetic() && (!consumed || build.block.allowConfigInventory)){
-            if(build.block.hasItems && build.items.total() > 0){
+            if(build.block.hasItems && build.items.total() > 0
+                && !(config.isShown() && config.getSelected() == build)){
                 inv.showFor(build);
                 consumed = true;
                 showedInventory = true;
@@ -2849,7 +2850,11 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 Tile tile = world.tileBuilding(x, y);
 
                 if(tile != null && tile.build != null && intSet.add(tile.pos())){
-                    tryRepairDerelict(tile);
+                    if(tile.build instanceof ConstructBuild site && tile.team() == player.team() && BuildingLevels.isIncomplete(site)){
+                        player.unit().addBuild(new BuildPlan(site.tileX(), site.tileY(), site.rotation, site.current, site.lastConfig));
+                    }else{
+                        tryRepairDerelict(tile);
+                    }
                 }
             }
         }

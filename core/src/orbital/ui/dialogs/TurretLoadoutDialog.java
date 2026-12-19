@@ -96,12 +96,12 @@ public class TurretLoadoutDialog extends BaseDialog{
      * touch screen has room for both columns side by side, as on desktop.
      */
     private static boolean splitScreens(){
-        return android && !HudFragment.compactWide();
+        return mobile && !HudFragment.compactWide();
     }
 
     /** @return whether the catalogue should show only filters and module grids. */
     private static boolean minimalCatalogue(){
-        return android;
+        return mobile;
     }
 
     public TurretLoadoutDialog(){
@@ -116,9 +116,12 @@ public class TurretLoadoutDialog extends BaseDialog{
             header.top().right();
             //close is always reachable; back only exists on the catalogue screen of the split
             //Android layout, where it returns to the sockets instead of closing the dialog
-            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
+            float headerSize = DesktopLayout.s(44f);
+            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(headerSize).tooltip("@close")
+                .get().resizeImage(headerSize * 0.62f);
             header.button(Icon.left, Styles.clearNonei, this::back)
-                .size(44f).visible(() -> splitScreens() && !slotsView).tooltip("@back");
+                .size(headerSize).visible(() -> splitScreens() && !slotsView).tooltip("@back")
+                .get().resizeImage(headerSize * 0.62f);
 
             //The picker's contents are built BEFORE it is added to the header. A cell added with
             //an empty Table is measured 0x0, and adding children afterwards does not invalidate
@@ -128,12 +131,13 @@ public class TurretLoadoutDialog extends BaseDialog{
             pick.left();
 
             Image swatch = new Image(Tex.whiteui);
-            pick.add(swatch).size(26f).padRight(8f);
+            pick.add(swatch).size(DesktopLayout.s(26f)).padRight(DesktopLayout.s(8f));
             swatch.update(() -> swatch.setColor(WallMount.sessionTint != null
                 ? WallMount.sessionTint : Color.lightGray));
 
-            pick.button(Icon.fill, Styles.clearNonei, this::showWallColorPicker).size(48f)
-                .tooltip(Core.bundle.get("wall.color.select"));
+            float fillSize = DesktopLayout.s(48f);
+            pick.button(Icon.fill, Styles.clearNonei, this::showWallColorPicker).size(fillSize)
+                .tooltip(Core.bundle.get("wall.color.select")).get().resizeImage(fillSize * 0.6f);
 
             header.add().growX();
             colorPick = pick;
@@ -441,6 +445,10 @@ public class TurretLoadoutDialog extends BaseDialog{
         }
 
         //restoring the offset keeps a mount or a section toggle from moving the page
+        if(DesktopLayout.active()){
+            DesktopLayout.scaleLabels(list, DesktopLayout.scale());
+            DesktopLayout.scaleLabels(slots, DesktopLayout.scale());
+        }
         restoreScroll(keep);
     }
 
@@ -449,15 +457,15 @@ public class TurretLoadoutDialog extends BaseDialog{
      * Both category buttons narrow the same catalogue, so the large button is the way back.
      */
     private void rebuildFilters(){
-        float allHeight = mobile ? 56f : 62f;
+        float allHeight = DesktopLayout.s(mobile ? 56f : 62f);
 
         list.button("@turret.loadout.filter.all", Icon.list, Styles.flatTogglet,
                 () -> setFilter(CatalogFilter.all))
-            .growX().height(allHeight).padBottom(4f)
+            .growX().height(allHeight).padBottom(DesktopLayout.s(4f))
             .update(button -> button.setChecked(filter == CatalogFilter.all)).row();
 
         list.table(row -> {
-            row.defaults().growX().height(mobile ? 48f : 54f).pad(2f);
+            row.defaults().growX().height(DesktopLayout.s(mobile ? 48f : 54f)).pad(DesktopLayout.s(2f));
             row.button("@turret.loadout.filter.weapons", Icon.turret, Styles.flatTogglet,
                     () -> setFilter(CatalogFilter.weapons))
                 .update(button -> button.setChecked(filter == CatalogFilter.weapons));
@@ -472,7 +480,7 @@ public class TurretLoadoutDialog extends BaseDialog{
         //research tiers are a second, independent filter: all five buttons stay visible so the
         //player can always see what a category offers at each tier, even when it has no entries
         list.table(row -> {
-            row.defaults().height(mobile ? 38f : 42f).pad(1f);
+            row.defaults().height(DesktopLayout.s(mobile ? 38f : 42f)).pad(DesktopLayout.s(1f));
             ButtonGroup<TextButton> tiers = new ButtonGroup<>();
             row.button("@turret.loadout.tier.all", Styles.flatTogglet, () -> setTierFilter(ModuleTiers.all))
                 .growX().group(tiers).update(b -> b.setChecked(tierFilter == ModuleTiers.all));
@@ -530,8 +538,8 @@ public class TurretLoadoutDialog extends BaseDialog{
      * every drag coming from the catalogue below.
      */
     private void rebuildSlots(){
-        float boxSize = mobile ? 104f : 126f;
-        float slotImg = mobile ? 62f : 74f;
+        float boxSize = DesktopLayout.s(mobile ? 104f : 126f);
+        float slotImg = DesktopLayout.s(mobile ? 62f : 74f);
         int perRow = boxesPerRow();
 
         //one left offset for every element of the rail: headings, box rows and the hint line
@@ -1669,12 +1677,13 @@ public class TurretLoadoutDialog extends BaseDialog{
             roleLineHeight = Math.max(14f, cardWidth * 0.2f);
             cardMinHeight = btnSize + nameLineHeight + roleLineHeight + 34f;
         }else{
-            cardWidth = 168f;
-            btnSize = 98f;
-            imgSize = 68f;
-            nameLineHeight = 40f;
-            roleLineHeight = 32f;
-            cardMinHeight = 186f;
+            float u = DesktopLayout.scale();
+            cardWidth = 168f * u;
+            btnSize = 98f * u;
+            imgSize = 68f * u;
+            nameLineHeight = 40f * u;
+            roleLineHeight = 32f * u;
+            cardMinHeight = 186f * u;
         }
     }
 

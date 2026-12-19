@@ -39,6 +39,8 @@ public class Tile implements Position, QuadTreeObject, Displayable{
     public byte data, floorData, overlayData;
     /** Even more data for blocks. Use with caution; any floor/block can access this value. Due to 8-byte alignment of Java objects, this extra 4-byte field can be added with no additional cost.*/
     public int extraData;
+    /** Original reserve limit of an ore overlay, so replenishing knows the tile's real capacity. 0 when unknown. */
+    public transient int oreLimit;
     /** Tile entity, usually null. */
     public @Nullable Building build;
     public short x, y;
@@ -429,6 +431,7 @@ public class Tile implements Position, QuadTreeObject, Displayable{
         var prev = this.overlay;
 
         this.overlay = (Floor)block;
+        oreLimit = 0;
 
         recache();
 

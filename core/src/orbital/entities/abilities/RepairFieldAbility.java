@@ -71,6 +71,11 @@ public class RepairFieldAbility extends Ability{
         return warmup;
     }
 
+    @Override
+    public float cooldownFraction(){
+        return reload <= 0f ? -1f : Mathf.clamp(healTimer / reload);
+    }
+
     //a high capacity is needed to account for t1 spam in custom gamemodes, but set too high it becomes expensive
     protected static Seq<Unit> targets = new Seq<>(50);
     protected static Seq<Building> buildingTargets = new Seq<>(20);

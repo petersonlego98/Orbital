@@ -49,25 +49,28 @@ public class KeybindDialog extends BaseDialog{
         //Orbital's own control switches, above the rebindable keys: they belong to the same
         //menu, because a player looking for the module hotkeys or the controller looks here.
         //The touch movement stick has no switch: it exists only in the 8x8 battle royale.
+        float u = DesktopLayout.scale();
         cont.table(Styles.grayPanel, settings -> {
-            settings.left().margin(6f);
-            settings.add(bundle.get("controls.orbital.title")).style(Styles.outlineLabel).left().padBottom(4f).row();
+            settings.left().margin(DesktopLayout.s(6f));
+            settings.add(bundle.get("controls.orbital.title")).style(Styles.outlineLabel).left().padBottom(DesktopLayout.s(4f)).row();
 
             check(settings, "module-hotkeys");
             check(settings, "gamepad");
 
             settings.row();
             settings.add(bundle.get("controls.orbital.hint")).color(Color.lightGray).left().wrap()
-                .width(340f).padTop(6f);
-        }).fillX().padBottom(6f).row();
+                .width(DesktopLayout.active() ? Math.min(DesktopLayout.width() - 200f, 1000f) : 340f)
+                .padTop(DesktopLayout.s(6f));
+            DesktopLayout.scaleLabels(settings, u);
+        }).fillX().padBottom(DesktopLayout.s(6f)).row();
 
         cont.table(Styles.grayPanel, table -> {
-            table.left().margin(6f);
-            table.image(Icon.zoom).padRight(8f);
+            table.left().margin(DesktopLayout.s(6f));
+            table.image(Icon.zoom).size(DesktopLayout.s(20f)).padRight(DesktopLayout.s(8f));
             var field = table.field(searchText, res -> {
                 searchText = res;
                 rebuildBinds();
-            }).growX().get();
+            }).growX().minHeight(DesktopLayout.s(34f)).get();
 
             shown(() -> {
                 field.setText(searchText = "");
@@ -76,7 +79,7 @@ public class KeybindDialog extends BaseDialog{
                 pane.setScrollY(0);
                 app.post(field::requestKeyboard);
             });
-        }).fillX().padBottom(6f).top();
+        }).fillX().padBottom(DesktopLayout.s(6f)).top();
 
         cont.row();
         cont.add(pane).grow();
@@ -86,7 +89,10 @@ public class KeybindDialog extends BaseDialog{
 
     @Override
     public void addCloseButton(){
-        buttons.button("@back", Icon.left, this::hide).size(210f, 64f);
+        TextButton back = buttons.button("@back", Icon.left, this::hide).size(DesktopLayout.s(210f), DesktopLayout.s(64f)).get();
+        if(DesktopLayout.active()){
+            DesktopLayout.scaleButton(back, DesktopLayout.scale(), DesktopLayout.s(34f));
+        }
 
         keyDown(key -> {
             if(key == KeyCode.escape || key == KeyCode.back) hide();
@@ -108,7 +114,7 @@ public class KeybindDialog extends BaseDialog{
             () -> settings.getBool(key, def),
             value -> settings.put(key, value));
 
-        Cell<Button> cell = table.add(box).left().minWidth(340f).padTop(3f).padBottom(3f);
+        Cell<Button> cell = table.add(box).left().minWidth(DesktopLayout.s(340f)).padTop(DesktopLayout.s(3f)).padBottom(DesktopLayout.s(3f));
         String description = Core.bundle.getOrNull("setting." + key + ".description");
         if(description != null) orbital.Vars.ui.addDescTooltip(cell.get(), description);
         table.row();
@@ -125,12 +131,13 @@ public class KeybindDialog extends BaseDialog{
         String lastCategory = null;
         var tstyle = Styles.grayt;
 
-        float bw = 140f, bh = 40f;
+        float u = DesktopLayout.scale();
+        float bw = DesktopLayout.s(140f), bh = DesktopLayout.s(40f);
         //the fixed desktop columns (name + key + two buttons) overflow a portrait phone:
         //there the name column is capped and both buttons share one cell on the same row,
         //still at full size, so every column fits the viewport width
         boolean compact = Core.graphics.getWidth() / Scl.scl(1f) < 1000f;
-        float namePad = compact ? 16f : 40f, keyMin = compact ? 96f : 90f, keyPad = compact ? 10f : 20f;
+        float namePad = compact ? 16f : DesktopLayout.s(40f), keyMin = compact ? 96f : DesktopLayout.s(90f), keyPad = compact ? 10f : DesktopLayout.s(20f);
 
         for(KeyBind keybind : KeyBind.all){
             if(!searchText.isEmpty() && !bundle.get("keybind." + keybind.name + ".name", keybind.name).toLowerCase(Locale.ROOT).contains(searchText.toLowerCase(Locale.ROOT))){
@@ -194,7 +201,9 @@ public class KeybindDialog extends BaseDialog{
             table.row();
         }
 
-        table.button("@settings.reset", Icon.refresh, tstyle, KeyBind::resetAll).minWidth(200f).colspan(4).padTop(4).margin(10f).height(50f).fill().left();
+        table.button("@settings.reset", Icon.refresh, tstyle, KeyBind::resetAll).minWidth(DesktopLayout.s(200f)).colspan(4)
+            .padTop(DesktopLayout.s(4f)).margin(DesktopLayout.s(10f)).height(DesktopLayout.s(50f)).fill().left();
+        DesktopLayout.scaleLabels(table, u);
     }
 
     void rebind(KeyBind bind, KeyCode newKey){
@@ -230,10 +239,11 @@ public class KeybindDialog extends BaseDialog{
             }
         };
 
-        float bw = 210f, bh = 64f;
+        float bw = DesktopLayout.s(210f), bh = DesktopLayout.s(64f);
         rebindDialog = new Dialog(bundle.get("keybind." + keyBind.name + ".name", Strings.capitalize(keyBind.name))){{
             title.setAlignment(Align.center);
-            cont.add(rebindAxis ? bundle.get("keybind.press.axis") : bundle.get("keybind.press")).pad(40f);
+            if(DesktopLayout.active()) title.setFontScale(DesktopLayout.scale());
+            cont.add(rebindAxis ? bundle.get("keybind.press.axis") : bundle.get("keybind.press")).pad(DesktopLayout.s(40f));
 
             buttons.button("@back", Icon.left, this::hide).size(bw, bh).get().addListener(blocker);
             buttons.button("@settings.unbindKey", Icon.cancel, () -> {

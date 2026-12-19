@@ -121,85 +121,91 @@ public class BuildingLevelSystemTest{
     }
 
     @Test
-    void groupEvolutionRaisesOnlyTheLowestCopiesAndPaysOnce(){
+    void sameBuildingsShareTheSameLevelUpgrade(){
         Groups.build.clear();
         place(Blocks.coreShard, 5, 5);
-        //the group pays from the team core, exactly like a single upgrade
+        //the group pays from the team core, once for the shared block-type level
         Building core = Team.sharded.core();
         core.items.add(Items.copper, 100000);
         core.items.add(Items.graphite, 100000);
 
         Building a = place(Blocks.duo, 10, 10), b = place(Blocks.duo, 12, 10), c = place(Blocks.duo, 14, 10);
         c.setLevel(3);
+        assertEquals(3, a.level, "identical buildings share the same level");
+        assertEquals(3, b.level, "identical buildings share the same level");
+        assertEquals(3, c.level);
 
         BuildingGroup group = BuildingGroup.of(Blocks.duo, Team.sharded);
         assertNotNull(group);
         assertEquals(3, group.count(), "one group holds every copy of the block");
-        assertEquals(1, group.lowestLevel);
+        assertEquals(3, group.lowestLevel);
         assertEquals(3, group.highestLevel);
-        assertEquals(1, group.targetLevel, "the lowest level decides");
-        assertEquals(2, group.targetCount, "only the copies at the lowest level are raised");
+        assertEquals(3, group.targetLevel);
+        assertEquals(3, group.targetCount, "all copies share the evolution");
 
-        ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
+        ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 4);
         ItemStack[] total = group.totalCost();
         for(int i = 0; i < unit.length; i++){
-            assertEquals(unit[i].amount * 2, total[i].amount, "cost = per-building cost x copies raised");
+            assertEquals(unit[i].amount, total[i].amount, "the shared level costs once for the block type");
         }
+
+        //a newly placed copy inherits the shared level
+        Building copy = place(Blocks.duo, 16, 10);
+        assertEquals(3, copy.level);
+        copy.tile.remove();
 
         int copper = core.items.get(Items.copper);
-        assertEquals(2, group.evolve());
-        assertEquals(copper - unit[0].amount * 2, core.items.get(Items.copper), "the whole group is charged once");
-        assertTrue(a.evolving && b.evolving, "every raised copy starts its own timer");
-        assertEquals(2, a.evolveTarget);
-        assertFalse(c.evolving, "the copy above the lowest level waits, so the group converges");
+        assertEquals(3, group.evolve());
+        assertEquals(copper - unit[0].amount, core.items.get(Items.copper), "the whole group is charged once");
+        assertTrue(a.evolving && b.evolving && c.evolving, "every copy evolves together");
+        assertEquals(4, a.evolveTarget);
 
-        //the evolving copies count at level 2: nothing idle sits at level 2, so nothing more evolves
-        assertEquals(2, group.targetLevel);
+        //the evolving copies count at the next level: nothing idle sits at level 3, so nothing more evolves
+        assertEquals(4, group.targetLevel);
         assertEquals(0, group.targetCount);
         assertEquals(0, group.evolve(), "copies already evolving are left out, without charging anything");
-        assertEquals(copper - unit[0].amount * 2, core.items.get(Items.copper));
+        assertEquals(copper - unit[0].amount, core.items.get(Items.copper));
 
         Time.setDeltaProvider(() -> 1f);
-        for(int i = 0; i < 1000 && (a.evolving || b.evolving); i++){
+        for(int i = 0; i < 1000 && (a.evolving || b.evolving || c.evolving); i++){
             a.update();
             b.update();
+            c.update();
         }
         group.refresh();
-        assertEquals(2, group.lowestLevel);
-        assertEquals(2, group.targetLevel);
-        assertEquals(2, group.targetCount);
+        assertEquals(4, a.level);
+        assertEquals(4, b.level);
+        assertEquals(4, c.level);
+        assertEquals(4, group.lowestLevel);
+        assertEquals(4, group.targetLevel);
+        assertEquals(3, group.targetCount);
     }
 
     @Test
-    void groupEvolutionIsAtomicWhenTheCoreCannotPayEveryCopy(){
+    void sharedEvolutionIsAtomicWhenTheCoreCannotPayTheSharedCost(){
         Groups.build.clear();
         place(Blocks.coreShard, 5, 5);
-        //the group pays from the team core, exactly like a single upgrade
         Building core = Team.sharded.core();
         core.items.clear();
 
         Building a = place(Blocks.duo, 10, 10), b = place(Blocks.duo, 12, 10), c = place(Blocks.duo, 14, 10);
         ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
-        //enough for two copies, not for three
-        for(ItemStack stack : unit) core.items.add(stack.item, stack.amount * 2);
+        //one short of the single shared cost
+        core.items.add(unit[0].item, unit[0].amount - 1);
 
         BuildingGroup group = BuildingGroup.of(Blocks.duo, Team.sharded);
-        assertTrue(BuildingLevels.canUpgrade(a, Team.sharded), "one copy alone would be affordable");
-        assertFalse(group.canEvolve(), "the group needs the total for every copy");
+        assertFalse(group.canEvolve());
         assertFalse(group.missing().isEmpty(), "the missing amounts are reported");
-        assertEquals(unit[0].amount, group.missing().first().amount, "exactly one copy's worth is missing");
+        assertEquals(1, group.missing().first().amount, "exactly one item is missing");
 
         int copper = core.items.get(Items.copper);
         assertEquals(0, group.evolve());
-        assertEquals(copper, core.items.get(Items.copper), "nothing is charged when the total is not covered");
+        assertEquals(copper, core.items.get(Items.copper), "nothing is charged when the cost is not covered");
         assertFalse(a.evolving || b.evolving || c.evolving, "no timer starts on a partial payment");
 
-        //a destroyed copy leaves the group and the remaining total becomes affordable
-        c.tile.remove();
-        assertTrue(group.refresh(), "refresh drops the destroyed copy");
-        assertEquals(2, group.count());
+        core.items.add(unit[0].item, 1);
         assertTrue(group.canEvolve());
-        assertEquals(2, group.evolve());
+        assertEquals(3, group.evolve());
         assertEquals(0, core.items.get(Items.copper));
     }
 

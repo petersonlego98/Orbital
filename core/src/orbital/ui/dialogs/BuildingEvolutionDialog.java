@@ -109,7 +109,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
             if(selected.count() == 0) selected = null;
         }
         refreshTimer = 0f;
-        contentWidth = Core.scene.getWidth() / Scl.scl(1f) - 60f;
+        contentWidth = ResearchLayout.contentWidth();
         cont.clear();
         listPane = null;
         cont.background(TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.panel));
@@ -127,22 +127,41 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
         listPane = cont.pane(paneStyle, pane -> {
             pane.top().left();
+            float u = DesktopLayout.scale();
             Table header = new Table();
             header.left();
             header.add("@building.level.evolution").style(Styles.outlineLabel).color(ResearchDialog.cyan).left();
             header.add().growX();
-            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(44f).tooltip("@close");
-            pane.add(header).width(contentWidth).padBottom(8f).row();
+            float closeSize = DesktopLayout.s(44f);
+            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(closeSize).tooltip("@close")
+                .get().resizeImage(closeSize * 0.62f);
+            DesktopLayout.scaleLabels(header, u);
+            pane.add(header).width(contentWidth).padBottom(DesktopLayout.s(8f)).row();
 
             if(groups.isEmpty()){
-                pane.add("@building.level.none").left().padTop(8f);
+                pane.add("@building.level.none").left().padTop(DesktopLayout.s(8f)).fontScale(u);
                 return;
             }
 
+            int columns = gridColumns();
+            float pad = DesktopLayout.s(5f);
+            float cardWidth = contentWidth / columns - pad * 2f;
+            float cardHeight = DesktopLayout.active() ? DesktopLayout.s(154f) : 162f;
+            Table grid = new Table();
+            grid.left();
+            int index = 0;
             for(BuildingGroup group : groups){
-                pane.add(buildingCard(group)).width(contentWidth).padBottom(4f).row();
+                grid.add(buildingCard(group)).size(cardWidth, cardHeight).pad(pad).left();
+                if(++index % columns == 0) grid.row();
             }
+            if(index % columns != 0) grid.row();
+            pane.add(grid).width(contentWidth).left().row();
         }).grow().with(pane -> pane.setScrollingDisabled(true, false)).get();
+    }
+
+    private int gridColumns(){
+        if(!DesktopLayout.active()) return 2;
+        return Mathf.clamp((int)(contentWidth / DesktopLayout.s(220f)), 2, 5);
     }
 
     /** @return the level text of a group: the lowest level, plus the range when copies differ. */
@@ -158,27 +177,36 @@ public class BuildingEvolutionDialog extends BaseDialog{
             TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
         //the whole body must be touchable, not only its icon
         card.touchable = Touchable.childrenOnly;
-        card.left();
+        card.top().left();
         card.defaults().left();
-        card.margin(5f);
+        card.margin(DesktopLayout.s(8f));
 
         Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
         icon.setScaling(Scaling.fit);
         icon.touchable = Touchable.disabled;
-        card.add(icon).size(42f).padRight(4f);
+
+        Table top = new Table();
+        top.left();
+        top.add(icon).size(DesktopLayout.s(52f));
+        top.add().growX();
+        if(group.badge()){
+            top.add(Styles.newBadge()).right().top();
+        }
+        card.add(top).growX().row();
 
         card.add(blockName(group.block) + " [lightgray]\u00d7" + group.count())
-            .left().growX().wrap();
-        if(group.badge()){
-            card.add(Styles.newBadge()).right().padLeft(6f);
-        }
-        card.add(levelText(group)).right().color(Color.lightGray).padLeft(6f);
+            .left().top().growX().wrap().labelAlign(Align.topLeft)
+            .height(DesktopLayout.s(62f)).padTop(DesktopLayout.s(4f)).row();
+        card.add().growY().row();
+        card.add(levelText(group)).right().growX().color(Color.lightGray);
+        DesktopLayout.scaleLabels(card, DesktopLayout.scale());
 
         //an invisible layer above the whole card catches every tap, including the gaps
         final boolean[] pressed = {false};
         Element hit = new Element(){
             @Override
             public void draw(){
+                if(pressed[0] && !Core.input.isTouched()) pressed[0] = false;
                 if(pressed[0]){
                     Draw.color(ResearchDialog.cyan, 0.25f);
                     Fill.rect(x, y, width, height);
@@ -201,9 +229,22 @@ public class BuildingEvolutionDialog extends BaseDialog{
             }
 
             @Override
+            public void pan(InputEvent event, float x, float y, float deltaX, float deltaY){
+                pressed[0] = false;
+                super.pan(event, x, y, deltaX, deltaY);
+            }
+
+            @Override
             public void tap(InputEvent event, float x, float y, int count, KeyCode button){
+                pressed[0] = false;
                 selected = group;
                 rebuild();
+            }
+        });
+        hit.addListener(new InputListener(){
+            @Override
+            public void touchDragged(InputEvent event, float x, float y, int pointer){
+                pressed[0] = false;
             }
         });
         Stack stack = new Stack();
@@ -221,96 +262,164 @@ public class BuildingEvolutionDialog extends BaseDialog{
         BuildingGroup group = selected;
         signature = "detail|" + group.signature();
 
+        float u = DesktopLayout.scale();
+        float barPad = DesktopLayout.s(6f);
+        float barButtonWidth = DesktopLayout.active() ? DesktopLayout.s(170f) : 0f;
         Table bar = new Table();
         bar.left();
         bar.button("@research.detail.back", Icon.left, () -> {
             selected = null;
             rebuild();
-        }).left().pad(6f);
+        }).left().pad(barPad).height(DesktopLayout.s(48f)).minWidth(barButtonWidth);
         bar.add().growX();
         if(group.targetCount > 0 && !net.active()){
             bar.button(Core.bundle.format("batch.next", orbital.game.EvolutionBatch.next(group.targetLevel)),
-                () -> new EvolutionBatchDialog(group, this::rebuild).show()).height(48f).pad(4f);
+                () -> new EvolutionBatchDialog(group, this::rebuild).show()).height(DesktopLayout.s(48f))
+                .pad(DesktopLayout.s(4f)).minWidth(DesktopLayout.active() ? DesktopLayout.s(220f) : 0f);
         }
-        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(6f);
+        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(barPad).height(DesktopLayout.s(48f))
+            .minWidth(barButtonWidth);
+        DesktopLayout.scaleLabels(bar, u);
         cont.add(bar).growX().row();
 
-        cont.pane(paneStyle, pane -> {
-            pane.top().left();
-            pane.margin(8f);
+        if(DesktopLayout.active()){
+            float sideWidth = Mathf.clamp(contentWidth * 0.33f, 430f, 560f);
+            float infoWidth = contentWidth - sideWidth - DesktopLayout.s(26f);
+            cont.table(body -> {
+                body.top().left();
+                body.pane(paneStyle, pane -> {
+                    pane.top().left();
+                    pane.margin(DesktopLayout.s(8f));
+                    pane.add(headCard()).width(infoWidth).row();
+                    pane.add(infoBox(infoWidth)).left().width(infoWidth).padTop(DesktopLayout.s(10f)).row();
+                }).grow().with(pane -> pane.setScrollingDisabled(true, false));
 
-            Table head = new Table();
-            head.left();
-            Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
-            icon.setScaling(Scaling.fit);
-            head.add(icon).size(72f).padRight(10f);
-            head.table(info -> {
-                info.left();
-                info.add(blockName(group.block) + " \u00d7" + group.count())
-                    .style(Styles.outlineLabel).color(ResearchDialog.cyan).left().row();
-                info.add(levelText(group)).color(Color.lightGray).left().row();
+                body.pane(paneStyle, pane -> {
+                    pane.top().left();
+                    pane.margin(DesktopLayout.s(8f));
+                    float inner = sideWidth - DesktopLayout.s(16f);
+                    pane.add(statusCard(inner)).width(inner).row();
+                    pane.add(upgradePanel(inner)).width(inner).padTop(DesktopLayout.s(10f)).row();
+                }).width(sideWidth).growY().with(pane -> pane.setScrollingDisabled(true, false));
+            }).grow().pad(DesktopLayout.s(4f)).row();
+        }else{
+            cont.pane(paneStyle, pane -> {
+                pane.top().left();
+                pane.margin(DesktopLayout.s(8f));
+                pane.add(headCard()).width(contentWidth).row();
+                pane.add(statusCard(contentWidth)).width(contentWidth).padTop(DesktopLayout.s(8f)).row();
+                pane.add(infoBox(contentWidth)).left().width(contentWidth).padTop(DesktopLayout.s(10f)).row();
+            }).grow().with(pane -> pane.setScrollingDisabled(true, false)).row();
 
-                //green gain preview, only while there is a next level
-                if(group.targetLevel > 0){
-                    Color gainColor = Color.valueOf("8dff9bff");
-                    Label gain = new Label(this::gainText);
-                    gain.setFontScale(0.9f);
-                    gain.setColor(gainColor);
-                    info.add(gain).left().padTop(3f);
-                }
-            }).growX();
-            pane.add(head).width(contentWidth).row();
+            Table footer = new Table();
+            footer.margin(DesktopLayout.s(4f));
+            footer.add(upgradePanel(contentWidth)).growX();
+            cont.add(footer).growX();
+        }
+    }
 
-            //which copies this evolution raises; copies already evolving are left out
-            String scope = group.targetCount > 0
-                ? Core.bundle.format("building.level.group.scope", group.targetCount, group.count(), group.targetLevel, group.targetLevel + 1)
-                : Core.bundle.get("building.level.group.busy");
-            if(group.evolvingCount > 0 && group.targetCount > 0){
-                scope += "\n" + Core.bundle.format("building.level.group.evolvingcount", group.evolvingCount);
+    private Table headCard(){
+        BuildingGroup group = selected;
+        float u = DesktopLayout.scale();
+        Table head = new Table();
+        head.left();
+        Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
+        icon.setScaling(Scaling.fit);
+        if(mobile) head.add(icon).size(72f).padRight(10f);
+        else head.add(icon).size(DesktopLayout.s(72f)).padRight(DesktopLayout.s(10f));
+        head.table(info -> {
+            info.left();
+            info.add(blockName(group.block) + " \u00d7" + group.count())
+                .style(Styles.outlineLabel).color(ResearchDialog.cyan).left().row();
+            info.add(levelText(group)).color(Color.lightGray).left().row();
+
+            //green gain preview, only while there is a next level
+            if(group.targetLevel > 0){
+                Color gainColor = Color.valueOf("8dff9bff");
+                Label gain = new Label(this::gainText);
+                gain.setFontScale(0.9f);
+                gain.setColor(gainColor);
+                info.add(gain).left().padTop(DesktopLayout.s(3f));
             }
-            pane.add(scope).color(Color.lightGray).wrap().width(contentWidth).left().padTop(6f).row();
+        }).growX();
+        DesktopLayout.scaleLabels(head, u);
 
-            Building sample = group.evolvingSample;
-            if(sample != null){
-                if(sample.evolveUntil > sample.evolveTarget){
-                    pane.add(Core.bundle.format("batch.running", sample.evolveUntil)).left().row();
-                }
-                pane.add(new Bar(
-                    () -> Core.bundle.format("building.level.evolving", sample.level, sample.evolveTarget),
-                    () -> ResearchDialog.cyan,
-                    () -> Math.max(0f, sample.evolutionProgress())
-                )).width(contentWidth).height(18f).padTop(4f).row();
+        Table card = new Table(ResearchDialog.framed(
+            TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
+        card.left();
+        card.margin(DesktopLayout.s(10f));
+        card.add(head).growX();
+        return card;
+    }
+
+    private Table statusCard(float width){
+        BuildingGroup group = selected;
+        float u = DesktopLayout.scale();
+        Table status = new Table();
+        status.top().left();
+
+        //which copies this evolution raises; copies already evolving are left out
+        String scope = group.targetCount > 0
+            ? Core.bundle.format("building.level.group.scope", group.targetCount, group.count(), group.targetLevel, group.targetLevel + 1)
+            : Core.bundle.get("building.level.group.busy");
+        if(group.evolvingCount > 0 && group.targetCount > 0){
+            scope += "\n" + Core.bundle.format("building.level.group.evolvingcount", group.evolvingCount);
+        }
+        float inner = width - DesktopLayout.s(20f);
+        status.add(scope).color(Color.lightGray).wrap().width(inner).left().fontScale(u).row();
+
+        Building sample = group.evolvingSample;
+        if(sample != null){
+            if(sample.evolveUntil > sample.evolveTarget){
+                status.add(Core.bundle.format("batch.running", sample.evolveUntil)).left().fontScale(u).padTop(DesktopLayout.s(4f)).row();
             }
+            status.add(new Bar(
+                () -> Core.bundle.format("building.level.evolving", sample.level, sample.evolveTarget),
+                () -> ResearchDialog.cyan,
+                () -> Math.max(0f, sample.evolutionProgress())
+            )).width(inner).height(DesktopLayout.s(18f)).padTop(DesktopLayout.s(4f)).row();
+        }
 
-            //the same information the game shows when inspecting a block, in the module's frame
-            Table infoBox = new Table(ResearchDialog.framed(
-                TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
-            infoBox.left();
-            infoBox.margin(8f);
-            infoBox.setClip(true);
-            Floatf<Item> mineral = null;
-            int level = level();
-            if(group.block instanceof Drill drill){
-                float gain = BuildingLevels.speedMultiplier(level + 1) - BuildingLevels.speedMultiplier(level);
-                mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
-            }
-            new ContentInfoDialog().buildInfo(infoBox, group.block, contentWidth - 80f, false,
-                mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1));
-            pane.add(infoBox).left().width(contentWidth).padTop(10f).row();
-        }).grow().with(pane -> pane.setScrollingDisabled(true, false)).row();
+        Table card = new Table(ResearchDialog.framed(
+            TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
+        card.top().left();
+        card.margin(DesktopLayout.s(10f));
+        card.add(status).growX();
+        return card;
+    }
 
-        Table footer = new Table();
-        footer.margin(4f);
+    private Table infoBox(float width){
+        BuildingGroup group = selected;
+        //the same information the game shows when inspecting a block, in the module's frame
+        Table infoBox = new Table(ResearchDialog.framed(
+            TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
+        infoBox.left();
+        infoBox.margin(DesktopLayout.s(8f));
+        infoBox.setClip(true);
+        Floatf<Item> mineral = null;
+        int level = level();
+        if(group.block instanceof Drill drill){
+            float gain = BuildingLevels.speedMultiplier(level + 1) - BuildingLevels.speedMultiplier(level);
+            mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
+        }
+        new ContentInfoDialog().buildInfo(infoBox, group.block, width - DesktopLayout.s(80f), false,
+            mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1));
+        return infoBox;
+    }
+
+    private Stack upgradePanel(float width){
+        BuildingGroup group = selected;
+        float u = DesktopLayout.scale();
         //one framed button holding the resource bar, required items and the upgrade action
         Table upgrade = new Table(ResearchDialog.framed(
             TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cardBg), ResearchDialog.cyan));
         upgrade.left();
         upgrade.defaults().left();
-        upgrade.margin(8f);
-        addRequirements(upgrade);
+        upgrade.margin(DesktopLayout.s(10f));
+        addRequirements(upgrade, width - DesktopLayout.s(20f));
 
         if(group.badge()){
-            upgrade.add(Styles.newBadge()).left().row();
+            upgrade.add(Styles.newBadge()).left().padTop(DesktopLayout.s(4f)).row();
         }
 
         Label action = new Label(() ->
@@ -319,10 +428,11 @@ public class BuildingEvolutionDialog extends BaseDialog{
                 UI.formatTime(BuildingLevels.evolutionDuration(level() + 1) * 60f)));
         action.setStyle(Styles.outlineLabel);
         action.setAlignment(Align.center);
-        upgrade.add(action).center().growX().padTop(4f).row();
+        upgrade.add(action).center().growX().padTop(DesktopLayout.s(4f)).row();
 
         //the cached group decides the color: no rescan of the map on every frame
         upgrade.update(() -> action.setColor(group.canEvolve() ? Color.white : Color.gray));
+        DesktopLayout.scaleLabels(upgrade, u);
 
         Stack button = new Stack();
         button.add(upgrade);
@@ -340,8 +450,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
             }
         });
         button.add(hit);
-        footer.add(button).growX().padTop(6f);
-        cont.add(footer).growX();
+        return button;
     }
 
     /** @return the level the next evolution starts from (the lowest idle copy). */
@@ -350,39 +459,37 @@ public class BuildingEvolutionDialog extends BaseDialog{
     }
 
     /**
-     * Adds the next level's required items: per-building cost times the copies it raises, with
-     * the totals the core cannot cover in red and a red line naming what is missing.
+     * Adds the next level's required items: one shared cost for the block type, with the
+     * amounts the core cannot cover in red and a red line naming what is missing.
      */
-    private void addRequirements(Table table){
+    private void addRequirements(Table table, float width){
         BuildingGroup group = selected;
         table.add("@research.detail.requirements").style(Styles.outlineLabel).color(ResearchDialog.cyan).left().row();
         ItemStack[] unit = group.unitCost();
         if(group.targetCount <= 0 || unit.length == 0){
-            table.add(group.targetCount > 0 ? "@building.level.free" : "@building.level.group.busy").color(Color.lightGray).left().wrap().growX().row();
+            table.add(group.targetCount > 0 ? "@building.level.free" : "@building.level.group.busy").color(Color.lightGray).left().wrap().growX().padTop(DesktopLayout.s(4f)).row();
             return;
         }
-        int copies = group.targetCount;
         for(ItemStack stack : unit){
-            int total = stack.amount * copies;
+            int total = stack.amount;
             Label name = new Label(() -> {
                 Building core = player.core();
                 boolean enough = core != null && core.items.get(stack.item) >= total;
                 return stack.item.emoji() + " " + stack.item.localizedName + " "
-                    + (copies > 1 ? ResearchDialog.full(stack.amount) + " \u00d7 " + copies + " = " : "x")
                     + (enough ? "[lightgray]" : "[scarlet]") + ResearchDialog.full(total);
             });
             name.setFontScale(0.85f);
             name.setAlignment(Align.left);
             name.setWrap(true);
-            name.setWidth(Math.min(180f, contentWidth - 40f));
-            table.add(name).color(Color.lightGray).left().growX().row();
+            name.setWidth(DesktopLayout.active() ? Math.max(120f, width) : Math.min(180f, width));
+            table.add(name).color(Color.lightGray).left().growX().padTop(DesktopLayout.s(2f)).row();
         }
         Label missing = new Label(() -> group.canEvolve() ? "" : ConstructionCost.missingText(group.missing()));
         missing.setFontScale(0.85f);
         missing.setWrap(true);
         missing.setColor(Color.scarlet);
         missing.visible(() -> !group.canEvolve() && group.targetCount > 0);
-        table.add(missing).left().growX().row();
+        table.add(missing).left().growX().padTop(DesktopLayout.s(4f)).row();
     }
 
     /** @return the next-level gain of the building's main attribute, like the module menu. */

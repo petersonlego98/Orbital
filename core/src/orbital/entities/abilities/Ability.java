@@ -24,6 +24,9 @@ public abstract class Ability implements Cloneable{
      */
     public float feedback(){ return 0f; }
 
+    /** @return reload progress in 0..1, or -1 when this ability has no cooldown bar. */
+    public float cooldownFraction(){ return -1f; }
+
     public void death(Unit unit){}
 
     public void created(Unit unit){}

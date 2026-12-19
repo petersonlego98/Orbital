@@ -1637,6 +1637,19 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             return;
         }
 
+        //the star-map route also goes through the aerial unit picker
+        if(ExpeditionClock.isExpedition(sector) && !ExpeditionRoster.hasPreparedEntry()){
+            if(headless || ui == null || net.client()){
+                ExpeditionRoster.prepareEntry(new Seq<>());
+            }else{
+                new ExpeditionUnitsDialog(chosen -> {
+                    ExpeditionRoster.prepareEntry(chosen);
+                    playSelected(asExpedition);
+                }).show();
+                return;
+            }
+        }
+
         if(sector.preset != null && sector.preset.requireUnlock && sector.preset.locked() && sector.preset.techNode != null && !sector.hasBase()){
             return;
         }

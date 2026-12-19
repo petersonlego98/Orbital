@@ -108,6 +108,26 @@ public class StorageBlock extends Block{
         }
 
         @Override
+        public void onProximityUpdate(){
+            super.onProximityUpdate();
+            if(!((StorageBlock)block).coreMerge && linkedCore == null) return;
+            CoreBuild core = linkedCore instanceof CoreBuild c && c.isValid() ? c : null;
+            if(core == null){
+                for(Building other : proximity){
+                    if(other instanceof CoreBuild c && c.team == team){
+                        core = c;
+                        break;
+                    }
+                    if(other instanceof StorageBuild s && s.linkedCore instanceof CoreBuild c && c.team == team && c.isValid()){
+                        core = c;
+                        break;
+                    }
+                }
+            }
+            if(core != null) core.onProximityUpdate();
+        }
+
+        @Override
         public void setLevel(int nextLevel){
             super.setLevel(nextLevel);
             //a linked storage's level raises the shared core capacity

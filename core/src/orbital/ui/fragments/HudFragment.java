@@ -6,6 +6,7 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.input.*;
 import arc.math.*;
+import arc.math.geom.Position;
 import arc.scene.*;
 import arc.scene.actions.*;
 import arc.scene.event.*;
@@ -95,6 +96,17 @@ public class HudFragment{
     private @Nullable Table testFeaturesPanel;
     /** whether the friends list panel under the HUD friends button is open (see docs/AMIGOS_HUD.md). */
     private boolean friendsOpen;
+    /** x86/desktop partial-screen Chat/Friends overlay state. */
+    private boolean x86ChatOpen;
+    private boolean x86ChatFriends;
+    /** Chat/Friends menu transition state for both HUD layouts. */
+    private static final float menuOpenTime = 0.22f, menuCloseTime = 0.16f;
+    private boolean x86ChatClosing, compactChatClosing;
+    private float x86ChatAnim, compactChatAnim;
+    /** compact tall (ARM vertical) full-screen menu state: separate Chat-only and Friends menus. */
+    private boolean compactChatOpen;
+    /** true = Friends menu opened from the Amigos button; false = Chat-only menu opened from the Chat button. */
+    private boolean compactDrawerFriends;
     /** friend whose chat thread is shown in the friends panel, if any (see docs/EOS_CONTACT_CHAT.md). */
     private @Nullable Friends.Friend selectedFriend;
     /** message being replied to in the friends chat (0 = none); its action row shows while hovered/tapped. */
@@ -191,6 +203,11 @@ public class HudFragment{
     /** @return whether the tap-opened module bar is currently shown. */
     public boolean compactModuleBarOpen(){
         return orbital.input.TestFeaturesMoveControl.moduleBarOpen();
+    }
+
+    /** @return whether the compact tall Chat/Friends menu or the x86 overlay is open. */
+    public boolean chatMenuOpen(){
+        return compactChatOpen || x86ChatOpen;
     }
 
     /** Toggles the Novidades module bar; the fixed bottom corner buttons yield while it is open. */
@@ -418,6 +435,7 @@ public class HudFragment{
 
     /** Event wiring of the HUD: wave/sector toasts and per-reset state cleanup. */
     private void registerEvents(){
+        Events.run(Trigger.drawOver, HudFragment::drawAttackFocus);
         //warn about guardian/boss waves
         Events.on(WaveEvent.class, e -> {
             int max = 10;
@@ -471,6 +489,11 @@ public class HudFragment{
             showHudText = false;
             compactBuildOpen = false;
             compactEditorOpen = false;
+            compactChatOpen = false;
+            x86ChatOpen = false;
+            compactChatClosing = x86ChatClosing = false;
+            compactChatAnim = x86ChatAnim = 0f;
+            friendsOpen = false;
             orbital.input.TestFeaturesMoveControl.clear();
         });
     }
@@ -545,10 +568,11 @@ public class HudFragment{
                 tools.top().right();
                 //Battle royale keeps only the menu button; the other top tools stay hidden.
                 tools.visible(() -> !BattleRoyaleMode.active());
-                float iconSize = 44f;
-                addNamedButton(tools, Icon.tree, "PESQ", Styles.clearNonei, iconSize, () -> ui.research.show())
+                tools.button("@research", Icon.tree, () -> ui.research.show())
                     .name("research-pinned")
-                    .tooltip("@research");
+                    .tooltip("@research")
+                    .minWidth(mobile ? 80f : 116f)
+                    .height(mobile ? 36f : 44f);
 
                 //the fixed-camera toggle and its MOVER now live in the command tablet's ship row
                 //(UnitCommandTablet.updateShipBar), the one place for ship controls
@@ -732,28 +756,6 @@ public class HudFragment{
                 //wave info button with text
                 s.add(makeStatusTable()).grow().name("status");
 
-                var rightStyle = new ImageButtonStyle(){{
-                    over = buttonRightOver;
-                    down = buttonRightDown;
-                    up = buttonRight;
-                    disabled = buttonRightDisabled;
-                    imageDisabledColor = Color.clear;
-                    imageUpColor = Color.white;
-                }};
-
-                //Table with the skip-wave button. In 8x8 it is collapsed instead of merely
-                //hidden: an invisible cell still reserves its 40px, which left a gap between
-                //the status box and the menu button.
-                s.collapser(skip -> {
-                    skip.button(Icon.play, rightStyle, 30f, () -> {
-                        if(net.client() && player.admin){
-                            Call.adminRequest(player, AdminAction.wave, null);
-                        }else{
-                            logic.skipWave();
-                        }
-                    }).growY().fillX().right().width(40f).disabled(b -> !canSkipWave()).name("skip").get().toBack();
-                }, () -> !BattleRoyaleMode.active());
-
                 //8x8 mobile: the menu button is inside the status box itself, right after
                 //the unit icon and its health bar (see makeStatusTable). A separate cell here
                 //always left a gap, so no menu button is added to this outer table.
@@ -775,7 +777,7 @@ public class HudFragment{
             wavesMain.collapser(row -> row.button("@tablet.order.build", Icon.hammer, Styles.defaultt, this::openBuildCatalog)
                 .height(42f).left().name("classic-build"), () -> !BuildMenuPreference.oldMenuEnabled()
                 && !BattleRoyaleMode.active() && !state.isEditor()).left().row();
-            buildFriendsWidget(wavesMain.table().width(dsize * 5f + 4f).left().get());
+            if(mobile) buildFriendsWidget(wavesMain.table().width(dsize * 5f + 4f).left().get());
 
             editorMain.name = "editor";
             buildEditorPalette(editorMain);
@@ -826,8 +828,11 @@ public class HudFragment{
             t.collapser(v -> v.add().height(pauseHeight), () -> !netServer.isWaitingForPlayers() && (state.isPaused() || pauseDisableDur > 0f)).row();
 
             t.table(c -> {
-                //core items
-                c.top().collapser(coreItems, () -> Core.settings.getBool("coreitems") && !mobile && shown()).fillX().row();
+                //core resources: same two readouts as the ARM HUD (Petronio and the main liquid)
+                c.top().collapser(core -> {
+                    core.table(Styles.black6, this::fillCoreItem).padRight(6f);
+                    core.table(Styles.black6, this::fillCoreLiquid);
+                }, () -> Core.settings.getBool("coreitems") && !mobile && shown()).row();
 
                 float notifDuration = 240f;
 
@@ -1050,6 +1055,8 @@ public class HudFragment{
 
         buildClassicIndicators(classicLayer);
 
+        buildClassicChatBar(classicLayer);
+
         buildTestFeaturesPanel(parent);
         blockfrag.build(parent);
         buildingStatus.build(parent);
@@ -1205,6 +1212,10 @@ public class HudFragment{
             if(!compactHudActive() || wide[0] == compactWide()) return;
             wide[0] = compactWide();
             stopVoiceCapture();
+            compactChatOpen = false;
+            compactChatClosing = false;
+            compactChatAnim = 0f;
+            friendsOpen = false;
             compact.clearChildren();
             //the module bar is a new table: without this it would wait for another unit
             compactBarUnit = null;
@@ -1226,7 +1237,7 @@ public class HudFragment{
             t.name = "compact-editor";
             t.top().left().marginTop(120f).marginLeft(4f);
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && compactEditorOpen && state.isEditor());
+            t.visible(() -> compactHudActive() && compactEditorOpen && state.isEditor() && !compactChatOpen);
             buildEditorPalette(t);
         });
 
@@ -1238,7 +1249,7 @@ public class HudFragment{
             t.bottom().left();
             t.touchable = Touchable.childrenOnly;
             t.visible(() -> compactHudActive() && (TestNewFeaturesMode.active() || state.rules.sector != null) && shown()
-                && !state.isMenu() && orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+                && !state.isMenu() && orbital.input.TestFeaturesMoveControl.moduleBarOpen() && !compactChatOpen);
             compactModuleBarTable = t;
 
             //vertical: across the whole bottom edge. Horizontal: only as wide as its content
@@ -1277,7 +1288,7 @@ public class HudFragment{
             t.name = "compact-status";
             t.top().left().marginTop(12f).marginLeft(10f);
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu());
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !compactChatOpen);
             addCompactStatus(t);
             //build icon with the placement actions attached right under it
             t.table(actions -> {
@@ -1293,8 +1304,6 @@ public class HudFragment{
                 actions.row();
                 addMissingLabel(actions, 170f, Align.left);
             }).top().left().padTop(6f);
-            t.row();
-            buildFriendsWidget(t.table().left().get());
         });
 
         //top-right: storage-core readouts, hidden in the editor where there is no core
@@ -1302,7 +1311,7 @@ public class HudFragment{
             t.name = "compact-resources";
             t.top().right().marginTop(12f).marginRight(10f);
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !state.isEditor());
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !state.isEditor() && !compactChatOpen);
 
             t.table(Styles.black6, this::fillCoreItem).left().row();
 
@@ -1313,7 +1322,7 @@ public class HudFragment{
         parent.fill(t -> {
             t.name = "compact-research";
             t.bottom().left().marginBottom(18f).marginLeft(10f);
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen() && !compactChatOpen);
             //one column: keep the ship row and the research button on the left edge
             t.defaults().left();
             addShipCorner(t);
@@ -1324,6 +1333,9 @@ public class HudFragment{
             t.row();
             t.add().height(14f);
         });
+
+        //bottom-center: chat button + friends button beside it, opening the collapsible bottom drawer
+        buildCompactChatBar(parent);
     }
 
     /**
@@ -1370,7 +1382,7 @@ public class HudFragment{
             t.name = "compact-ship";
             t.bottom().left().marginBottom(18f).marginLeft(10f);
             t.touchable = Touchable.childrenOnly;
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen() && !compactChatOpen);
             addShipCorner(t);
         });
     }
@@ -1592,7 +1604,7 @@ public class HudFragment{
             //labels need room, and a flush panel clips its text on Android's scaled UI
             t.marginRight(8f);
             //Battle royale is a pure squad fight: no command tablet or build palette.
-            t.visible(() -> shown() && state.isGame() && !BattleRoyaleMode.active());
+            t.visible(() -> shown() && state.isGame() && !BattleRoyaleMode.active() && !compactChatOpen);
             t.touchable = Touchable.childrenOnly;
 
             boolean[] wasTest = {!TestNewFeaturesMode.active()};
@@ -1673,6 +1685,386 @@ public class HudFragment{
         }
     }
 
+    /** Solid opaque panel background matching the Orbital HUD (no translucency behind menus). */
+    private static Drawable opaqueHudPanel(){
+        if(!(Tex.whiteui instanceof TextureRegionDrawable d)) return Styles.black;
+        Drawable bg = d.tint(new Color(OrbitalTheme.spaceBlue.r, OrbitalTheme.spaceBlue.g, OrbitalTheme.spaceBlue.b, 1f));
+        Color border = OrbitalTheme.cyanDeep;
+        return new BaseDrawable(){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                bg.draw(x, y, width, height);
+                Draw.color(border.r, border.g, border.b, 1f);
+                Fill.rect(x + width / 2f, y + height - 1.5f, width, 3f);
+                Draw.color();
+            }
+        };
+    }
+
+    /** Fade + short upward slide shared by the ARM and x86 Chat/Friends menus. @return new progress 0..1 */
+    private static float animateMenu(Element panel, boolean closing, float current){
+        float next = closing
+            ? Math.max(0f, current - Time.delta / menuCloseTime)
+            : Math.min(1f, current + Time.delta / menuOpenTime);
+        float eased = closing ? Interp.pow2In.apply(next) : Interp.pow3Out.apply(next);
+        panel.color.a = eased;
+        panel.setTranslation(0f, -(1f - eased) * Scl.scl(28f));
+        return next;
+    }
+
+    /** Opens the x86 Chat/Friends overlay above the classic HUD; the panel only covers part of the screen. */
+    private void openX86Chat(boolean friends){
+        if(!x86ChatOpen) x86ChatAnim = 0f;
+        x86ChatClosing = false;
+        x86ChatFriends = friends;
+        x86ChatOpen = true;
+        friendsOpen = true;
+        buildingStatus.hide();
+    }
+
+    /** Bottom Chat/Friends buttons and the partial-screen menu for the x86/desktop classic HUD. */
+    private void buildClassicChatBar(Group parent){
+        parent.fill(overlay -> {
+            overlay.name = "classic-chat-panel";
+            overlay.touchable = Touchable.enabled;
+            overlay.visible(() -> classicHudActive() && !mobile && shown() && !state.isMenu() && !state.isEditor()
+                && !BattleRoyaleMode.active() && x86ChatOpen);
+            //swallow touches outside the panel so the menu does not leak clicks to the world
+            overlay.addListener(new arc.scene.event.InputListener(){
+                @Override
+                public boolean touchDown(arc.scene.event.InputEvent event, float x, float y, int pointer, arc.input.KeyCode button){
+                    return true;
+                }
+            });
+
+            //opaque partial-screen panel anchored above the Chat/Friends bar
+            Table panel = new Table(opaqueHudPanel());
+            panel.margin(8f);
+            panel.top().left();
+            panel.touchable = Touchable.enabled;
+
+            float width = friendsPanelWidth();
+            Table header = new Table();
+            header.defaults().height(40f);
+            Label title = new Label("", Styles.defaultLabel);
+            title.setColor(Pal.accent);
+            title.update(() -> title.setText(Core.bundle.get(x86ChatFriends ? "compact.chat.tab.friends" : "compact.chat.button")));
+            header.add(title).left().growX().padLeft(4f);
+            ImageButton closeBtn = new ImageButton(Icon.cancel, Styles.defaulti);
+            closeBtn.clicked(() -> {
+                x86ChatClosing = true;
+                friendsOpen = false;
+                stopVoiceCapture();
+            });
+            header.add(closeBtn).size(40f).tooltip(Core.bundle.get("close"));
+            panel.add(header).width(width).padBottom(8f).row();
+
+            Table content = new Table();
+            content.top().left();
+            panel.add(content).width(width).top().left();
+
+            overlay.bottom();
+            overlay.add(panel).center().padBottom(64f);
+
+            boolean[] lastMode = {false};
+            boolean[] hasMode = {false};
+            long[] lastSig = {Long.MIN_VALUE};
+            overlay.update(() -> {
+                if(!x86ChatOpen){
+                    x86ChatAnim = 0f;
+                    panel.color.a = 0f;
+                    stopVoiceCapture();
+                    return;
+                }
+
+                x86ChatAnim = animateMenu(panel, x86ChatClosing, x86ChatAnim);
+                if(x86ChatClosing && x86ChatAnim <= 0.0001f){
+                    x86ChatOpen = false;
+                    x86ChatClosing = false;
+                    return;
+                }
+                if(x86ChatClosing) return;
+
+                boolean modeChanged = !hasMode[0] || x86ChatFriends != lastMode[0];
+                long signature = friendsSignature();
+                boolean typing = Core.scene.getKeyboardFocus() instanceof TextField;
+                if(modeChanged || (signature != lastSig[0] && !typing)){
+                    hasMode[0] = true;
+                    lastMode[0] = x86ChatFriends;
+                    lastSig[0] = signature;
+                    if(x86ChatFriends){
+                        rebuildFriendsPanel(content);
+                    }else{
+                        float scale = Math.max(0.01f, Scl.scl(1f));
+                        rebuildCompactChatOnly(content, Core.graphics.getHeight() / scale);
+                    }
+                    content.color.a = 0f;
+                }else{
+                    refreshFriendsMessages(false);
+                }
+                if(content.color.a < 1f){
+                    content.color.a = Math.min(1f, content.color.a + Time.delta / 0.14f);
+                }
+            });
+        });
+
+        //added after the overlay so the buttons stay on top and side by side while a menu is open
+        parent.fill(bar -> {
+            bar.name = "classic-chat-bar";
+            bar.bottom().marginBottom(12f);
+            bar.touchable = Touchable.childrenOnly;
+            bar.visible(() -> classicHudActive() && !mobile && shown() && !state.isMenu() && !state.isEditor()
+                && !BattleRoyaleMode.active());
+
+            Table row = new Table();
+            row.touchable = Touchable.childrenOnly;
+
+            TextButton friendsBtn = new TextButton("", Styles.defaultt);
+            friendsBtn.name = "classic-friends-button";
+            friendsBtn.getLabel().setWrap(false);
+            friendsBtn.clicked(() -> openX86Chat(true));
+            friendsBtn.update(() -> updateFriendsButtonState(friendsBtn));
+            row.add(friendsBtn).height(44f).padRight(6f);
+
+            TextButton chatBtn = new TextButton("", Styles.defaultt);
+            chatBtn.name = "classic-chat-button";
+            chatBtn.getLabel().setWrap(false);
+            chatBtn.clicked(() -> openX86Chat(false));
+            chatBtn.update(() -> {
+                int unread = orbital.net.FriendsChat.totalUnread();
+                String base = Core.bundle.get("compact.chat.button");
+                chatBtn.setText(unread > 0 ? base + " (" + unread + ")" : base);
+                chatBtn.getLabel().setColor(unread > 0 ? LogicDisplay.scanGreen : Color.white);
+            });
+            row.add(chatBtn).height(44f).padLeft(4f).padRight(4f);
+
+            bar.add(row).center();
+        });
+    }
+
+    /**
+     * Bottom bar and collapsible Chat / Friends drawers for the ARM vertical layout ({@link #buildCompactTall}).
+     * Replaces the top-left friends button on portrait touch screens without altering landscape or x86.
+     */
+    private void buildCompactChatBar(Group parent){
+        parent.fill(bar -> {
+            bar.name = "compact-bottom-bar";
+            bar.bottom().marginBottom(18f).marginLeft(8f).marginRight(8f);
+            bar.touchable = Touchable.childrenOnly;
+            bar.visible(() -> compactHudActive() && !compactWide() && shown() && !state.isMenu()
+                && !orbital.input.TestFeaturesMoveControl.moduleBarOpen() && !compactChatOpen);
+
+            Table row = new Table();
+            row.touchable = Touchable.childrenOnly;
+
+            //left column holds the Friends button right beside the centered Chat button (clear of the Novidades panel on the right)
+            Table leftCol = new Table();
+            leftCol.right();
+            TextButton friendsBtn = new TextButton("", Styles.defaultt);
+            friendsBtn.name = "compact-friends-button";
+            friendsBtn.getLabel().setWrap(false);
+            friendsBtn.clicked(() -> {
+                if(!compactChatOpen) compactChatAnim = 0f;
+                compactChatClosing = false;
+                compactDrawerFriends = true;
+                compactChatOpen = true;
+                friendsOpen = true;
+                buildingStatus.hide();
+            });
+            friendsBtn.update(() -> updateFriendsButtonState(friendsBtn));
+            leftCol.add(friendsBtn).height(44f).padRight(6f).right();
+            row.add(leftCol).growX().uniformX().right();
+
+            TextButton chatBtn = new TextButton("", Styles.defaultt);
+            chatBtn.name = "compact-chat-button";
+            chatBtn.getLabel().setWrap(false);
+            chatBtn.clicked(() -> {
+                if(!compactChatOpen) compactChatAnim = 0f;
+                compactChatClosing = false;
+                compactDrawerFriends = false;
+                compactChatOpen = true;
+                friendsOpen = true;
+                buildingStatus.hide();
+            });
+            chatBtn.update(() -> {
+                int unread = orbital.net.FriendsChat.totalUnread();
+                String base = Core.bundle.get("compact.chat.button");
+                chatBtn.setText(unread > 0 ? base + " (" + unread + ")" : base);
+                chatBtn.getLabel().setColor(unread > 0 ? LogicDisplay.scanGreen : Color.white);
+            });
+            row.add(chatBtn).height(44f).padLeft(4f).padRight(4f).center();
+
+            //right spacer balances the left column so the Chat button stays centered on screen
+            row.add().growX().uniformX();
+
+            bar.add(row).growX();
+        });
+
+        parent.fill(drawer -> {
+            drawer.name = "compact-chat-panel";
+            drawer.touchable = Touchable.childrenOnly;
+            drawer.visible(() -> compactHudActive() && !compactWide() && shown() && !state.isMenu() && compactChatOpen);
+
+            //full-screen opaque panel: hides every HUD button behind it instead of letting them show
+            //through or overlap the menu (Chat and Friends share the same solid background)
+            Table panel = new Table(opaqueHudPanel());
+            panel.margin(8f);
+            panel.top().left();
+            //swallow touches so taps on the drawer do not leak to world orders behind it
+            panel.touchable = Touchable.enabled;
+            panel.addListener(new arc.scene.event.InputListener(){
+                @Override
+                public boolean touchDown(arc.scene.event.InputEvent event, float x, float y, int pointer, arc.input.KeyCode button){
+                    return true;
+                }
+            });
+
+            Table header = new Table();
+            header.defaults().height(40f);
+
+            Label title = new Label("", Styles.defaultLabel);
+            title.setColor(Pal.accent);
+            title.update(() -> title.setText(Core.bundle.get(compactDrawerFriends ? "compact.chat.tab.friends" : "compact.chat.button")));
+            header.add(title).left().growX().padLeft(4f);
+
+            ImageButton closeBtn = new ImageButton(Icon.cancel, Styles.defaulti);
+            closeBtn.clicked(() -> {
+                compactChatClosing = true;
+                friendsOpen = false;
+                stopVoiceCapture();
+            });
+            header.add(closeBtn).size(40f).tooltip(Core.bundle.get("close"));
+
+            panel.add(header).growX().padBottom(8f).row();
+
+            Table content = new Table();
+            content.top().left();
+            panel.add(content).grow().top().left();
+
+            drawer.add(panel).grow();
+            boolean[] lastMode = {false};
+            boolean[] hasMode = {false};
+            long[] lastSig = {Long.MIN_VALUE};
+
+            drawer.update(() -> {
+                if(!compactChatOpen){
+                    compactChatAnim = 0f;
+                    panel.color.a = 0f;
+                    stopVoiceCapture();
+                    return;
+                }
+
+                compactChatAnim = animateMenu(panel, compactChatClosing, compactChatAnim);
+                if(compactChatClosing && compactChatAnim <= 0.0001f){
+                    compactChatOpen = false;
+                    compactChatClosing = false;
+                    return;
+                }
+                if(compactChatClosing) return;
+
+                boolean modeChanged = !hasMode[0] || compactDrawerFriends != lastMode[0];
+                long signature = friendsSignature();
+                boolean typing = Core.scene.getKeyboardFocus() instanceof TextField;
+
+                if(modeChanged || (signature != lastSig[0] && !typing)){
+                    hasMode[0] = true;
+                    lastMode[0] = compactDrawerFriends;
+                    lastSig[0] = signature;
+                    if(compactDrawerFriends){
+                        rebuildFriendsPanel(content);
+                    }else{
+                        float scale = Math.max(0.01f, Scl.scl(1f));
+                        rebuildCompactChatOnly(content, Core.graphics.getHeight() / scale);
+                    }
+                    content.color.a = 0f;
+                }else{
+                    refreshFriendsMessages(false);
+                }
+                if(content.color.a < 1f){
+                    content.color.a = Math.min(1f, content.color.a + Time.delta / 0.14f);
+                }
+            });
+        });
+    }
+
+    /** Chat-only view opened from the centered bottom Chat button (no friend list or add form). */
+    private void rebuildCompactChatOnly(Table content, float screenHeight){
+        stopVoiceCapture();
+        String draftOwner = friendsMessagesFriend == null ? null : friendsMessagesFriend.name;
+        String draft = friendsChatField == null ? "" : friendsChatField.getText();
+
+        content.clearChildren();
+        friendsMessages = null;
+        friendsMessagesPane = null;
+        friendsChatField = null;
+        friendsMessagesFriend = null;
+        friendsMessagesSig = Long.MIN_VALUE;
+
+        var friends = Friends.load();
+        if(selectedFriend != null && !friends.contains(selectedFriend, true)){
+            String wanted = selectedFriend.name;
+            selectedFriend = friends.find(other -> other.name.equalsIgnoreCase(wanted));
+        }
+        if(selectedFriend == null && !friends.isEmpty()){
+            selectedFriend = friends.first();
+        }
+
+        if(selectedFriend == null){
+            content.add().expandY().row();
+            content.table(box -> {
+                box.center();
+                box.image(Icon.chat).size(32f).color(Pal.accent).padBottom(6f).row();
+                box.add(Core.bundle.get("compact.chat.button")).color(Pal.accent).padBottom(4f).row();
+                box.add(Core.bundle.get("compact.chat.empty")).color(Color.lightGray).wrap().width(280f).labelAlign(Align.center);
+            }).center().growX().row();
+            content.add().expandY();
+            return;
+        }
+
+        Friends.updateLastSeen(friends);
+        var connected = Friends.connectedNames();
+        String[] lobby = Friends.lobbyPuids();
+        int online = Friends.onlineCount(friends, connected, lobby);
+        Color theme = online > 0 ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue;
+        float width = friendsPanelWidth();
+        String keep = draftOwner != null && draftOwner.equalsIgnoreCase(selectedFriend.name) ? draft : "";
+
+        buildFriendsChat(content, selectedFriend, theme, width, screenHeight, keep);
+    }
+
+    /** Updates the status text, online/offline color and incoming-message toast for a friends button. */
+    private void updateFriendsButtonState(TextButton button){
+        //a closed panel never gets the touch-up that ends a push-to-talk capture
+        if(!friendsOpen) stopVoiceCapture();
+        if(player == null) return;
+        orbital.net.FriendsChat.flushOutbox();
+        var friends = Friends.load();
+        int online = Friends.onlineCount(friends, Friends.connectedNames(), Friends.lobbyPuids());
+        boolean anyOnline = online > 0;
+        int unread = orbital.net.FriendsChat.totalUnread();
+        boolean connected = anyOnline || net.active() ||
+            (orbital.net.EosBridge.isAvailable() && orbital.net.EosBridge.nativeConnectLoginStatus() == 2);
+        String label = !connected ? Core.bundle.get("friends.button.offline") :
+            friends.isEmpty() ? Core.bundle.get("friends.button.none") : Core.bundle.format("friends.button.count", online);
+        button.setText(unread > 0 ? label + " (" + unread + ")" : label);
+        button.getLabel().setColor(anyOnline ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue);
+
+        //incoming message while this conversation is not on screen: ping + toast (throttled)
+        if(unread > lastNotifyUnread){
+            boolean reading = friendsOpen && selectedFriend != null && selectedFriend.puid != null && selectedFriend.puid.equals(orbital.net.FriendsChat.lastSenderPuid);
+            if(!reading && System.currentTimeMillis() - lastNotifyAt > 1000){
+                lastNotifyAt = System.currentTimeMillis();
+                Sounds.uiNotify.play();
+                String sender = orbital.net.FriendsChat.lastSenderPuid;
+                for(Friends.Friend friend : friends){
+                    if(friend.puid != null && friend.puid.equals(sender)) sender = friend.name;
+                }
+                ui.showInfoToast(Core.bundle.format("friends.notify", sender), 4f);
+            }
+        }
+        lastNotifyUnread = unread;
+    }
+
     /**
      * Friends HUD widget (both layouts, see docs/AMIGOS_HUD.md): a status button whose text is the
      * online friend count (green with someone online, blue otherwise; plain "Friends" while the list
@@ -1683,37 +2075,7 @@ public class HudFragment{
 
         TextButton button = new TextButton("", Styles.defaultt);
         button.clicked(() -> friendsOpen = !friendsOpen);
-        button.update(() -> {
-            //a closed panel never gets the touch-up that ends a push-to-talk capture
-            if(!friendsOpen) stopVoiceCapture();
-            if(player == null) return;
-            orbital.net.FriendsChat.flushOutbox();
-            var friends = Friends.load();
-            int online = Friends.onlineCount(friends, Friends.connectedNames(), Friends.lobbyPuids());
-            boolean anyOnline = online > 0;
-            int unread = orbital.net.FriendsChat.totalUnread();
-            boolean connected = anyOnline || net.active() ||
-                (orbital.net.EosBridge.isAvailable() && orbital.net.EosBridge.nativeConnectLoginStatus() == 2);
-            String label = !connected ? Core.bundle.get("friends.button.offline") :
-                friends.isEmpty() ? Core.bundle.get("friends.button.none") : Core.bundle.format("friends.button.count", online);
-            button.setText(unread > 0 ? label + " (" + unread + ")" : label);
-            button.getLabel().setColor(anyOnline ? LogicDisplay.scanGreen : LogicDisplay.scanOfflineBlue);
-
-            //incoming message while this conversation is not on screen: ping + toast (throttled)
-            if(unread > lastNotifyUnread){
-                boolean reading = friendsOpen && selectedFriend != null && selectedFriend.puid != null && selectedFriend.puid.equals(orbital.net.FriendsChat.lastSenderPuid);
-                if(!reading && System.currentTimeMillis() - lastNotifyAt > 1000){
-                    lastNotifyAt = System.currentTimeMillis();
-                    Sounds.uiNotify.play();
-                    String sender = orbital.net.FriendsChat.lastSenderPuid;
-                    for(Friends.Friend friend : friends){
-                        if(friend.puid != null && friend.puid.equals(sender)) sender = friend.name;
-                    }
-                    ui.showInfoToast(Core.bundle.format("friends.notify", sender), 4f);
-                }
-            }
-            lastNotifyUnread = unread;
-        });
+        button.update(() -> updateFriendsButtonState(button));
         parent.add(button).left().row();
 
         Table panel = new Table(Styles.black6);
@@ -1752,6 +2114,9 @@ public class HudFragment{
     /** Width of the friends panel in ui units: never wider than the screen, roomier on wide desktops. */
     private float friendsPanelWidth(){
         float screen = Core.graphics.getWidth() / Scl.scl(1f);
+        if(compactChatOpen && compactHudActive() && !compactWide()){
+            return Math.max(220f, screen - 24f);
+        }
         return Mathf.clamp(screen - 24f, 220f, friendsWide() ? 460f : 360f);
     }
 
@@ -1947,7 +2312,11 @@ public class HudFragment{
             listPane.setFadeScrollBars(false);
             listPane.setOverscroll(false, false);
             listPane.update(() -> updateFriendsPaneScroll(listPane));
-            panel.add(listPane).width(width).maxHeight(Math.max(96f, screenHeight * 0.26f)).left().row();
+            float maxListH = (compactChatOpen && compactHudActive() && !compactWide())
+                ? Math.max(96f, screenHeight * 0.30f)
+                : x86ChatOpen ? Math.max(72f, screenHeight * 0.16f)
+                : Math.max(96f, screenHeight * 0.26f);
+            panel.add(listPane).width(width).maxHeight(maxListH).left().row();
         }
 
         if(selectedFriend != null && !friends.contains(selectedFriend, true)) selectedFriend = null;
@@ -2195,7 +2564,8 @@ public class HudFragment{
                 messagesPane.updateVisualScroll();
             }
         });
-        panel.add(messagesPane).width(width).maxHeight(Math.max(120f, screenHeight * 0.34f)).left().row();
+        float maxMessagesH = x86ChatOpen ? Math.max(100f, screenHeight * 0.24f) : Math.max(120f, screenHeight * 0.34f);
+        panel.add(messagesPane).width(width).maxHeight(maxMessagesH).left().row();
         friendsMessages = messages;
         friendsMessagesPane = messagesPane;
         friendsMessagesFriend = friend;
@@ -2283,8 +2653,8 @@ public class HudFragment{
         chatRow.button("@friends.send", Styles.defaultt, send).height(36f);
         chatField.keyDown(KeyCode.enter, send);
 
-        //narrow screens: the field, emoji and Send keep the first row, Voice/Mute/Export move to a second one
-        boolean wide = friendsWide();
+        //the panel is capped at 460 units, so Voice/Mute/Export always go to a second row
+        boolean wide = width >= 720f;
         Table controls = wide ? chatRow : new Table();
         float controlPad = wide ? 4f : 0f;
 
@@ -2942,11 +3312,6 @@ public class HudFragment{
         //the bars are read, never clicked, so they take the room of five module cells; the width
         //is set on the cell itself, exactly as a label's is, so the bars growX to fill it
         float supplyWidth = 5f * (cellSize + cellPad * 2f);
-        //the touch panel already names the hull in its title bar
-        if(!compactHudActive()){
-            bars.label(() -> unit.type.localizedName).style(Styles.outlineLabel).wrap()
-                .width(supplyWidth).left().padBottom(4f).name("hud-unit-name").row();
-        }
         if(!compactHudActive() && !hasTurretBar(unit)){
             table.add(bars).left();
             return;
@@ -3016,11 +3381,10 @@ public class HudFragment{
                 .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("turret.loadout.title"))
                 .name("turret-menu");
 
-            //DEFENDER only appears while enemy units threaten the sector; the cell updates its
-            //own visibility because enemies arriving does not change the mount signature
-            Table defendCell = actionCell(Icon.defense, "DEFENDER", Core.bundle.get("command.defend"), HudFragment::defendAllies);
+            //automatic defend toggle: the label shows AUTO/OFF so the current mode is visible
+            Table defendCell = defendCell();
             //the touch panel has it among the orders
-            if(!compactHudActive()) modules.add(defendCell).visible(() -> !net.active() && HintsFragment.hasHostileUnits())
+            if(!compactHudActive()) modules.add(defendCell).visible(() -> !net.active())
                 .size(cellSize).pad(cellPad).tooltip(Core.bundle.get("command.defend"))
                 .name("unit-defend");
         }
@@ -3112,6 +3476,25 @@ public class HudFragment{
         return actionCell(icon, name, tooltip, () -> openTurretDialog(unit));
     }
 
+    private Table defendCell(){
+        Table cell = new Table();
+        cell.background(TechUI.cell);
+        Table box = new Table();
+        box.button(Icon.defense, Styles.clearNonei, HudFragment::defendAllies).size(40f)
+            .tooltip("Auto-Defender — " + Core.bundle.get("command.defend"));
+        box.row();
+        Label label = new Label("", Styles.outlineLabel);
+        label.setFontScale(0.6f);
+        label.update(() -> {
+            boolean on = UnitOrders.autoDefendEnabled();
+            label.setText(Core.bundle.get(on ? "support.hud.active" : "support.hud.inactive"));
+            label.setColor(on ? Pal.accent : Color.white);
+        });
+        box.add(label).center();
+        cell.add(box);
+        return cell;
+    }
+
     private Table actionCell(Drawable icon, String name, String tooltip, Runnable action){
         Table cell = new Table();
         cell.background(TechUI.cell);
@@ -3131,22 +3514,24 @@ public class HudFragment{
      * only AI-run hulls are sent - the hull under the pilot's hand keeps following the pilot.
      */
     public static void defendAllies(){
-        IntSeq ids = new IntSeq();
-        for(Unit unit : Groups.unit){
-            if(unit.dead || !unit.isValid() || unit.team != player.team() || unit == player.unit()) continue;
-            if(!unit.type.canAttack) continue;
-            //the command RPC only reaches CommandAI hulls; give the others one before ordering
-            if(!(unit.controller() instanceof CommandAI)) unit.controller(new CommandAI());
-            ids.add(unit.id);
-        }
+        UnitOrders.toggleAutoDefend();
+    }
 
-        if(ids.isEmpty()){
-            ui.showInfoToast("@tablet.none", 2f);
-            return;
-        }
-
-        InputHandler.setUnitCommandChunked(ids, UnitCommand.defendCommand);
-        ui.showInfoToast("@tablet.sent.defend", 2f);
+    /** Draws the current attack target with its name so the pilot can see which ship is aimed at. */
+    private static void drawAttackFocus(){
+        if(state == null || !state.isGame() || UnitOrders.attackFocus() == null) return;
+        Position pos = UnitOrders.attackFocus();
+        if(pos == null) return;
+        float x = pos.getX(), y = pos.getY();
+        float radius = 12f;
+        if(pos instanceof Unit unit) radius = unit.hitSize / 2f + 8f;
+        else if(pos instanceof Building build) radius = build.block.size * tilesize / 2f + 6f;
+        String name = UnitOrders.attackFocusName();
+        final float px = x, py = y, pr = radius;
+        Draw.draw(Layer.overlayUI, () -> {
+            Drawf.target(px, py, pr, Pal.remove);
+            if(name != null) Drawf.text(name, px, py + pr + 10f, Pal.remove, 0.9f);
+        });
     }
 
     /**
@@ -3272,52 +3657,6 @@ public class HudFragment{
     }
 
     /**
-     * The red X of an equipped module: takes it off the hull and leaves it on the sector floor.
-     * The touch is stopped so the cell's own click (which selects/toggles the module) never fires.
-     */
-    private static ImageButton dropButton(Runnable action){
-        //own style instance: mutating Styles.clearNonei would turn every other clear icon red
-        ImageButtonStyle style = new ImageButtonStyle();
-        style.up = Styles.none;
-        style.down = Styles.flatDown;
-        style.over = Styles.flatOver;
-        style.imageUpColor = Pal.remove;
-        ImageButton button = new ImageButton(Icon.cancel, style);
-        button.resizeImage(16f);
-        button.addListener(new InputListener(){
-            @Override
-            public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode code){
-                event.stop();
-                return true;
-            }
-
-            @Override
-            public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode code){
-                event.stop();
-                action.run();
-            }
-        });
-        return button;
-    }
-
-    /**
-     * @return whether this is the tap-opened module bar of Novidades on Android. There the X is
-     * hidden: that bar is for reading the loadout and ordering the unit, while part removal
-     * belongs to the loadout dialog. Every other HUD keeps the X.
-     */
-    private static boolean hidesDropButtons(){
-        return compactHudActive() && TestNewFeaturesMode.active();
-    }
-
-    /** Overlay that pins the red X to the top-right corner of a module cell. */
-    private static void addDropButton(Stack stack, Runnable action){
-        Table corner = new Table();
-        corner.top().right();
-        corner.add(dropButton(action)).size(18f).pad(1f);
-        stack.add(corner);
-    }
-
-    /**
      * A weapon cell of the bottom bar: icon with the module number, reload and heat bars, and
      * the pilot's selection. Clicking picks the module: from then on it is the only one that
      * fires, every other module of the hull stays mounted and silent. Clicking the same cell
@@ -3374,9 +3713,6 @@ public class HudFragment{
             lock.top().right();
             lock.image(Icon.lockSmall).size(13f).pad(1f).get().setColor(Pal.gray);
             stack.add(lock);
-        }else{
-            Weapon toDrop = weapon;
-            if(!hidesDropButtons()) addDropButton(stack, () -> BattleRoyaleLoot.dropWeapon(unit, toDrop));
         }
 
         cell.add(stack).size(iconSize).pad(2f).row();
@@ -3414,7 +3750,7 @@ public class HudFragment{
             + "\n[lightgray]" + Core.bundle.get("support.category." + mount.category.name())
             + " · " + Core.bundle.get(supportStateKey(mount.active))
             + " · " + aim
-            + "\n" + Core.bundle.format("module.hint.key", moduleKeyName(index));
+            + (mount.toggleable() ? "\n" + Core.bundle.format("module.hint.key", moduleKeyName(index)) : "");
     }
 
     /**
@@ -3451,13 +3787,7 @@ public class HudFragment{
         BorderImage icon = new BorderImage(region, 3f);
         icon.setScaling(Scaling.fit);
         stack.add(icon);
-        WallMount toDrop = mount;
-        if(!hidesDropButtons()) addDropButton(stack, () -> BattleRoyaleLoot.dropWall(unit, toDrop));
         cell.add(stack).size(iconSize).pad(2f).row();
-
-        //a plate is always defending while installed
-        Bar status = new Bar(() -> "", () -> Pal.heal, () -> 1f);
-        cell.add(status).height(4f).growX().pad(0f, 2f, 2f, 2f).row();
 
         cell.update(() -> {
             icon.setColor(Color.white);
@@ -3489,8 +3819,9 @@ public class HudFragment{
         icon.setScaling(Scaling.fit);
         stack.add(icon);
 
+        boolean toggleable = mount.toggleable();
         //the number of the key (or the fingertip target) that switches the module off
-        if(index >= 0){
+        if(index >= 0 && toggleable){
             Table number = new Table();
             number.top().left();
             number.touchable = Touchable.disabled;
@@ -3500,31 +3831,34 @@ public class HudFragment{
             stack.add(number);
         }
 
-        SupportMount toDrop = mount;
-        if(!hidesDropButtons()) addDropButton(stack, () -> BattleRoyaleLoot.dropSupport(unit, toDrop));
-
-        //the badge sits on top of the icon; a text supplier keeps it live after every click
-        Table overlay = new Table();
-        overlay.top();
-        //overlay.top() centers horizontally and pins vertically to the top; do not call
-        //center() on the cell, as it would override the vertical alignment.
-        Label state = overlay.label(() -> Core.bundle.get(supportStateKey(active.get())))
-            .style(Styles.outlineLabel).fontScale(mobile ? 0.55f : 0.65f).get();
-        stack.add(overlay);
+        Label state = null;
+        if(toggleable){
+            //the badge sits on top of the icon; a text supplier keeps it live after every click
+            Table overlay = new Table();
+            overlay.top();
+            //overlay.top() centers horizontally and pins vertically to the top; do not call
+            //center() on the cell, as it would override the vertical alignment.
+            state = overlay.label(() -> Core.bundle.get(supportStateKey(active.get())))
+                .style(Styles.outlineLabel).fontScale(mobile ? 0.55f : 0.65f).get();
+            stack.add(overlay);
+        }
 
         cell.add(stack).size(iconSize).pad(2f).row();
 
-        Bar status = new Bar(() -> "", () -> active.get() ? Pal.heal : Pal.remove,
-            () -> active.get() ? 1f : 0f);
-        cell.add(status).height(4f).growX().pad(0f, 2f, 2f, 2f).row();
+        //the green bar is strictly a cooldown timer: passive modules have no bar at all
+        if(mount.hasCooldown()){
+            Bar cooldown = new Bar(() -> "", () -> Pal.heal, mount::cooldownFraction);
+            cell.add(cooldown).height(4f).growX().pad(0f, 2f, 2f, 2f).row();
+        }
 
-        cell.clicked(toggle);
+        if(toggleable) cell.clicked(toggle);
+        final Label stateLabel = state;
         cell.update(() -> {
             boolean on = active.get();
-            state.setColor(on ? Pal.heal : Pal.remove);
-            icon.border(on ? Pal.accent : Pal.gray);
-            icon.thickness = on ? 3f : 2f;
-            icon.setColor(on ? Color.white : Color.gray);
+            if(stateLabel != null) stateLabel.setColor(on ? Pal.heal : Pal.remove);
+            icon.border(toggleable && on ? Pal.accent : Pal.gray);
+            icon.thickness = toggleable && on ? 3f : 2f;
+            icon.setColor(toggleable && !on ? Color.gray : Color.white);
             cell.background(TechUI.cell);
         });
         return cell;
@@ -3899,22 +4233,7 @@ public class HudFragment{
         })).size(120f, 80).padRight(4);
 
         if(withText){
-        Cell[] lcell = {null};
-        boolean[] couldSkip = {true};
-
-        lcell[0] = table.labelWrap(() -> {
-
-            //update padding depend on whether the button to the right is there
-            boolean can = canSkipWave();
-            if(can != couldSkip[0]){
-                if(canSkipWave()){
-                    lcell[0].padRight(8f);
-                }else{
-                    lcell[0].padRight(-42f);
-                }
-                table.invalidateHierarchy();
-                couldSkip[0] = can;
-            }
+        table.labelWrap(() -> {
 
             builder.setLength(0);
 
@@ -4131,6 +4450,10 @@ public class HudFragment{
                 }
             }).size(30f).padRight(6f).tooltip("Recolher carga do núcleo para o inventário global")
                 .disabled(b -> !ExpeditionClock.hasCargo());
+
+            t.row();
+            t.add(new Bar(() -> "", () -> Pal.accent, ExpeditionClock::progress))
+                .colspan(3).height(4f).growX().padLeft(8f).padRight(8f).padBottom(4f);
         }).padTop(4f);
 
         table.visible(ExpeditionClock::inExpedition);

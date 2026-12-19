@@ -4,6 +4,7 @@ import arc.*;
 import arc.graphics.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
+import arc.struct.Seq;
 import arc.util.Align;
 import arc.util.Strings;
 import orbital.core.*;
@@ -91,11 +92,9 @@ public class ExpeditionDialog extends BaseDialog{
         cont.add(pane).grow();
 
         buttons.defaults().size(bw, 60f).pad(4f);
-        buttons.button("Iniciar expedição", Icon.play, () -> {
-            ExpeditionClock.start();
-            leave();
-        }).disabled(b -> ExpeditionClock.active());
-        buttons.button("Entrar na expedição", Icon.play, this::leave)
+        buttons.button("Iniciar expedição", Icon.play, () -> chooseAndLeave(true))
+            .disabled(b -> ExpeditionClock.active());
+        buttons.button("Entrar na expedição", Icon.play, () -> chooseAndLeave(false))
             .disabled(b -> !ExpeditionClock.active() || ExpeditionClock.inExpedition());
         if(!oneRow) buttons.row();
         buttons.button("Recolher carga", Icon.download, this::collectCargo)
@@ -232,6 +231,26 @@ public class ExpeditionDialog extends BaseDialog{
         }else{
             ExpeditionClock.finish();
         }
+    }
+
+    /** Shows the aerial unit picker before starting/entering the expedition. */
+    private void chooseAndLeave(boolean startFirst){
+        Sector sector = ExpeditionClock.sector();
+        if(sector == null) return;
+        if(headless || ui == null || net.client()){
+            ExpeditionRoster.prepareEntry(new Seq<>());
+            finishLeaving(startFirst);
+            return;
+        }
+        new ExpeditionUnitsDialog(selected -> {
+            ExpeditionRoster.prepareEntry(selected);
+            finishLeaving(startFirst);
+        }).show();
+    }
+
+    private void finishLeaving(boolean startFirst){
+        if(startFirst && !ExpeditionClock.active()) ExpeditionClock.start();
+        leave();
     }
 
     /** Leaves to the expedition sector without showing the whole planet map first. */

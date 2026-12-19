@@ -247,7 +247,8 @@ public class UnitCommandTablet extends TechUI.Panel{
             .enabledIf(() -> any(u -> u != player.unit() && u.type.allowStance(u, UnitStance.holdPosition))).id("tablet-hold"));
         keys.add(key(Icon.home, "tablet.order.recall", this::recall).enabledIf(this::orderable).id("tablet-recall"));
         keys.add(key(Icon.defense, "tablet.order.defend", this::defend)
-            .active(() -> commanded(UnitCommand.defendCommand)).enabledIf(() -> can(UnitCommand.defendCommand)).id("tablet-defend"));
+            .active(UnitOrders::autoDefendEnabled).text(UnitOrders::autoDefendLabel)
+            .enabledIf(() -> can(UnitCommand.defendCommand) || UnitOrders.autoDefendEnabled()).id("tablet-defend"));
 
         //construction mode: the group takes the rebuild command and executes the team's queued
         //build plans. Toggling off returns it to the move command, which clears the plans it held
@@ -272,7 +273,9 @@ public class UnitCommandTablet extends TechUI.Panel{
 
     /** An order that needs a place: the first press arms it, a second one gives up. */
     private TechUI.Key mapKey(Drawable icon, MapOrder order){
-        return key(icon, "tablet.order." + order.name(), () -> arm(order)).armedIf(() -> pending == order && pendingGroup == group).id("tablet-" + order.name());
+        TechUI.Key key = key(icon, "tablet.order." + order.name(), () -> arm(order)).armedIf(() -> pending == order && pendingGroup == group).id("tablet-" + order.name());
+        if(order == MapOrder.attack) key.text(UnitOrders::attackLabel);
+        return key;
     }
 
     //endregion
@@ -671,15 +674,7 @@ public class UnitCommandTablet extends TechUI.Panel{
     }
 
     private void defend(){
-        IntSeq ids = target();
-        if(ids.isEmpty()) return;
-        if(commanded(UnitCommand.defendCommand)){
-            UnitOrders.stop(ids);
-            ui.showInfoToast("@tablet.sent.stop", 2f);
-            return;
-        }
-        UnitOrders.defend(ids);
-        ui.showInfoToast("@tablet.sent.defend", 2f);
+        UnitOrders.toggleAutoDefend();
     }
 
     private void toggleFollow(){

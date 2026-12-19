@@ -57,6 +57,24 @@ class CampaignConstructionTest{
     }
 
     @Test
+    void waterAndOilExtractorsAreListedInConstruction(){
+        assertTrue(CampaignConstruction.listed(Blocks.waterExtractor));
+        assertTrue(CampaignConstruction.listed(Blocks.oilExtractor));
+    }
+
+    @Test
+    void resourceFactoriesAreBackInConstruction(){
+        for(Block factory : new Block[]{
+            Blocks.graphitePress, Blocks.multiPress, Blocks.siliconSmelter, Blocks.siliconCrucible,
+            Blocks.kiln, Blocks.plastaniumCompressor, Blocks.phaseWeaver, Blocks.surgeSmelter,
+            Blocks.pyratiteMixer, Blocks.blastMixer, Blocks.separator, Blocks.disassembler,
+            Blocks.pulverizer, Blocks.coalCentrifuge
+        }){
+            assertTrue(CampaignConstruction.listed(factory), factory.name + " must be back in the construction menu");
+        }
+    }
+
+    @Test
     void planetAndEnvironmentRestrictionsSurviveFullInventory(){
         for(var stack : block.requirements) core.items.add(stack.item, stack.amount);
         var planets = block.shownPlanets;

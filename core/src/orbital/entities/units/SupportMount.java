@@ -79,6 +79,25 @@ public class SupportMount{
      */
     public boolean active = true;
 
+    /** @return whether this module has a meaningful on/off control (active weapons and launchers). */
+    public boolean toggleable(){
+        return category == SupportModuleCategory.liquid
+            || category == SupportModuleCategory.pointDefense
+            || category == SupportModuleCategory.transport
+            || category == SupportModuleCategory.tractor;
+    }
+
+    /** @return whether this module has a reload/cooldown bar to show. */
+    public boolean hasCooldown(){
+        return ability != null && ability.cooldownFraction() >= 0f;
+    }
+
+    /** @return reload progress in 0..1, or 0 when the module has no cooldown. */
+    public float cooldownFraction(){
+        float fraction = ability == null ? -1f : ability.cooldownFraction();
+        return fraction < 0f ? 0f : Mathf.clamp(fraction);
+    }
+
     public SupportMount(Block block, SupportModuleCategory category, int anchorIndex, float x, float y){
         this(block, category, anchorIndex, x, y, 1f);
     }

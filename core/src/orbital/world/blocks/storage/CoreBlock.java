@@ -379,6 +379,9 @@ public class CoreBlock extends StorageBlock{
         public float iframes = -1f;
         public float thrusterTime = 0f;
         public @Nullable Vec2 commandPos;
+        /** All item/liquid storages reachable from this core through adjacent storage blocks. */
+        public final transient Seq<StorageBuild> linkedItemStorages = new Seq<>(false);
+        public final transient Seq<LiquidRouterBuild> linkedLiquidStorages = new Seq<>(false);
 
         protected float cloudSeed, landParticleTimer;
 
@@ -453,7 +456,9 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public boolean shouldHideConfigure(Player player){
-            return !state.rules.coreBuildAndConfig;
+            //the unified building popup also carries status, inventory and evolution for the core;
+            //team configuration is simply left out by buildConfiguration() when the rule is off
+            return false;
         }
 
         @Override
@@ -918,13 +923,101 @@ public class CoreBlock extends StorageBlock{
             }
         }
 
-        /** @return the liquid capacity of the storages linked to {@code core}. */
-        float linkedLiquidCapacity(Building core){
-            float sum = 0f;
-            for(Building other : core.proximity){
-                if(ownsLiquid(core, other)) sum += liquidCapacityOf(other);
+        private boolean itemLinkable(CoreBuild core, Building other){
+            if(!(other instanceof StorageBuild s) || !((StorageBlock)s.block).coreMerge || s.team != core.team) return false;
+            return s.linkedCore == null || !s.linkedCore.isValid() || s.linkedCore == core;
+        }
+
+        private boolean liquidLinkable(CoreBuild core, Building other){
+            if(!(other instanceof LiquidRouterBuild r) || !((LiquidRouter)r.block).coreMerge || r.team != core.team) return false;
+            return r.linkedCore == null || !r.linkedCore.isValid() || r.linkedCore == core;
+        }
+
+        private void detachItemStorage(StorageBuild storage, CoreBuild oldCore){
+            int cap = itemCapacityOf(storage);
+            float share = cap / (float)Math.max(1, oldCore.storageCapacity);
+            ItemModule own = new ItemModule();
+            for(Item item : content.items()){
+                int amount = (int)Math.min(cap, Math.floor(items.get(item) * share));
+                if(amount > 0){
+                    own.set(item, amount);
+                    items.remove(item, amount);
+                }
             }
-            return sum;
+            storage.linkedCore = null;
+            storage.items = own;
+        }
+
+        /**
+         * Links every storage chain reachable from a core (direct or through adjacent storages),
+         * recomputes the shared capacities and detaches copies that lost their path.
+         */
+        private void relinkStorages(){
+            var cores = state.teams.cores(team);
+            ObjectSet<Building> seenItems = new ObjectSet<>(), seenLiquids = new ObjectSet<>();
+            ObjectSet<Building> previousItems = new ObjectSet<>(), previousLiquids = new ObjectSet<>();
+            for(CoreBuild c : cores){
+                previousItems.addAll(c.linkedItemStorages);
+                previousLiquids.addAll(c.linkedLiquidStorages);
+                c.linkedItemStorages.clear();
+                c.linkedLiquidStorages.clear();
+            }
+
+            Seq<Building> queue = new Seq<>();
+            for(CoreBuild c : cores){
+                for(Building other : c.proximity){
+                    if(itemLinkable(c, other) && seenItems.add(other)) queue.add(other);
+                }
+                for(int qi = 0; qi < queue.size; qi++){
+                    StorageBuild storage = (StorageBuild)queue.get(qi);
+                    c.linkedItemStorages.add(storage);
+                    storage.linkedCore = c;
+                    storage.items = c.items;
+                    for(Building near : storage.proximity){
+                        if(itemLinkable(c, near) && seenItems.add(near)) queue.add(near);
+                    }
+                }
+                queue.clear();
+
+                for(Building other : c.proximity){
+                    if(liquidLinkable(c, other) && seenLiquids.add(other)) queue.add(other);
+                }
+                for(int qi = 0; qi < queue.size; qi++){
+                    LiquidRouterBuild tank = (LiquidRouterBuild)queue.get(qi);
+                    c.linkedLiquidStorages.add(tank);
+                    tank.linkToCore(c);
+                    for(Building near : tank.proximity){
+                        if(liquidLinkable(c, near) && seenLiquids.add(near)) queue.add(near);
+                    }
+                }
+                queue.clear();
+            }
+
+            for(Building old : previousItems){
+                if(seenItems.contains(old) || !(old instanceof StorageBuild storage) || !storage.isValid()) continue;
+                if(storage.linkedCore instanceof CoreBuild oldCore && oldCore.team == team){
+                    detachItemStorage(storage, oldCore);
+                }
+            }
+            for(Building old : previousLiquids){
+                if(seenLiquids.contains(old) || !(old instanceof LiquidRouterBuild tank) || !tank.isValid()) continue;
+                if(tank.linkedCore != null && tank.linkedCore.team == team){
+                    tank.unlinkFromCore(tank.takeCoreShare());
+                }
+            }
+
+            int totalItems = 0;
+            float totalLiquids = 0f;
+            for(CoreBuild c : cores){
+                totalItems += itemCapacityOf(c);
+                for(StorageBuild storage : c.linkedItemStorages) totalItems += itemCapacityOf(storage);
+                totalLiquids += liquidCapacityOf(c);
+                for(LiquidRouterBuild tank : c.linkedLiquidStorages) totalLiquids += liquidCapacityOf(tank);
+            }
+            for(CoreBuild c : cores){
+                c.storageCapacity = totalItems;
+                c.liquidStorageCapacity = totalLiquids;
+            }
         }
 
         @Override
@@ -938,23 +1031,21 @@ public class CoreBlock extends StorageBlock{
                 }
             }
             state.teams.registerCore(this);
-
-            //capacities include the building level of the cores and of each linked storage
-            storageCapacity = itemCapacityOf(this) + proximity.sum(e -> owns(e) ? itemCapacityOf(e) : 0);
-            liquidStorageCapacity = liquidCapacityOf(this) + linkedLiquidCapacity(this);
-            proximity.each(this::owns, t -> {
-                t.items = items;
-                ((StorageBuild)t).linkedCore = this;
-            });
-            for(Building other : proximity){
-                if(ownsLiquid(this, other)) ((LiquidRouterBuild)other).linkToCore(this);
+            for(CoreBuild other : state.teams.cores(team)){
+                other.items = items;
+                if(liquids != null && other.liquids != null) other.liquids = liquids;
             }
 
-            for(Building other : state.teams.cores(team)){
-                if(other.tile == tile) continue;
-                storageCapacity += itemCapacityOf(other) + other.proximity.sum(e -> owns(other, e) ? itemCapacityOf(e) : 0);
-                liquidStorageCapacity += liquidCapacityOf(other) + linkedLiquidCapacity(other);
+            //capacities include the building level of the cores and of every linked storage in the chain
+            relinkStorages();
+            int maxItems = 0;
+            float maxLiquids = 0f;
+            for(CoreBuild c : state.teams.cores(team)){
+                maxItems = Math.max(maxItems, c.storageCapacity);
+                maxLiquids = Math.max(maxLiquids, c.liquidStorageCapacity);
             }
+            storageCapacity = maxItems;
+            liquidStorageCapacity = maxLiquids;
 
             if(!world.isGenerating()){
                 for(Item item : content.items()){
@@ -967,7 +1058,9 @@ public class CoreBlock extends StorageBlock{
                 other.liquidStorageCapacity = liquidStorageCapacity;
             }
 
-            if(!world.isGenerating()) clampLiquids();
+            if(!world.isGenerating()){
+                for(CoreBuild other : state.teams.cores(team)) other.clampLiquids();
+            }
         }
 
         @Override
@@ -1001,7 +1094,8 @@ public class CoreBlock extends StorageBlock{
         @Override
         public void drawSelect(){
             //do not draw a pointless single outline when there's no storage
-            if(team.cores().size <= 1 && !proximity.contains(this::isLinkedStorage)) return;
+            if(team.cores().size <= 1 && linkedItemStorages.isEmpty() && linkedLiquidStorages.isEmpty()
+                && !proximity.contains(this::isLinkedStorage)) return;
 
             Lines.stroke(1f, Pal.accent);
             Cons<Building> outline = b -> {
@@ -1013,7 +1107,8 @@ public class CoreBlock extends StorageBlock{
             };
             team.cores().each(core -> {
                 outline.get(core);
-                core.proximity.each(this::isLinkedStorage, outline);
+                for(StorageBuild storage : core.linkedItemStorages) outline.get(storage);
+                for(LiquidRouterBuild tank : core.linkedLiquidStorages) outline.get(tank);
             });
             Draw.reset();
         }
@@ -1042,18 +1137,31 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public void onRemoved(){
-            int totalCapacity = proximity.sum(e -> e.items != null && e.items == items ? e.block.itemCapacity : 0);
-
-            proximity.each(e -> owns(e) && e.items == items && owns(e), t -> {
-                StorageBuild ent = (StorageBuild)t;
+            ObjectSet<StorageBuild> detachItems = new ObjectSet<>();
+            for(StorageBuild storage : linkedItemStorages){
+                if(storage != null && storage.isValid() && storage.linkedCore == this) detachItems.add(storage);
+            }
+            for(Building e : proximity){
+                if(e instanceof StorageBuild storage && storage.linkedCore == this && storage.isValid()) detachItems.add(storage);
+            }
+            int totalCapacity = 0;
+            for(StorageBuild storage : detachItems) totalCapacity += itemCapacityOf(storage);
+            for(StorageBuild ent : detachItems){
                 ent.linkedCore = null;
                 ent.items = new ItemModule();
                 for(Item item : content.items()){
-                    ent.items.set(item, (int)Math.min(ent.block.itemCapacity, items.get(item) * (float)ent.block.itemCapacity / totalCapacity));
+                    int amount = totalCapacity <= 0 ? 0 : (int)Math.min(ent.block.itemCapacity,
+                        items.get(item) * (float)itemCapacityOf(ent) / totalCapacity);
+                    if(amount > 0){
+                        ent.items.set(item, amount);
+                        items.remove(item, amount);
+                    }
                 }
-            });
+            }
+            linkedItemStorages.clear();
 
             unlinkLiquidStorages();
+            linkedLiquidStorages.clear();
 
             state.teams.unregisterCore(this);
 
@@ -1070,19 +1178,22 @@ public class CoreBlock extends StorageBlock{
             if(liquids == null) return;
 
             boolean othersRemain = state.teams.cores(team).contains(c -> c != this);
-            float tankCapacity = 0f;
-            for(Building other : proximity){
-                if(other instanceof LiquidRouterBuild r && r.linkedCore == this) tankCapacity += liquidCapacityOf(r);
+            ObjectSet<LiquidRouterBuild> tanks = new ObjectSet<>();
+            for(LiquidRouterBuild r : linkedLiquidStorages){
+                if(r != null && r.isValid() && r.linkedCore == this) tanks.add(r);
             }
+            for(Building other : proximity){
+                if(other instanceof LiquidRouterBuild r && r.linkedCore == this) tanks.add(r);
+            }
+            float tankCapacity = 0f;
+            for(LiquidRouterBuild r : tanks) tankCapacity += liquidCapacityOf(r);
             if(tankCapacity <= 0f) return;
 
             float[] stored = new float[content.liquids().size];
             for(Liquid liquid : content.liquids()) stored[liquid.id] = liquids.get(liquid);
             float total = othersRemain ? Math.max(liquidStorageCapacity, tankCapacity) : tankCapacity;
 
-            for(Building other : proximity){
-                if(!(other instanceof LiquidRouterBuild r) || r.linkedCore != this) continue;
-
+            for(LiquidRouterBuild r : tanks){
                 float cap = liquidCapacityOf(r);
                 LiquidModule share = new LiquidModule();
                 for(Liquid liquid : content.liquids()){

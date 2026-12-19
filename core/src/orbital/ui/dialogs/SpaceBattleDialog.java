@@ -14,6 +14,7 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.util.*;
 import orbital.audio.*;
+import orbital.game.WaveRewards;
 import orbital.game.space.*;
 import orbital.game.space.SpaceBattle.*;
 import orbital.gen.*;
@@ -46,6 +47,7 @@ public class SpaceBattleDialog extends BaseDialog{
     private int stickPointer = -1, lookPointer = -1;
     /** Flash of the jump; seconds since the end; seconds left of slow motion; battle time since the last frame. */
     private float warp, endTime, slow, advanced;
+    private int rewardedWaves;
     private boolean leftPortal, finished;
     /** Whether the comet's film is running, whether the player came from a sector, and how long the film has waited for the screen to turn. */
     private boolean filming, fromSector, struck;
@@ -156,6 +158,7 @@ public class SpaceBattleDialog extends BaseDialog{
         mouseIdle = 99f;
         warp = 1f;
         endTime = slow = advanced = 0f;
+        rewardedWaves = 0;
         leftPortal = finished = false;
     }
 
@@ -289,6 +292,10 @@ public class SpaceBattleDialog extends BaseDialog{
         slow = Math.max(0f, slow - seconds);
         advanced = seconds * Mathf.lerp(1f, 0.25f, Mathf.clamp(slow * 2f));
         battle.update(advanced);
+        while(rewardedWaves < battle.wavesCleared){
+            rewardedWaves++;
+            WaveRewards.grant(1);
+        }
         audio.update(battle, advanced);
         music = audio.music(battle);
 

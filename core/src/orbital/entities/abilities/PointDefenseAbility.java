@@ -80,6 +80,11 @@ public class PointDefenseAbility extends Ability implements AimingModule{
     }
 
     @Override
+    public float cooldownFraction(){
+        return reload <= 0f ? -1f : Mathf.clamp(reloadCounter / reload);
+    }
+
+    @Override
     public void update(Unit unit){
         float dockX = moduleX(unit), dockY = moduleY(unit);
 

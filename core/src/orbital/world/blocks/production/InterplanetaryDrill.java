@@ -98,8 +98,10 @@ public class InterplanetaryDrill extends PlanetDrill{
 
         @Override
         public int revealValue(Item item){
-            //what one recharge cycle adds per deposit tile at this level
-            return restoration(level);
+            //what one recharge cycle can actually add, limited by the real free space of the deposits
+            int target = restoration(level);
+            int space = OreReserves.space(orbital.engine.world.SectorResources.get().ores(item), item);
+            return Math.min(target, space);
         }
 
         @Override

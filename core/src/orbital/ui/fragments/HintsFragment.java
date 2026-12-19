@@ -54,6 +54,7 @@ public class HintsFragment{
         group.touchable = Touchable.childrenOnly;
         //an open building panel comes first: the hint box sits on the same side and took its taps
         group.visibility = () -> Core.settings.getBool("hints", true) && ui.hudfrag.shown()
+            && !ui.hudfrag.chatMenuOpen()
             && !(control.input != null && control.input.config.isShown());
         group.update(() -> {
             if(current != null){

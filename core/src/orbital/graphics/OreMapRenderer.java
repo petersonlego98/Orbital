@@ -8,6 +8,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
+import orbital.content.Items;
 import orbital.game.BattleRoyaleMode;
 import orbital.game.EventType.*;
 import orbital.type.*;
@@ -86,9 +87,11 @@ public final class OreMapRenderer{
         for(Deposit d : deposits){
             float x = d.minX * tilesize, y = d.minY * tilesize;
             float w = (d.maxX - d.minX + 1f) * tilesize, h = (d.maxY - d.minY + 1f) * tilesize;
-            Draw.color(d.item.color);
+            boolean petronio = isPetronio(d.item);
+            //petronio variants share the base fill; only the outline carries the variant colour
+            Draw.color(petronio ? Items.petronio.color : d.item.color);
             Fill.crect(x, y, w, h);
-            Draw.color(Tmp.c1.set(d.item.color).mul(0.45f));
+            Draw.color(petronio ? d.item.color : Tmp.c1.set(d.item.color).mul(0.45f));
             Lines.rect(x + stroke / 2f, y + stroke / 2f, w - stroke, h - stroke);
         }
         Draw.reset();
@@ -177,6 +180,10 @@ public final class OreMapRenderer{
         if(seen[idx] || oreItem(world.tiles.geti(idx)) != item) return;
         seen[idx] = true;
         queue.add(idx);
+    }
+
+    private static boolean isPetronio(Item item){
+        return item == Items.petronioRed || item == Items.petronioGreen || item == Items.petronioYellow;
     }
 
     private static Item oreItem(Tile tile){

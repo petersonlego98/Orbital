@@ -78,6 +78,26 @@ public class LiquidRouter extends LiquidBlock{
         }
 
         @Override
+        public void onProximityUpdate(){
+            super.onProximityUpdate();
+            if(!((LiquidRouter)block).coreMerge && linkedCore == null) return;
+            CoreBuild core = linkedCore != null && linkedCore.isValid() ? linkedCore : null;
+            if(core == null){
+                for(Building other : proximity){
+                    if(other instanceof CoreBuild c && c.team == team){
+                        core = c;
+                        break;
+                    }
+                    if(other instanceof LiquidRouterBuild r && r.linkedCore != null && r.linkedCore.team == team && r.linkedCore.isValid()){
+                        core = r.linkedCore;
+                        break;
+                    }
+                }
+            }
+            if(core != null) core.onProximityUpdate();
+        }
+
+        @Override
         public void updateTile(){
             if(linkedCore != null){
                 dumpCoreLiquids();
@@ -199,7 +219,7 @@ public class LiquidRouter extends LiquidBlock{
         }
 
         /** Removes this block's capacity share of every liquid from the linked core and returns it. */
-        protected LiquidModule takeCoreShare(){
+        public LiquidModule takeCoreShare(){
             CoreBuild core = linkedCore;
             LiquidModule share = new LiquidModule();
             if(core == null || core.liquids == null) return share;

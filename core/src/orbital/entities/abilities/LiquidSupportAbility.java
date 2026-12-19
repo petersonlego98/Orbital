@@ -113,6 +113,11 @@ public class LiquidSupportAbility extends Ability implements AimingModule{
     }
 
     @Override
+    public float cooldownFraction(){
+        return reload <= 0f ? -1f : Mathf.clamp(timer / reload);
+    }
+
+    @Override
     public void anchor(float anchorX, float anchorY){
         this.anchorX = anchorX;
         this.anchorY = anchorY;

@@ -63,10 +63,10 @@ public final class SectorFlight{
         Draw.z(Layer.flyingUnitLow - 1f);
         Drawf.shadow(x + high * 0.45f, y - high * 0.40f, size * (1f + high * 0.004f), Mathf.clamp(1f - high / 320f) * 0.8f);
         Draw.z(z);
-        //parked ships stand below the units; whatever is in the air is drawn over them
+        //all 3D cargo ships draw above the petronio markers and their labels
         boolean parked = landing && flight.fin >= 1f;
         (parked ? standing : flights).add(flight);
-        if((parked ? standing : flights).size == 1) Draw.draw(parked ? Layer.groundUnit - 1f : Layer.flyingUnit + 2f, parked ? () -> render(standing) : () -> render(SectorFlight.flights));
+        if((parked ? standing : flights).size == 1) Draw.draw(Layer.flyingUnit + 2f, parked ? () -> render(standing) : () -> render(SectorFlight.flights));
     }
 
     /** Height over the map in world units. */

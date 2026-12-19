@@ -6,6 +6,7 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.noise.*;
 import orbital.content.*;
+import orbital.engine.world.OreReserves;
 import orbital.game.*;
 import orbital.maps.generators.*;
 import orbital.type.*;
@@ -206,8 +207,7 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
 
                 Tile tile = tiles.getn(x, y);
                 if(tile.floor() == background || tile.floor() == Blocks.empty || tile.floor() == Blocks.space || tile.block().solid) continue;
-                tile.setOverlay(ore);
-                tile.extraData = reserve;
+                OreReserves.setReserve(tile, ore, reserve, reserve);
             }
         }
     }
@@ -252,8 +252,8 @@ public class AsteroidGenerator extends BlankPlanetGenerator{
                 }
 
                 if(!hasOre && first != null){
-                    first.setOverlay(petronioFor(first.floor()));
-                    first.extraData = OreTier.lowerBound(3);
+                    int reserve = OreTier.lowerBound(3);
+                    OreReserves.setReserve(first, petronioFor(first.floor()), reserve, reserve);
                 }
             }
         }

@@ -151,10 +151,11 @@ public class OverlayRenderer{
             Draw.reset();
         }
 
-        //draw config selected block
+        //draw config selected block with a pulsing frame so the fixed popup still points at it
         if(input.config.isShown()){
             Building tile = input.config.getSelected();
             tile.drawConfigure();
+            Drawf.select(tile.x, tile.y, tile.block.size * tilesize / 2f + 4f + Mathf.absin(Time.time, 4f, 2f), Pal.accent);
         }
 
         if(!player.dead()) input.drawTop();

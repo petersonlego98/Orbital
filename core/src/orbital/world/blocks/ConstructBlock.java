@@ -550,6 +550,9 @@ public class ConstructBlock extends Block{
             if(previous == null) previous = Blocks.air;
             if(current == null) current = Blocks.air;
 
+            //the site survives a reload as an unfinished construction; a deconstruction keeps
+            //previous == current, so this restores the flag without reviving finished builds
+            wasConstructing = current != Blocks.air && previous != current;
             buildCost = current.buildTime * state.rules.buildCostMultiplier;
         }
     }

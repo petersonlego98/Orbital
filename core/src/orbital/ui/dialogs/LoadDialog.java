@@ -57,11 +57,11 @@ public class LoadDialog extends BaseDialog{
         rebuild();
 
         Table search = new Table();
-        search.image(Icon.zoom);
+        search.image(Icon.zoom).size(DesktopLayout.s(20f));
         searchField = search.field("", t -> {
             searchString = t.length() > 0 ? t.toLowerCase() : null;
             rebuild();
-        }).maxTextLength(50).growX().get();
+        }).maxTextLength(50).growX().minHeight(DesktopLayout.s(34f)).get();
         searchField.setMessageText("@save.search");
         for(Gamemode mode : Gamemode.all){
             TextureRegionDrawable icon = Vars.ui.getIcon("mode" + Strings.capitalize(mode.name()));
@@ -70,7 +70,7 @@ public class LoadDialog extends BaseDialog{
                 search.button(sandbox ? Icon.terrain : icon, Styles.emptyTogglei, () -> {
                     if(!hidden.addUnique(mode)) hidden.remove(mode);
                     rebuild();
-                }).size(60f).padLeft(-12f).checked(b -> !hidden.contains(mode)).tooltip("@mode." + mode.name() + ".name");
+                }).size(DesktopLayout.s(60f)).padLeft(-12f).checked(b -> !hidden.contains(mode)).tooltip("@mode." + mode.name() + ".name");
             }
         }
 
@@ -85,14 +85,15 @@ public class LoadDialog extends BaseDialog{
     public void rebuild(){
 
         slots.clear();
-        slots.marginRight(24).marginLeft(20f);
+        slots.marginRight(DesktopLayout.s(24f)).marginLeft(DesktopLayout.s(20f));
 
         Time.runTask(2f, () -> Core.scene.setScrollFocus(pane));
 
         Seq<SaveSlot> array = control.saves.getSaveSlots();
         array.sort((slot, other) -> -Long.compare(slot.getTimestamp(), other.getTimestamp()));
 
-        int cols = Math.max((int)(Core.graphics.getWidth() / Scl.scl(470)), 1);
+        float u = DesktopLayout.scale();
+        int cols = DesktopLayout.active() ? 2 : Math.max((int)(Core.graphics.getWidth() / Scl.scl(470)), 1);
         int i = 0;
         boolean any = false;
 
@@ -112,11 +113,11 @@ public class LoadDialog extends BaseDialog{
             button.defaults().left();
 
             button.table(title -> {
-                title.add("[accent]" + slot.getName()).left().growX().width(230f).wrap();
+                title.add("[accent]" + slot.getName()).left().growX().width(DesktopLayout.s(230f)).wrap();
 
                 title.table(t -> {
                     t.right();
-                    t.defaults().size(40f);
+                    t.defaults().size(DesktopLayout.s(40f));
 
                     t.button(Icon.save, Styles.emptyTogglei, () -> {
                         slot.setAutosave(!slot.isAutosave());
@@ -154,11 +155,11 @@ public class LoadDialog extends BaseDialog{
                     draw.setRegion(new TextureRegion(text));
                 }
                 im.setScaling(Scaling.fit);
-            }).left().size(160f).padRight(6);
+            }).left().size(DesktopLayout.s(160f)).padRight(DesktopLayout.s(6f));
 
             button.table(meta -> {
                 meta.left().top();
-                meta.defaults().padBottom(-2).left().width(280f);
+                meta.defaults().padBottom(-2).left().width(DesktopLayout.s(280f));
                 meta.row();
                 meta.labelWrap(Core.bundle.format("save.map", color + (slot.getMap() == null ? Core.bundle.get("unknown") : slot.getMap().name())));
                 meta.row();
@@ -170,10 +171,11 @@ public class LoadDialog extends BaseDialog{
                 meta.row();
                 meta.labelWrap(color + slot.getDate());
                 meta.row();
-            }).left().growX().width(260f);
+            }).left().growX().width(DesktopLayout.s(260f));
+            DesktopLayout.scaleLabels(button, u);
 
             modifyButton(button, slot);
-            slots.add(button).uniformX().fillX().pad(4).padRight(8f).margin(10f);
+            slots.add(button).uniformX().fillX().pad(DesktopLayout.s(4f)).padRight(DesktopLayout.s(8f)).margin(DesktopLayout.s(10f));
 
             if(++i % cols == 0){
                 slots.row();
