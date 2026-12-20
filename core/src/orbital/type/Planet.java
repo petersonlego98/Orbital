@@ -653,7 +653,8 @@ public class Planet extends UnlockableContent{
 
         shader.bind();
         shader.setUniformMatrix4("u_proj", cam.combined.val);
-        shader.setUniformMatrix4("u_trans", getTransform(mat).val);
+        // The sector batch and the grid share the same planet transform.
+        shader.setUniformMatrix4("u_trans", mat.val);
         shader.apply();
         mesh.render(shader, Gl.lines);
     }

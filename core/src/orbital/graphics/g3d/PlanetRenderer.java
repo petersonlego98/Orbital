@@ -45,6 +45,9 @@ public class PlanetRenderer implements Disposable{
 
     /** Render the entire planet scene to the screen. */
     public void render(PlanetParams params){
+        var probe = orbital.diagnostics.StabilityProbe.active;
+        boolean measure = probe != null && params.drawUi && probe.mapEnd == 0;
+        long start = measure ? System.nanoTime() : 0;
         Draw.flush();
         Gl.clear(Gl.depthBufferBit);
         Gl.enable(Gl.depthTest);
@@ -109,12 +112,16 @@ public class PlanetRenderer implements Disposable{
         Events.fire(Trigger.universeDraw);
 
         Planet solarSystem = params.planet.solarSystem;
+        if(measure) probe.mapStart = System.nanoTime() - start;
         if(params.previewDestination != null) solarSystem = params.previewDestination;
         renderPlanet(solarSystem, params);
+        if(measure) probe.mapOpaque = System.nanoTime() - start;
         renderTransparent(solarSystem, params);
+        if(measure) probe.mapAir = System.nanoTime() - start;
 
         //only the star map has a portal to click; menu and in-game backgrounds do not
         if(params.drawUi) StarPortal.draw(this, params);
+        if(measure) probe.mapPortal = System.nanoTime() - start;
 
         //TODO: will draw under icons and look bad. maybe limit arcs based on facing dot product
         if(params.renderer != null){
@@ -133,6 +140,7 @@ public class PlanetRenderer implements Disposable{
         if(params.renderer != null){
             params.renderer.renderProjections(params.planet);
         }
+        if(measure) probe.mapEnd = System.nanoTime() - start;
 
         Gl.disable(Gl.cullFace);
         Gl.disable(Gl.depthTest);
@@ -156,34 +164,46 @@ public class PlanetRenderer implements Disposable{
     }
 
     public void renderTransparent(Planet planet, PlanetParams params){
+        renderTransparent(planet, params, params.drawsAir());
+    }
+
+    private void renderTransparent(Planet planet, PlanetParams params, boolean air){
         if(!params.draws(planet)) return;
 
-        planet.drawClouds(params, cam.combined, planet.getTransform(mat));
-        if(planet.mesh instanceof WorldMesh world && cam.frustum.containsSphere(planet.position, planet.clipRadius)){
+        var probe = orbital.diagnostics.StabilityProbe.active;
+        boolean timed = probe != null && params.drawUi && probe.mapEnd == 0;
+        long mark = timed ? System.nanoTime() : 0;
+        boolean visible = cam.frustum.containsSphere(planet.position, planet.clipRadius);
+        if(planet.cloudMesh != null) planet.drawClouds(params, cam.combined, planet.getTransform(mat));
+        if(visible && air && planet.mesh instanceof WorldMesh world){
             world.renderClouds(params, cam.combined);
         }
 
+        if(timed){ long now = System.nanoTime(); probe.mapClouds += now - mark; mark = now; }
         if(planet.hasGrid() && planet == params.planet && params.drawUi && params.freightFocus == null){
             renderSectors(planet, params);
         }
 
-        if(cam.frustum.containsSphere(planet.position, planet.clipRadius) && planet.parent != null && planet.hasAtmosphere && params.drawsAir()){
+        if(timed){ long now = System.nanoTime(); probe.mapGrid += now - mark; mark = now; }
+        if(visible && air && planet.parent != null && planet.hasAtmosphere){
             planet.drawAtmosphere(atmosphere, cam);
         }
 
-        if(planet.corona && cam.frustum.containsSphere(planet.position, planet.clipRadius)){
+        if(planet.corona && visible){
             planet.drawAtmosphere(atmosphere, cam);
         }
 
-        if(params.drawsAir()) BodyEffects.draw(cam, planet);
+        if(timed){ long now = System.nanoTime(); probe.mapAtmosphere += now - mark; mark = now; }
+        if(air) BodyEffects.draw(cam, planet);
+        if(timed) probe.mapEffects += System.nanoTime() - mark;
 
         for(Planet child : planet.children){
-            renderTransparent(child, params);
+            renderTransparent(child, params, air);
         }
 
         batch.proj(cam.combined);
 
-        if(planet instanceof orbital.content.ExpeditionWorld body && body.rings && cam.frustum.containsSphere(body.position, body.clipRadius)){
+        if(planet instanceof orbital.content.ExpeditionWorld body && body.rings && visible){
             AtlasRings.draw(cam.combined, body);
         }
         if(params.drawUi){

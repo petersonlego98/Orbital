@@ -4,6 +4,22 @@ package orbital.diagnostics;
 public final class StabilityProbe{
     public static StabilityProbe active;
     public final Timing frames = new Timing(), scan = new Timing(), transition = new Timing(), scene = new Timing();
+    public final long[] prepTimes = new long[7];
+    public int prepSteps;
+    public long prepMax;
+    public boolean coronaDecoded;
+    public long mapClouds, mapGrid, mapAtmosphere, mapEffects;
+    public long mapRequest, firstDetail;
+    public int previewFrames;
+
+    public static void mapDetail(boolean detailed){
+        var p = active;
+        if(p == null || p.mapRequest == 0 || p.firstDetail != 0) return;
+        if(detailed) p.firstDetail = System.nanoTime() - p.mapRequest;
+        else p.previewFrames++;
+    }
+
+    public long mapOpen, mapStart, mapOpaque, mapAir, mapPortal, mapEnd, models, ground, fx;
     public int sectors, pending, opened, released;
 
     /** Fixed memory, 0.1 ms buckets up to 1 second. Max and budget counters remain exact. */

@@ -52,6 +52,15 @@ public final class FunnelTracker{
         Log.warn("Local funnel unavailable: @", e);
     }
 
+    public static void delivery(Sector from, Sector to, String route){
+        if(funnel == null || !Core.settings.getBool(preference, false)) return;
+        try{
+            funnel.delivery(from, to, route, System.currentTimeMillis());
+        }catch(Exception e){
+            disable(e);
+        }
+    }
+
     public static boolean recorded(FunnelEvent event){
         return funnel != null && Core.settings.getBool(preference, false) && funnel.recorded(event);
     }

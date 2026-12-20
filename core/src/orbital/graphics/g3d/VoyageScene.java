@@ -96,8 +96,12 @@ public class VoyageScene{
         boolean transition = lastPhase != phase;
         if(fx == null){
             fx = new Fx3D();
-            if(probe != null) probe.opened++;
+            if(probe != null){
+                probe.opened++;
+                probe.fx = System.nanoTime() - started;
+            }
             for(String name : new String[]{"cargo", "pad", "depot"}) Models3D.voyage(name);
+            if(probe != null) probe.models = System.nanoTime() - started - probe.fx;
         }
         //the light quality is the same choice the player made for the battle in space
         boolean rich = !Core.settings.getBool(SpaceBattleRenderer.lightKey, false);
@@ -163,7 +167,10 @@ public class VoyageScene{
     private void surface(Planet world, boolean landing, float t, float delta, int width, int height){
         if(ground == null || ground.world != world){
             if(ground != null) ground.dispose();
+            var probe = orbital.diagnostics.StabilityProbe.active;
+            long before = probe == null ? 0 : System.nanoTime();
             ground = new VoyageGround(world);
+            if(probe != null && probe.ground == 0) probe.ground = System.nanoTime() - before;
         }
         float y = altitude(landing, t), high = y / ceiling;
         float deckTop = -Models3D.voyage("pad").extent.y * padSize + padSize * 0.062f + padPlane();

@@ -25,6 +25,10 @@ final class WorldRelief implements LunarGeometry.Surface{
         this.rock = rock;
     }
 
+    WorldRelief copy(){
+        return new WorldRelief(seed, biome, rock, frequency, feature, coast);
+    }
+
     @Override public void sample(float x, float y, float z, float radius, float[] data, int i){
         float h = 0f, land = 0.5f, folds = 0.5f;
         if(biome != null && biome != WorldBiome.storm){

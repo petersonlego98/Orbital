@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string] $Serial,
     [ValidateRange(1,30)][int] $Cycles = 1,
+    [switch] $Immediate,
     [string] $Adb = 'adb'
 )
 $ErrorActionPreference = 'Stop'
@@ -19,9 +20,11 @@ $folder = New-Item -ItemType Directory -Path "$dir/run-$(Get-Date -Format yyyyMM
 $log = Join-Path $folder.FullName 'stability.log'
 Write-Output $log
 Invoke-StabilityAdb shell 'getprop ro.product.model; getprop ro.build.version.release; getprop ro.product.cpu.abi; wm size; dumpsys battery' | Set-Content "$folder/device.txt"
-Invoke-StabilityAdb install --streaming "$apk/android-debug.apk"
+$mode = if([int](Invoke-StabilityAdb shell getprop ro.build.version.sdk) -le 28){ '--no-streaming' }else{ '--streaming' }
+$installed = Invoke-StabilityAdb install $mode "$apk/android-debug.apk"
+if(!($installed -match '^Success')){ throw "Install failed: $installed" }
 try{
-    Invoke-StabilityAdb shell am start -W -n "$pkg/orbital.android.AndroidLauncher" --ei cycles $Cycles | Tee-Object "$folder/start.txt"
+    Invoke-StabilityAdb shell am start -W -n "$pkg/orbital.android.AndroidLauncher" --ei cycles $Cycles --ez immediate $Immediate.IsPresent.ToString().ToLowerInvariant() | Tee-Object "$folder/start.txt"
     $appProcess = (Invoke-StabilityAdb shell pidof $pkg).Trim()
     $limit = (Get-Date).AddSeconds(120 + 115 * $Cycles)
     $dismissed = $false

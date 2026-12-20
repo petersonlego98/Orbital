@@ -261,6 +261,16 @@ public class DesktopLauncher extends ClientLauncher{
 
     public DesktopLauncher(String[] args){
         this.args = args;
+        //Battle room deep link / URL from the command line (orbital://battle/CODE, HTTPS App Link or --mp-link=...)
+        for(String arg : args){
+            if(arg == null) continue;
+            String raw = arg.startsWith("--mp-link=") ? arg.substring("--mp-link=".length()) : arg;
+            String code = orbital.game.multiplayer.InviteLink.parse(raw);
+            if(!code.isEmpty()){
+                runOnClientLoad(() -> Core.app.post(() -> orbital.game.multiplayer.MpDeepLinks.openJoin(code)));
+                break;
+            }
+        }
 
         //The windowed Vulkan check needs the SDL window, which exists by the time the client
         //finishes loading; runOnClientLoad defers it until then.

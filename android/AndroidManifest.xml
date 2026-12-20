@@ -44,12 +44,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
 
-            <!-- orbital://host:port server join links -->
+            <!-- orbital://host:port server join links and orbital://battle/CODE room links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="orbital"/>
+            </intent-filter>
+
+            <!-- HTTPS App Link ready structure for battle room room links (configure the domain in MpConfig/link) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="orbital.game" android:pathPrefix="/battle"/>
             </intent-filter>
 
             <!-- Mod zip import -->

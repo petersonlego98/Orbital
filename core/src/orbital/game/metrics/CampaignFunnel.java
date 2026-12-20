@@ -7,6 +7,7 @@ import java.util.Properties;
 /** One local observation window. No campaign state is needed to classify events. */
 public final class CampaignFunnel{
     private final FunnelStore store;
+    private final DeliverySequence deliveries = new DeliverySequence();
     private final Properties data;
     private final java.util.EnumSet<FunnelEvent> observed = java.util.EnumSet.noneOf(FunnelEvent.class);
     private static final long dayMillis = 86_400_000L;
@@ -22,6 +23,8 @@ public final class CampaignFunnel{
             data.setProperty("startUtcDay", Long.toString(today));
             data.setProperty("cohort", existing ? "existing" : "new");
         }
+        if(!data.containsKey("D0")) data.setProperty("reviewStart", Long.toString(now));
+        else once("reviewStart", now);
         long day = today - Long.parseLong(data.getProperty("startUtcDay"));
         if(day >= 0 && day <= 30) once("D" + day, now);
     }
@@ -31,6 +34,7 @@ public final class CampaignFunnel{
         if(!observed.add(event)) return;
         if(event == FunnelEvent.restored){
             if("restored".equals(data.getProperty("cohort"))) return;
+            deliveries.clear();
             observed.clear();
             observed.add(event);
             data.setProperty("cohort", "restored");
@@ -42,6 +46,10 @@ public final class CampaignFunnel{
         if(data.containsKey(key)) return;
         data.setProperty(key, Long.toString(now));
         store.write(data);
+    }
+
+    public void delivery(orbital.type.Sector from, orbital.type.Sector to, String route, long now) throws IOException{
+        if(deliveries.repeat(from, to, route)) record(FunnelEvent.routeRepeated, now);
     }
 
     public boolean recorded(FunnelEvent event){

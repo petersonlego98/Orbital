@@ -125,5 +125,6 @@ public final class FreightNetwork{
         FreightRecovery.close(from);
         if(to.isBeingPlayed()) FreightEffects.play(state.rules.defaultTeam.core(), true);
         Events.fire(EventType.FunnelEvent.delivered);
+        orbital.game.metrics.FunnelTracker.delivery(from, to, trip.route);
     }
 }

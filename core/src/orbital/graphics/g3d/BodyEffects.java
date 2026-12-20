@@ -57,10 +57,7 @@ final class BodyEffects{
         fade = star || hole ? 1f : Mathf.clamp((size - 0.07f) * 14f);
         if(fade <= 0f || !cam.frustum.containsSphere(body.position, body.radius * (hole ? 5f : 2.7f))) return;
 
-        if(fx == null){
-            fx = new Fx3D();
-            corona = new Shader(Core.files.internal("shaders/starcorona.vert"), Core.files.internal("shaders/starcorona.frag"));
-        }
+        if(fx == null) fx = new Fx3D();
         time = WorldMesh.seconds();
         radius = body.radius;
         seed = body.name.hashCode();
@@ -307,6 +304,8 @@ final class BodyEffects{
     }
 
     private static void star(Color color, boolean detail){
+        if(corona == null) corona = new Shader(Core.files.internal("shaders/starcorona.vert"), Core.files.internal("shaders/starcorona.frag"));
+        ScenePreparation.prepareCorona();
         corona.bind();
         corona.setUniformf("u_color", color.r, color.g, color.b);
         corona.setUniformf("u_seed", random(1, 1f));

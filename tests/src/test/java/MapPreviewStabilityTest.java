@@ -10,6 +10,34 @@ class MapPreviewStabilityTest{
         ApplicationTests.launchApplication(false);
     }
 
+    @Test void earlyRockDecodeIsSharedAndReleasedOnCampaignExit(){
+        var previous = mainExecutor;
+        var queue = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.SECONDS, queue){
+            @Override public void execute(Runnable work){
+                queue.add(work);
+            }
+        };
+        try{
+            mainExecutor = pool;
+            orbital.graphics.g3d.ScenePreparation.clear();
+            orbital.graphics.g3d.ScenePreparation.update(orbital.content.Planets.lumen);
+            orbital.graphics.g3d.ScenePreparation.update(orbital.content.Planets.qatia);
+            assertEquals(1, queue.size());
+            orbital.graphics.g3d.ScenePreparation.update(null);
+            queue.remove().run();
+            orbital.graphics.g3d.ScenePreparation.update(orbital.content.Planets.lumen);
+            assertEquals(1, queue.size());
+            queue.remove().run();
+            orbital.graphics.g3d.ScenePreparation.update(null);
+            assertTrue(queue.isEmpty());
+        }finally{
+            orbital.graphics.g3d.ScenePreparation.clear();
+            mainExecutor = previous;
+            pool.shutdownNow();
+        }
+    }
+
     @Test void canPreviewEveryBundledMapWithoutReplacingTheWorld(){
         Fi folder = new Fi("maps");
         var files = folder.findAll(f -> f.extEquals("msav"));

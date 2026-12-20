@@ -1,5 +1,5 @@
 gradle.beforeProject { p ->
- if(p.name in ['core','annotations']) p.layout.buildDirectory.set(p.file('build-stability-p9'))
+ if(p.name in ['core','annotations']) p.layout.buildDirectory.set(p.file(p.hasProperty('coldScenes') ? 'build-stability-p9-cold-scenes' : 'build-stability-p9'))
  if(p.name == 'android'){
   p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build/preview-p10' : 'build-stability-p9'))
   p.pluginManager.withPlugin('com.android.application'){
@@ -17,9 +17,10 @@ gradle.beforeProject { p ->
 }
 
 gradle.beforeProject { p ->
- if(p.name == 'desktop') p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9'))
+ def testDir = p.hasProperty('coldScenes') ? 'build-stability-p9/cold-scenes' : p.hasProperty('week13') ? 'build-founder-p10/week13' : (p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9')
+ if(p.name == 'desktop') p.layout.buildDirectory.set(p.file(testDir))
  if(p.name == 'tests'){
-  p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9'))
+  p.layout.buildDirectory.set(p.file(testDir))
   if(p.hasProperty('founderProbe')){
    p.tasks.withType(Test).configureEach {
     binaryResultsDirectory.set(p.layout.buildDirectory.dir('billing-results/binary'))
@@ -31,6 +32,6 @@ gradle.beforeProject { p ->
 }
 gradle.projectsEvaluated {
  gradle.rootProject.project(':tests').tasks.test {
-  include '**/VoyageGeometryTest.class','**/MapPreviewStabilityTest.class','**/StabilityProbeTest.class','**/LocalContractTest.class','**/EvolutionBatchTest.class','**/KriosAccessTest.class','**/PlanetDrillTest.class','**/OfflineProgressionTest.class','**/OfflineStorageTest.class','**/FreightRecoveryTest.class','**/CampaignTutorialTest.class','**/CampaignFunnelTest.class','**/QuatiaMilestonesTest.class','**/ColonyNetworkTest.class','**/CampaignCloudTest.class','**/FreightTripTest.class','**/GlobalInventoryTest.class','**/BuildingLevelSystemTest.class'
+  include '**/ScenePreparationTest.class','**/WorldReliefTest.class','**/LunarGeometryTest.class','**/VoyageGeometryTest.class','**/MapPreviewStabilityTest.class','**/StabilityProbeTest.class','**/LocalContractTest.class','**/EvolutionBatchTest.class','**/KriosAccessTest.class','**/PlanetDrillTest.class','**/OfflineProgressionTest.class','**/OfflineStorageTest.class','**/FreightRecoveryTest.class','**/CampaignTutorialTest.class','**/CampaignFunnelTest.class','**/QuatiaMilestonesTest.class','**/ColonyNetworkTest.class','**/CampaignCloudTest.class','**/FreightTripTest.class','**/GlobalInventoryTest.class','**/BuildingLevelSystemTest.class'
  }
 }

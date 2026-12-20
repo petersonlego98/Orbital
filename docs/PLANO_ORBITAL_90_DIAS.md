@@ -131,7 +131,7 @@ Na referência de 30 minutos, a varredura de 3.453 setores levou em média 0,155
 | Viagens | 59,90 | 19,0 ms | 190,25 ms | 34.143 | 17 | 1 |
 
 - [x] Repetir o ensaio prolongado com as correções finais.
-- [ ] Investigar pausas de primeiro uso, principalmente no mapa e na primeira viagem.
+- [x] Investigar pausas de primeiro uso no mapa e na primeira viagem. Ver medições e limites na semana 13.
 
 ### Semana 2 · P0 · Primeiros dez minutos
 
@@ -321,19 +321,125 @@ O relógio é local. Uma hora anterior ao aceite impede entregas e um vencimento
 - [ ] Validar interesse com jogadores e concluir os critérios P0. Para o pacote permanente, usar produto único sem assinatura. Manter a venda desativada.
 - [x] Incluir [Billing 9.2.1](https://developer.android.com/google/play/billing/release-notes) apenas no debug com `-PfounderProbe`. O [cliente Android](../tests/adb/founder/billing/FounderBilling.java) consulta compras ao abrir, retomar ou restaurar. O catálogo fornece preço e oferta. A compra exige ação manual e sessão autorizada. O aplicativo não concede benefícios nem consome o produto.
 - [x] Preparar a [função de teste](../supabase/functions/founder-test/index.ts) com autenticação por ID token do Google, lista de contas de teste permitidas e credenciais do Android Publisher exclusivas do servidor. A conta vinculada ao pedido deriva do identificador autenticado. O pacote fixo é `com.orbital.peterson.foundertest` e o produto único de teste adotado é `founder_test`. A consulta de propriedade local do servidor impede uma segunda compra quando existe concessão sem recibo disponível para revalidação.
-- [ ] Confirmar pacote, cadastrar produto, configurar [testadores de licença](https://developer.android.com/google/play/billing/test) e credenciais. Validar confirmação e reenvio em sandbox. Adicionar reconciliação de reembolsos por notificação do Google Play e repetição automática no servidor. Hoje uma nova consulta do recibo repete a confirmação.
+- [ ] Confirmar pacote, cadastrar produto, configurar [testadores de licença](https://developer.android.com/google/play/billing/test) e credenciais. Validar confirmação e reenvio em sandbox.
+- [x] Implementar [notificações de teste](../supabase/functions/founder-notifications/handler.mjs) para compra, cancelamento e reembolso. O servidor consulta o Android Publisher novamente e solicita reentrega pelo Pub/Sub quando a confirmação falha ou o cancelamento ainda não aparece. Cinco testes locais em Node passaram, incluindo simulações de mensagens duplicadas, atrasadas e de origem não autorizada com banco PGlite.
+- [ ] Configurar push autenticado, tentativas e fila de mensagens não processadas em ambiente remoto. Validar com uma compra licenciada e um reembolso real de teste.
 - [ ] Aplicar a migração apenas em ambiente de teste autorizado e validar o ciclo real de compra e recuperação com saves restaurados e dois aparelhos.
 
 - [x] Consultar o inventário pelo SDK no ADB e verificar o bloqueio da compra quando o catálogo falha. A consulta retornou `inventory=0` (código de sucesso, não uma quantidade de compras). A captura `android/build/preview-p10/billing.png` mostra o botão desativado.
+- [x] Repetir em 19/12/2026 no ADB autorizado `192.168.4.8:5556`. No Android 9 o executor passou a transferir o APK antes de instalar. O Google Play respondeu `inventory=0` e `catalog=0 found=0`, com [PRODUCT_NOT_FOUND (3)](https://developer.android.com/reference/com/android/billingclient/api/UnfetchedProduct.StatusCode) para `founder_test`. Conferir cadastro e disponibilidade do produto para o pacote `com.orbital.peterson.foundertest` e para a conta licenciada. O pacote do aplicativo principal é diferente.
 - [ ] Obter `catalog=0` com `found=1`, conferir oferta e preço localizado. Em 18/12/2026 as três consultas do ensaio final retornaram [SERVICE_UNAVAILABLE (2)](https://developer.android.com/google/play/billing/errors), inclusive após 1,5 s e 3 s de espera. O código não identifica a causa nem confirma a existência do produto. Permanecem pendentes compra licenciada, validação remota, confirmação, reembolso e restauração reais.
 
 A primeira compilação pode usar `Build-Founder.ps1 -Online` para baixar as dependências. O executor automatizado não envia credenciais nem inicia checkout. Para um ensaio autorizado com conta licenciada, consultar o [roteiro de teste](../tests/adb/founder/README.md).
 
+#### Retomar a configuração do Supabase · pendente em 19/12/2026
+
+O Firefox estava aberto no Supabase. O controle do computador encerrou a sessão porque não conseguiu aplicar a política de URLs nesse navegador. O projeto não foi confirmado e nenhuma configuração remota foi alterada nessa tentativa.
+
+1. [ ] Abrir o painel autenticado em navegador compatível, por exemplo Chrome ou Edge. Confirmar a organização, a referência e o ambiente de teste do Orbital antes de gravar. Não usar o projeto de produção.
+2. [ ] Conferir o histórico de migrações. Se ainda faltar, aplicar [a migração de recibos](../supabase/migrations/20261218000000_founder_test.sql). Verificar que clientes comuns não acessam a tabela nem executam as funções de concessão.
+3. [ ] Seguir o [roteiro do Fundador](../tests/adb/founder/README.md) para configurar segredos somente no servidor, publicar `founder-test` e `founder-notifications` e vincular o push autenticado. Não registrar valores de segredos no plano.
+4. [ ] Confirmar rejeição de chamadas sem autorização e resposta 204 ao diagnóstico autenticado sem alteração de recibos. Registrar data, ambiente e resultados. A disponibilidade de `founder_test` no Play Console continua sendo uma pendência separada.
+
 ### Semana 13 · Revisão
 
+- [x] Preparar a [comparação local de D1, D7 e D30](../tools/review_retention.py) e testar os limites de idade, dias ausentes, restauração, datas inválidas e duplicidade. Nove testes da revisão passaram com dados sintéticos em 19/12/2026.
+- [x] Ampliar o [relatório de marcos](../tools/review_milestones.py) para D0, D1, D7 e D30 completos, com contagens por grupo, período, versão e origem. Medir por instalação a primeira entrega, automação, conclusão do guia, bloqueio de frete, repetição de rota, aceite, conclusão e resgate de contratos, prévia e interesse.
 - [ ] Comparar coortes da mesma idade. Para D30, incluir somente instalações com 30 dias completos de observação.
 - [ ] Revisar relatos de perdas, estabilidade, repetição de rotas, conclusão dos contratos, prévias e conversão, quando disponível.
-- [ ] Decidir entre corrigir a experiência, ampliar contratos ou liberar o primeiro produto. Registrar justificativa e evidências.
+- [x] Validar a coleta técnica e a persistência no Android e conferir a saída pelo analisador. O relatório inclui uma seção de conferência mesmo durante D0. Os totais dessa seção não são taxas.
+- [x] Registrar uma recomendação provisória com as evidências disponíveis.
+- [ ] Reavaliar a decisão de produto com coortes reais, relatos de jogadores e o ciclo de pagamento validado.
+
+**Recomendação em 19/12/2026** — Priorizar a experiência inicial e manter a loja em teste. Investigar as pausas de primeiro uso antes de ampliar contratos. Os ensaios controlados confirmam o funcionamento dos marcos, mas ainda não mostram demanda ou abandono entre jogadores.
+
+| Tema | Evidência disponível | O que falta |
+|---|---|---|
+| Perdas e estabilidade | No cenário da semana 13 os saldos bateram e a segunda tentativa de resgate foi recusada. No ensaio de 30 minutos da prioridade 9 houve duas pausas de pelo menos 100 ms, no mapa e na primeira viagem. | Reunir relatos de perdas e medir sessões reais, inclusive em ARM64. |
+| Rotas e contratos | Duas entregas consecutivas e um contrato concluído no mesmo cenário de teste. | Comparar instalações elegíveis da mesma idade com uso espontâneo. |
+| Prévia e conversão | O roteiro acionou o botão de interesse. Na prioridade 10 o catálogo retornou produto ausente. | Medir interesse espontâneo e validar recibos, reembolso e restauração antes de considerar venda. |
+
+#### Pausas na primeira abertura do mapa e na primeira viagem
+
+No cenário da prioridade 9 em Lúmen, o diálogo abriu em 4,71 ms na referência. O primeiro desenho dos corpos levou 54,73 ms e a passagem transparente, incluindo atmosfera, grade e efeitos, levou 34,36 ms. O portal não apareceu nesse recorte. Na viagem, a carga inicial dos modelos levou 35,73 ms e a criação do terreno, 32,89 ms. Esses tempos de CPU são partes do intervalo entre quadros.
+
+[ScenePreparation](../core/src/orbital/graphics/g3d/ScenePreparation.java) começa após 750 ms no planeta da campanha. Calcula a geometria da lua ou do planeta e o relevo de partida em segundo plano com dados separados. O desenho aproveita o resultado se ele já estiver pronto e corresponder à malha atual. Se o mapa interativo abrir antes desse prazo, [CampaignGeometry](../core/src/orbital/graphics/g3d/CampaignGeometry.java) antecipa o cálculo para a malha atual. O mapa usa a malha leve até o resultado ficar pronto, sem aguardar a tarefa na thread gráfica. Uma troca de planeta descarta o resultado anterior. Outras malhas e falhas do executor mantêm o caminho direto. A thread gráfica distribui as texturas, modelos e shaders em sete etapas separadas por pelo menos 200 ms.
+
+A primeira versão reduziu os picos do mapa e da viagem, mas uma etapa de preparação durante a fábrica atingiu 100,72 ms. Na repetição, atingiu 15,46 ms. [DetailPreparation](../core/src/orbital/graphics/g3d/DetailPreparation.java) passou a decodificar uma imagem de detalhe por vez em segundo plano. A criação das texturas continua na thread gráfica. Os registros `stepsUs` listam, em microssegundos, os envios de rocha e metal, o shader de superfície, os modelos de carga, plataforma e depósito e o shader de terreno.
+
+Para reproduzir, executar [Build-Stability.ps1](../tests/adb/stability/Build-Stability.ps1) e [Run-Stability.ps1](../tests/adb/stability/Run-Stability.ps1) com `-Serial 192.168.4.8:5556 -Adb D:/Android/Sdk/platform-tools/adb.exe -Cycles 1`. Reinstalar pelo executor a cada ensaio para reiniciar o processo. Passar os arquivos `stability.log` ao [comparador](../tests/adb/stability/cold_scenes.py), primeiro a referência e depois as repetições da mesma versão. Os valores são máximos por janela, em milissegundos. A fábrica dura 22 s, o mapa 15 s e cada viagem 21 s.
+
+**Resultado de 20/12/2026** — Android 9 x86_64, 1600 × 900, ADB `192.168.4.8:5556`. Uma referência e três execuções finais com reinstalação, mesma sequência e verificação de saldos. Cada execução final durou 100 s. Os nove fretes terminaram com abertura e liberação das cenas. Nenhuma das 15 janelas finais apresentou pausas de 100 ms ou mais.
+
+| Execução | Fábrica (ms) | Mapa (ms) | Primeira viagem (ms) | Maior etapa de preparação (ms) |
+|---|---:|---:|---:|---:|
+| Referência 20261219-212406 | 197,70 | 103,61 | 116,51 | — |
+| 20261220-104802 | 75,61 | 41,88 | 33,05 | 17,15 |
+| 20261220-105011 | 74,93 | 40,22 | 34,22 | 23,96 |
+| 20261220-105219 | 76,53 | 43,77 | 30,27 | 15,01 |
+| Mediana final | 75,61 | 41,88 | 33,05 | 17,15 |
+
+O pico mediano caiu cerca de 60% no mapa e 72% na primeira viagem frente à única referência. O desenho do mapa ainda passou do orçamento de 33,33 ms. A maior etapa de preparação nas três repetições foi o modelo de carga. As medições incluem variação do sistema e de caches do dispositivo. O tempo entre atualizações não mede a apresentação física da tela.
+
+- [x] Validar o primeiro acesso ao mapa a partir da campanha em Lúmen, seguido da primeira viagem. Conferir visualmente mapa e lançamento e testar igualdade de geometria na JVM.
+**Abertura imediata em Lúmen** — Acrescentar `-Immediate` ao comando de execução acima. A primeira fase solicita o mapa a partir de 250 ms e invalida o teste se atingir 750 ms ou se alguma etapa de preparação já tiver terminado. Esta variante omite a medição da fábrica e mantém 15 s de mapa e três viagens. O campo `detailMs` mede da solicitação até a seleção da malha completa para desenho, antes do envio à GPU. O campo `previewFrames` conta desenhos leves anteriores. Usar somente registros da mesma variante no comparador.
+
+- [x] Medir e corrigir a abertura imediata da campanha em Lúmen no ADB `192.168.4.8:5556` em 20/12/2026. Na compilação isolada, a saída de core e annotations fica em `build-stability-p9-cold-scenes` para preservar a profundidade de diretórios esperada pelo gerador de recursos. Passaram 92 testes JVM em 21 suítes, incluindo pedido único, consumo, descarte e executor indisponível.
+
+| Execução | Pedido (ms) | Pico do mapa (ms) | Pico da primeira viagem (ms) | Detalhe (ms) | Quadros leves |
+|---|---:|---:|---:|---:|---:|
+| Referência 110032 | 255 | 78,54 | 34,00 | — | — |
+| 111634 | 251 | 57,13 | 31,19 | 90,20 | 3 |
+| 111815 | 253 | 59,68 | 30,71 | 88,60 | 3 |
+| 111957 | 253 | 71,80 | 26,79 | 114,20 | 3 |
+| Mediana após ajuste | 253 | 59,68 | 30,71 | 90,20 | 3 |
+
+A mediana do pico do mapa ficou 24% abaixo da referência única. O primeiro desenho opaco caiu de 39,77 ms para 12,75–17,83 ms. A passagem transparente ainda consumiu 27,96–39,66 ms. O tempo até o detalhe inclui vários quadros e pode superar 100 ms mesmo com o mapa já sendo desenhado. As três reinstalações concluíram os nove fretes.
+
+No controle 112138, após 22 s de fábrica, o detalhe foi selecionado em 15,56 ms sem nenhum quadro leve. Os picos foram 44,66 ms no mapa e 29,47 ms na primeira viagem. Somando os quatro ensaios corrigidos, foram 12 entregas e 17 janelas sem intervalo entre quadros de 100 ms ou mais. O executor removeu o pacote isolado.
+
+#### Atmosfera, grade e efeitos no primeiro quadro
+
+- [x] Separar no registro `layers=1-map` os tempos de nuvens, grade com sobreposições de setor, atmosfera com halos, efeitos e demais operações. São tempos de CPU do primeiro desenho. O pico do mapa mede o maior intervalo entre quadros durante 15 s.
+- [x] Iniciar a decodificação da rocha em segundo plano ao entrar na campanha. A estrela aproveita a imagem pronta sem aguardar a tarefa. Se ela ainda não estiver disponível, o carregamento direto mantém o efeito. O shader da coroa só é criado ao desenhar uma estrela. A criação das texturas permanece na thread gráfica.
+- [x] Reutilizar a transformação dos setores na grade, consultar a opção de atmosfera uma vez por percurso e compartilhar o teste de visibilidade entre nuvens, atmosfera, halo e anéis. Os efeitos mantêm seu próprio raio de visibilidade, inclusive fora do disco do planeta.
+- [x] Compilar o APK isolado e validar 93 testes JVM em 21 suítes, incluindo troca de planeta e saída antes e depois da decodificação. As 209 prévias de mapas foram geradas sem erro.
+
+**20/12/2026 — Lúmen, BlueStacks Android 9 x86_64, ADB `192.168.4.8:5556`.** Uma referência com medição por camada e três reinstalações com a otimização, todas com `-Immediate`. Tempos em milissegundos.
+
+| Execução | Grade | Atmosfera | Efeitos | Passagem transparente | Pico do mapa | Pico da primeira viagem |
+|---|---:|---:|---:|---:|---:|---:|
+| Referência 113147 | 1,25 | 0,69 | 27,35 | 29,92 | 62,05 | 30,99 |
+| 114201 | 0,98 | 0,52 | 18,14 | 20,25 | 45,25 | 34,51 |
+| 114346 | 1,12 | 0,48 | 20,63 | 22,83 | 50,58 | 26,56 |
+| 114534 | 1,44 | 0,68 | 22,11 | 24,87 | 59,32 | 34,55 |
+| Mediana | 1,12 | 0,52 | 20,63 | 22,83 | 50,58 | 34,51 |
+
+Nas três repetições, `coronaDecoded=true` confirmou o uso da imagem decodificada. A passagem transparente caiu 24% e o pico do mapa caiu 18% em relação à referência instrumentada. A maior diferença veio dos efeitos. A grade variou inclusive acima da referência. A mediana do pico da primeira viagem subiu de 30,99 para 34,51 ms na comparação com a referência única. Repetir essa medição antes de atribuir a variação ao ajuste. A captura 114201 mostrou a grade e o destaque de setor em Lúmen e a atmosfera de Quatia ao fundo.
+
+- [x] Controle 114720 após 22 s de fábrica. A textura já estava na GPU, portanto o desenho não precisou consumir a decodificação pendente (`coronaDecoded=false`). A passagem transparente levou 19,18 ms, o pico do mapa foi 37,10 ms e o da primeira viagem foi 32,58 ms. O mapa abriu sem quadros leves. As quatro execuções corrigidas completaram 12 entregas e 17 janelas sem intervalo de 100 ms ou mais. O pacote isolado foi removido.
+
+- [ ] Medir a entrada pelo menu, outros planetas e ARM64 físico. Revisar o custo restante dos efeitos e do modelo de carga se os picos persistirem.
+
+**Como gerar a comparação local**
+
+Preparar um CSV com uma linha por instalação observada continuamente, sem nomes de jogadores. Cada linha indica um código local único, o caminho do relatório relativo ao CSV e o instante até o qual a observação está confirmada. Excluir amostras com interrupção das métricas. O arquivo de eventos sozinho não permite distinguir desativação de ausência de retorno.
+
+```csv
+sample,report,observed_until
+A01,A01/local-funnel.properties,2026-12-19T00:00:00Z
+A02,A02/local-funnel.properties,2026-12-19T00:00:00Z
+```
+
+Na raiz, separar as amostras por versão e origem e executar `python tools/review_retention.py amostras.csv --version 2.0.1 --source interno` com Python 3.10 ou superior. O resultado em Markdown mostra retornos, elegíveis e taxas por grupo. D0 corresponde à ativação das métricas. D30 só entra após o fim do 30º dia UTC seguinte ao D0. Dias incompletos ficam fora do denominador, mesmo com retorno registrado. Se uma restauração posterior apagou a classificação original, o relatório conta a exclusão separadamente. Os dados representam apenas a amostra observada.
+
+**Leitura dos marcos**
+
+O relatório de retenção aceita arquivos anteriores. Para os marcos acumulados, exige `reviewStart` igual a `D0`. Cada linha conta as instalações que atingiram cada marco até o fim do dia indicado, uma vez por grupo. O denominador das taxas de tutorial, automação e entrega é o total elegível da mesma linha. Depois de uma restauração, os marcos do grupo anterior ficam fora da linha restaurada.
+
+Uma repetição exige duas entregas consecutivas bem-sucedidas com a mesma origem, destino e modalidade durante a mesma execução com métricas ativas. A [sequência](../core/src/orbital/game/metrics/DeliverySequence.java) é descartada ao desligar a coleta, mudar para o grupo restaurado ou reiniciar o processo. O arquivo guarda o primeiro horário, sem identificar os setores. Um bloqueio pode ser resolvido depois. Ele não comprova perda.
+
+Os marcos de contrato distinguem aceite, entrega integral da meta e resgate da recompensa. Contam instalações, sem associar os três eventos a uma única oferta. Interesse na prévia não mede conversão paga. Para reproduzir o cenário isolado, compilar com [Build-Founder.ps1](../tests/adb/founder/Build-Founder.ps1) usando `-Review` e executar [Run-Founder.ps1](../tests/adb/founder/Run-Founder.ps1) com `-Review -Serial 192.168.4.8:5556 -Adb D:/Android/Sdk/platform-tools/adb.exe`. O modo de revisão não abre o checkout.
 
 **Critério de saída** — A operação comercial só avança se a compra sobreviver à restauração de campanha e o reprocessamento não duplicar benefícios. Sem essa evidência, manter a loja em teste.
 
@@ -398,6 +504,14 @@ Meta técnica inicial de 30 FPS estáveis em aparelhos intermediários modestos 
 Adiar isometria completa, MMO persistente, comércio livre, leilões, agente autônomo pago, expansão ampla do Battle Royale e grandes catálogos de construções. Para B5–B7, começar com desafios e placares, depois projetos assíncronos validados, deixando alianças e comércio para uma etapa posterior.
 
 ## Histórico
+
+- **20/12/2026 · Semana 13 · Primeira abertura e viagem** — 91 testes em 21 suítes, sem falhas, erros ou testes ignorados. [ScenePreparationTest](../tests/src/test/java/orbital/graphics/g3d/ScenePreparationTest.java) compara geometria da lua, do planeta e da plataforma entre cálculo direto e paralelo. ADB com três execuções finais aprovadas. Imagens verificadas em `android/build/stability-p9/run-20261220-104802/reviewSceneA.png` e `reviewSceneB.png`. Pacote temporário removido.
+
+- **19/12/2026 · Semana 13 · Regressão** — 84 testes JVM em 18 suítes sem falhas, erros ou testes ignorados, incluindo cinco em CampaignFunnelTest. O teste de prévias percorreu os 209 mapas. A execução da revisão usa saída isolada após falha de limpeza do Gradle no módulo desktop. Os nove testes Python passaram com `python -m unittest discover -s tools -p test_review_retention.py`.
+
+- **19/12/2026 · Semana 13 · ADB** — APK isolado 2.0.1-debug no Android 9 x86_64, `192.168.4.8:5556`. [ReviewCheckpoint](../tests/adb/ReviewCheckpoint.java) validou entrega parcial de 100 e complemento de 200 cobres no contrato de abastecimento. Uma recompensa de 75 chumbos e dois fretes de 10 cobres deixaram 680 cobres na origem e 120 no destino. O segundo resgate foi recusado. A reabertura preservou os horários. O relatório de prévia e interesse foi lido em `android/build/preview-p10/review.properties`. A análise gerou `review.md` no mesmo diretório e excluiu a única instalação dos denominadores porque D0 ainda estava aberto. O executor removeu o pacote temporário.
+
+- **19/12/2026 · Prioridade 10 · Segundo alvo e notificações** — Android 9 x86_64, 1600 × 900, Play Store 55.1.11, ADB `192.168.4.8:5556`. Prévia, registro opcional, persistência, inventário e bloqueio do checkout verificados. O catálogo respondeu sem retornar o produto. Nenhuma cobrança ou concessão. APK isolado removido. Os relatórios apontaram 83 testes JVM em 18 suítes sem falhas ou testes ignorados. Cinco testes Node passaram e o Deno validou as duas funções. As mensagens do Pub/Sub e as respostas do Android Publisher foram simuladas nos testes locais. Não houve implantação remota.
 
 - **18/12/2026 · Prioridade 10 · Google Play Billing 9.2.1** — APK de teste em `192.168.4.56:45349`, Android 14 x86_64, Play Store 52.4.41. Prévia, persistência, inventário e bloqueio do botão verificados. Catálogo indisponível nas três tentativas. Nenhuma transação iniciada. Pacote de teste removido após o ensaio. A execução JVM sem cache passou em 83 testes de 18 suítes, sem falhas ou testes ignorados. Três testes Node passaram com PGlite e respostas simuladas, incluindo rejeição de contas e produtos indevidos. O Deno validou os tipos da função, sem implantação no Supabase.
 

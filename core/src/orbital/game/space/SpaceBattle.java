@@ -138,6 +138,18 @@ public class SpaceBattle{
         public float radius, spin;
     }
 
+    /** Another player's Oct in a multiplayer battle, rendered with its own dominant colour. */
+    public static class RemoteOct extends Ship{
+        public RemoteOct(){ super(Kind.oct); }
+        public long playerId;
+        public float shield = maxShield, fuel = maxFuel, sinceHit;
+        public final Seq<Turret> turrets = loadout();
+        public final Vec3 input = new Vec3();
+        public boolean boost;
+        public int color = 0x84f491;
+        public boolean dead;
+    }
+
     /** Solid celestial body of the expanded battlefield, filled in by the renderer's layout. */
     public static class Body{
         public final Vec3 pos = new Vec3();
@@ -150,17 +162,23 @@ public class SpaceBattle{
     }
 
     public final Ship player = new Ship(Kind.oct);
-    public final Seq<Turret> turrets = Seq.with(
+    public final Seq<Turret> turrets = loadout();
+    private static Seq<Turret> loadout(){
+        return Seq.with(
         //the hull's real dorsal slots, see TurretLoadouts
         new Turret(Gun.malign, -29.5f, -10f), new Turret(Gun.foreshadow, 26.25f, 0f),
         new Turret(Gun.disperse, 0f, 33.5f), new Turret(Gun.swarmer, -14.73f, 14.73f),
         new Turret(Gun.segment, 23.92f, -23.92f)
-    );
+        );
+    }
     public final Seq<Ship> enemies = new Seq<>();
     public final Seq<Shot> shots = new Seq<>();
     public final Seq<Rock> rocks = new Seq<>();
     public final Seq<Body> bodies = new Seq<>();
+    public final Seq<RemoteOct> remoteOcts = new Seq<>();
     public final Seq<Effect> effects = new Seq<>();
+    /** Dominant colour of the local Oct in multiplayer; -1 keeps the offline default look. */
+    public int localColor = -1;
     public static final float maxShield = 400f;
 
     public State state = State.fighting;
@@ -272,7 +290,12 @@ public class SpaceBattle{
         boolean calm = !storm();
         time += delta;
         if(calm && storm() && state == State.fighting) cues.get(Cue.storm, player.pos);
-        if(state != State.lost) updatePlayer(delta);
+        if(state != State.lost){
+            if(!player.dead()) updatePlayer(delta);
+            for(RemoteOct oct : remoteOcts){
+                if(!oct.dead()) moveRemoteOct(oct, delta);
+            }
+        }
         if(state == State.fighting) updateWaves(delta);
         for(Ship enemy : enemies) updateEnemy(enemy, delta);
         updateShots(delta);
@@ -290,7 +313,7 @@ public class SpaceBattle{
         for(Effect effect : effects) effect.time += delta;
         effects.removeAll(e -> e.time >= e.life);
 
-        if(state == State.fighting && player.dead()){
+        if(state == State.fighting && player.dead() && !remoteOcts.contains(o -> !o.dead())){
             state = State.lost;
             explode(player.pos, player.kind.size * 2.4f, shieldColor);
             cues.get(Cue.lost, player.pos);
@@ -357,20 +380,24 @@ public class SpaceBattle{
         }
         if(nearArtifact()) player.health = Math.min(player.kind.health, player.health + artifactHeal * delta);
 
-        for(Turret turret : turrets) updateTurret(turret, delta);
+        for(Turret turret : turrets) updateTurret(player, turret, delta);
     }
 
     /** World position of a turret's muzzle. */
     public Vec3 turretPos(Turret turret, Vec3 out){
+        return turretPos(player, turret, out);
+    }
+
+    private Vec3 turretPos(Ship player, Turret turret, Vec3 out){
         float size = player.kind.size;
         out.set(turret.x * size, size * 0.2f, turret.z * size);
         return turn(out, player.yaw).add(player.pos);
     }
 
-    private void updateTurret(Turret turret, float delta){
+    private void updateTurret(Ship player, Turret turret, float delta){
         Gun gun = turret.gun;
         turret.cooldown -= delta;
-        Vec3 from = turretPos(turret, tmp);
+        Vec3 from = turretPos(player, turret, tmp);
 
         if(gun == Gun.segment){
             Shot closest = null;
@@ -450,6 +477,10 @@ public class SpaceBattle{
     }
 
     private void updateEnemy(Ship ship, float delta){
+        Ship player = this.player;
+        for(RemoteOct oct : remoteOcts){
+            if(!oct.dead() && (player.dead() || oct.pos.dst2(ship.pos) < player.pos.dst2(ship.pos))) player = oct;
+        }
         boolean boss = ship.kind == Kind.brood;
         ship.flash = Math.max(0f, ship.flash - delta * 5f);
         ship.age += delta;
@@ -517,8 +548,18 @@ public class SpaceBattle{
             }
 
             if(shot.enemy){
-                if(state == State.fighting && shot.pos.dst(player.pos) < player.kind.radius()){
+                if(state != State.fighting) continue;
+                if(!player.dead() && shot.pos.dst(player.pos) < player.kind.radius()){
                     hitPlayer(shot);
+                }else for(RemoteOct oct : remoteOcts){
+                    if(oct.dead() || shot.pos.dst(oct.pos) >= oct.kind.radius()) continue;
+                    float absorbed = Math.min(oct.shield, shot.damage);
+                    oct.shield -= absorbed;
+                    oct.health -= shot.damage - absorbed;
+                    oct.sinceHit = shot.life = 0f;
+                    oct.dead = oct.dead();
+                    explode(shot.pos, oct.dead ? oct.kind.size * 2.4f : 1.8f, absorbed > 0f ? shieldColor : shot.color);
+                    break;
                 }
             }else{
                 for(Ship enemy : enemies){
@@ -613,12 +654,38 @@ public class SpaceBattle{
     }
 
     private void pushOut(Ship ship, float x, float y, float z, float radius){
-        radius += ship.kind.radius();
-        tmp2.set(ship.pos).sub(x, y, z);
+        pushOutPos(ship.pos, ship.kind.radius(), x, y, z, radius);
+    }
+
+    private void pushOutPos(Vec3 pos, float bodyRadius, float x, float y, float z, float radius){
+        radius += bodyRadius;
+        tmp2.set(pos).sub(x, y, z);
         float len = tmp2.len();
         if(len >= radius) return;
         if(len < 0.01f) tmp2.set(0f, 0f, 1f);
-        ship.pos.set(x, y, z).add(tmp2.setLength(radius));
+        pos.set(x, y, z).add(tmp2.setLength(radius));
+    }
+
+    /** Applies a remote player's input on the authoritative host without touching the offline player path. */
+    private void moveRemoteOct(RemoteOct oct, float delta){
+        boolean speeding = oct.boost && oct.fuel > 0f && oct.input.len2() > 0.01f;
+        float regen = oct.pos.dst(iceX, 0f, iceZ) < iceRange ? iceRegen : fuelRegen;
+        oct.fuel = Mathf.clamp(oct.fuel + (regen - (speeding ? boostCost : 0f)) * delta, 0f, maxFuel);
+        tmp.set(oct.input).limit(1f).scl(speeding ? playerSpeed * boostScale : playerSpeed);
+        approach(oct.vel, tmp, playerAccel * (speeding ? 2f : 1f) * delta);
+        oct.pos.add(oct.vel, delta);
+        oct.pos.y = Mathf.clamp(oct.pos.y, -ceiling, ceiling);
+        float flat = Mathf.len(oct.pos.x, oct.pos.z);
+        if(flat > arenaRadius){
+            oct.pos.x *= arenaRadius / flat;
+            oct.pos.z *= arenaRadius / flat;
+        }
+        avoidTerrain(oct);
+        turnTowards(oct, oct.vel, 110f, delta);
+        oct.sinceHit += delta;
+        if(oct.sinceHit > shieldDelay) oct.shield = Math.min(maxShield, oct.shield + shieldRegen * delta);
+        if(oct.pos.len() < artifactRange) oct.health = Math.min(oct.kind.health, oct.health + artifactHeal * delta);
+        for(Turret turret : oct.turrets) updateTurret(oct, turret, delta);
     }
 
     private static void approach(Vec3 value, Vec3 target, float amount){

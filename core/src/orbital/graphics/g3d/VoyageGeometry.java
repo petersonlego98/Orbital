@@ -27,6 +27,10 @@ final class VoyageGeometry{
         return recent.vertices;
     }
 
+    static void remember(VoyageTerrain terrain, float[] vertices){
+        cache.vertices(terrain.seed, terrain.biome, terrain.air, () -> vertices);
+    }
+
     static Mesh mesh(int seed, WorldBiome biome, boolean air, Prov<float[]> generate){
         float[] vertices = cache.vertices(seed, biome, air, generate);
         Mesh result = new Mesh(true, vertices.length / stride, indices.length, VertexAttribute.position3, VertexAttribute.normal, VertexAttribute.color);

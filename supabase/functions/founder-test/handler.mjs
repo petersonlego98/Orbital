@@ -1,6 +1,5 @@
-import {founderAccount, verifyFounderTest} from '../_shared/founder.mjs';
+import {founderAccount, verifyFounderTest, founderProduct as product} from '../_shared/founder.mjs';
 
-const product = 'founder_test';
 const reply = (status, data = {}) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 
 export async function handleFounder(req, {authenticate, testers, publisher, database}){

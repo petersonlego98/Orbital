@@ -1,4 +1,4 @@
-param([switch]$Online)
+param([switch]$Online, [switch]$Review)
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/../../..")
 try{
@@ -6,7 +6,7 @@ try{
     if(!(Test-Path android/build/funnel-prebuilt/x86_64/liborbital_eos.so)){ throw 'Missing x86_64 EOS binaries in android/build/funnel-prebuilt' }
     New-Item -ItemType Directory -Force $probe | Out-Null
     Copy-Item android/src/orbital $probe -Recurse -Force
-    Copy-Item tests/adb/FounderCheckpoint.java $probe -Force
+    Copy-Item tests/adb/FounderCheckpoint.java,tests/adb/StabilityWorld.java,tests/adb/ReviewCheckpoint.java $probe -Force
     Copy-Item tests/adb/founder/billing/*.java $probe -Force
     $launcher = "$probe/orbital/android/AndroidLauncher.java"
     $code = Get-Content $launcher -Raw
@@ -15,6 +15,7 @@ try{
     $code = $code.Replace('super.onResume();', 'super.onResume(); FounderBilling.resume(this);').Replace('super.onDestroy();','FounderBilling.stop(this); super.onDestroy();')
     $code.Replace($load, $load + ' if(getIntent().hasExtra("founder")){ orbital.ui.dialogs.FounderCheckpoint.run(AndroidLauncher.this); return; }') | Set-Content $launcher -Encoding utf8NoBOM
     $flags = @()
+    if($Review){ $flags += '-Pweek13' }
     if(!$Online){ $flags += '--offline' }
     ./gradlew.bat @flags -PfounderProbe --no-daemon -I "$PSScriptRoot/../stability/stability.gradle" :tests:test :android:assembleDebug -x :core:buildParticleSimdNative -x :desktop:buildVulkanNative --continue
     if($LASTEXITCODE){ throw "Gradle failed ($LASTEXITCODE)" }

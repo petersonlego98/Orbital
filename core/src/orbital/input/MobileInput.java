@@ -810,7 +810,11 @@ public class MobileInput extends InputHandler implements GestureListener{
             Tile tapTile = tileAt(x, y);
             boolean mineable = tapTile != null && canMine(tapTile);
             Building visual = tapBuilding(worldx, worldy);
-            if(visual != null && !mineable && !canTapPlayer(worldx, worldy) && tileTapped(visual)) return true;
+            if(visual != null && !mineable && !canTapPlayer(worldx, worldy)){
+                // The second tap of a double tap must not undo the first.
+                if(count == 2 && config.isShown() && config.getSelected() == visual) return true;
+                if(tileTapped(visual)) return true;
+            }
             if(config.isShown()){
                 config.hideConfig();
                 return true;

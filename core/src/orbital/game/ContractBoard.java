@@ -63,7 +63,9 @@ public final class ContractBoard{
         Progress p = progress(offer);
         if(p.started != 0) return false;
         p.started = now;
-        return persist();
+        if(!persist()) return false;
+        arc.Events.fire(EventType.FunnelEvent.contractAccepted);
+        return true;
     }
 
     public boolean deliver(LocalContract offer, int amount, long now){
@@ -74,7 +76,9 @@ public final class ContractBoard{
             amount > offer.goal - p.delivered || amount > stock(offer)) return false;
         core().items.remove(offer.input(), amount);
         p.delivered += amount;
-        return persist();
+        if(!persist()) return false;
+        if(p.delivered == offer.goal) arc.Events.fire(EventType.FunnelEvent.contractCompleted);
+        return true;
     }
 
     public boolean claim(LocalContract offer){
@@ -83,7 +87,9 @@ public final class ContractBoard{
         if(p.claimed || p.delivered != offer.goal || space(offer, false) < offer.reward) return false;
         p.claimed = true;
         core().items.add(offer.output(), offer.reward);
-        return persist();
+        if(!persist()) return false;
+        arc.Events.fire(EventType.FunnelEvent.contractClaimed);
+        return true;
     }
 
     public boolean recover(LocalContract offer, long now){

@@ -79,11 +79,25 @@ public final class WorldMesh implements GenericMesh{
         return Time.globalTime / 60f;
     }
 
+    private int detailRows(){
+        return hole || mode == star ? 56 : 112;
+    }
+
+    java.util.function.Supplier<LunarGeometry> geometryBuilder(){
+        WorldRelief snapshot = surface.copy();
+        float size = radius;
+        int rows = detailRows();
+        return () -> new LunarGeometry(snapshot, size, rows);
+    }
+
     @Override public void render(PlanetParams params, Mat3D projection, Mat3D transform){
-        boolean close = params.inspects(body);
+        boolean inspect = params.inspects(body);
+        boolean close = inspect && (focus == this || !params.drawUi || !CampaignGeometry.defer(this));
+        if(inspect && params.drawUi) orbital.diagnostics.StabilityProbe.mapDetail(close);
         if(close && focus != this){
             if(focus != null) focus.release();
-            near = new LunarGeometry(surface, radius, hole || mode == star ? 56 : 112).upload();
+            LunarGeometry ready = CampaignGeometry.take(this);
+            near = (ready == null ? new LunarGeometry(surface, radius, detailRows()) : ready).upload();
             focus = this;
         }
         if(!close && far == null) far = new LunarGeometry(surface, radius, 30).upload();
@@ -138,7 +152,7 @@ public final class WorldMesh implements GenericMesh{
 
     /** Draws the cloud layer over the ground; only the inspected world has one. */
     void renderClouds(PlanetParams params, Mat3D projection){
-        if(air == null || !params.inspects(body) || !params.drawsAir()) return;
+        if(air == null || !params.inspects(body)) return;
         if(shell == null){
             shell = new LunarGeometry((x, y, z, r, data, i) -> {
                 data[i] = x * r;

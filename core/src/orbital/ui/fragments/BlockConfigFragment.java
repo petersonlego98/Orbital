@@ -39,6 +39,7 @@ public class BlockConfigFragment{
     }
 
     public void forceHide(){
+        table.clearActions();
         table.visible = false;
         selected = null;
     }
@@ -56,6 +57,8 @@ public class BlockConfigFragment{
         if(tile.configTapped()){
             selected = tile;
 
+            // A pending close must never hide the new selection.
+            table.clearActions();
             table.visible = true;
             table.clearChildren();
             table.top().left();
@@ -244,7 +247,9 @@ public class BlockConfigFragment{
     }
 
     public void hideConfig(){
-        if(selected != null) selected.onConfigureClosed();
+        if(selected == null) return;
+        table.clearActions();
+        selected.onConfigureClosed();
         selected = null;
         table.actions(Actions.scaleTo(0f, 1f, 0.06f, Interp.pow3Out), Actions.visible(false));
     }

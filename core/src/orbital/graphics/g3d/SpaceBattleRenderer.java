@@ -12,6 +12,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.content.*;
+import orbital.game.multiplayer.PlayerColors;
 import orbital.game.space.*;
 import orbital.game.space.SpaceBattle.*;
 import orbital.graphics.g3d.Fx3D.*;
@@ -66,6 +67,7 @@ public class SpaceBattleRenderer{
     private final PlanetParams celestialView = new PlanetParams();
     private final Mat3D bodyTransform = new Mat3D();
     private final Vec3 savedPlanetCamera = new Vec3(), savedPlanetDirection = new Vec3(), savedPlanetUp = new Vec3();
+    private final Color mpTint = new Color(), mpRim = new Color();
     private final Vec3 celestialOffset = new Vec3();
     private boolean celestialBuilt;
     private SpaceBattle obstacleBattle;
@@ -458,6 +460,9 @@ public class SpaceBattleRenderer{
         drawCelestialBodies(battle);
         drawScenery(battle);
         if(battle.state != State.lost) drawPlayer(battle);
+        for(RemoteOct oct : battle.remoteOcts){
+            if(!oct.dead) drawRemoteOct(oct, battle);
+        }
         for(Ship enemy : battle.enemies) drawEnemy(enemy);
         drawShards(delta);
         Gl.enable(Gl.blend);
@@ -802,14 +807,35 @@ public class SpaceBattleRenderer{
         return model;
     }
 
+    private void dominantColors(int rgb, float rimAlpha){
+        if(rgb < 0){
+            mpTint.set(Color.white);
+            mpRim.set(playerRim);
+            return;
+        }
+        float r = PlayerColors.red(rgb), g = PlayerColors.green(rgb), b = PlayerColors.blue(rgb);
+        mpTint.set(Color.white).lerp(r, g, b, 1f, 0.72f);
+        mpRim.set(r, g, b, rimAlpha);
+    }
+
     private void drawPlayer(SpaceBattle battle){
         Ship player = battle.player;
         hullTransform(player);
         float flash = battle.shield > 0f ? 0f : player.flash * 0.3f, glow = 1f + Mathf.absin(battle.time, 0.7f, 0.25f);
-        Models3D.sprite("oct").render(cam, ship, Color.white, flash, playerRim, glow);
+        dominantColors(battle.localColor, 0.55f);
+        Color tint = battle.localColor < 0 ? Color.white : mpTint, rim = battle.localColor < 0 ? playerRim : mpRim;
+        Models3D.sprite("oct").render(cam, ship, tint, flash, rim, glow);
         for(Turret turret : battle.turrets){
-            turretTransform(battle, turret).render(cam, part, Color.white, flash, playerRim, 1f);
+            turretTransform(battle, turret).render(cam, part, tint, flash, rim, 1f);
         }
+    }
+
+    private void drawRemoteOct(RemoteOct oct, SpaceBattle battle){
+        float size = Kind.oct.size;
+        ship.setToTranslation(oct.pos).rotate(Vec3.Y, oct.yaw).rotate(Vec3.Z, oct.roll).scale(size, size, size);
+        dominantColors(oct.color, 0.5f);
+        float glow = 0.6f + Mathf.absin(battle.time * 0.6f, 0.8f, 0.15f);
+        Models3D.sprite("oct").render(cam, ship, mpTint, 0f, mpRim, glow);
     }
 
     private Model3D enemyTransform(Ship enemy){

@@ -1,40 +1,7 @@
-import {createClient} from 'npm:@supabase/supabase-js@2';
-import {createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT} from 'npm:jose@6';
 import {handleFounder} from './handler.mjs';
-
-function required(name: string){
-    const value = Deno.env.get(name);
-    if(!value) throw Error('Missing test configuration');
-    return value;
-}
-
-const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
-async function authenticate(req: Request){
-    const header = req.headers.get('authorization') ?? '';
-    if(!header.startsWith('Bearer ')) throw Error('Authentication required');
-    const {payload} = await jwtVerify(header.slice(7), keys, {
-        algorithms: ['RS256'], issuer: ['accounts.google.com', 'https://accounts.google.com'],
-        audience: required('GOOGLE_CLIENT_ID'), requiredClaims: ['exp', 'sub', 'iat']
-    });
-    return payload.sub;
-}
-
-async function publisher(){
-    const credentials = JSON.parse(required('FOUNDER_TEST_SERVICE_ACCOUNT'));
-    const url = 'https://oauth2.googleapis.com/token';
-    const key = await importPKCS8(credentials.private_key, 'RS256');
-    const assertion = await new SignJWT({scope: 'https://www.googleapis.com/auth/androidpublisher'})
-        .setProtectedHeader({alg: 'RS256'}).setIssuer(credentials.client_email)
-        .setAudience(url).setIssuedAt().setExpirationTime('5m').sign(key);
-    const response = await fetch(url, {method: 'POST', redirect: 'error', body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion
-    })});
-    if(!response.ok) throw Error('Publisher unavailable');
-    return (await response.json()).access_token;
-}
+import {identity, required, publisher, database, testers} from '../_shared/founder-runtime.ts';
 
 Deno.serve(req => handleFounder(req, {
-    authenticate, publisher,
-    testers: new Set((Deno.env.get('FOUNDER_TEST_SUBJECTS') ?? '').split(',').map(s => s.trim()).filter(Boolean)),
-    database: () => createClient(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'))
+    authenticate: async (req: Request) => (await identity(req, required('GOOGLE_CLIENT_ID'))).sub,
+    publisher, database, testers: testers()
 }));

@@ -17,6 +17,7 @@ public final class StabilityCheckpoint implements Runnable{
     private final Activity app;
     private final StabilityWorld fixture = new StabilityWorld();
     private final int cycles;
+    private final boolean immediate;
     private int step = -1, cycle = 1, delivered;
     private long previous, start, began;
     private boolean done;
@@ -31,6 +32,7 @@ public final class StabilityCheckpoint implements Runnable{
 
     private StabilityCheckpoint(Activity app){
         this.app = app;
+        immediate = app.getIntent().getBooleanExtra("immediate", false);
         cycles = Math.max(1, Math.min(30, app.getIntent().getIntExtra("cycles", 1)));
     }
 
@@ -45,8 +47,10 @@ public final class StabilityCheckpoint implements Runnable{
             // Replenish the isolated fixture between cycles, never in a normal campaign.
             fixture.from.info.freightFuel = FreightFuel.capacity;
         }else if(step == 1){
+            StabilityProbe.active.mapRequest = start;
             ui.planet.show();
             ui.planet.lookAt(fixture.from);
+            StabilityProbe.active.mapOpen = System.nanoTime() - start;
         }else{
             if(!FreightNetwork.send(fixture.from, fixture.to, Items.copper, 10, 0)){
                 throw new IllegalStateException("Freight rejected " + phase);
@@ -78,7 +82,18 @@ public final class StabilityCheckpoint implements Runnable{
                 if(seconds < 14) ui.planet.state.camPos.rotate(Vec3.Y, Core.graphics.getDeltaTime() * 20f);
                 else if(ui.planet.isShown()) ui.planet.hide();
             }
-            if(seconds < (step == 0 ? 22 : step == 1 ? 15 : 21)) return;
+            boolean early = immediate && cycle == 1 && step == 0;
+            if(seconds < (early ? 0.25 : step == 0 ? 22 : step == 1 ? 15 : 21)) return;
+            if(early){
+                if(p.prepSteps != 0 || seconds >= 0.75) throw new IllegalStateException("Missed immediate window");
+                Log.i(tag, "immediateMs=" + (now - start) / 1000000);
+                begin(1);
+                return;
+            }
+            if(step == 1){
+                Log.i(tag, "detailMs=" + p.firstDetail / 1e6 + " previewFrames=" + p.previewFrames);
+                if(p.mapEnd == 0 || p.firstDetail == 0) throw new IllegalStateException("Map detail missing");
+            }
             summary(phase, p);
             if(step == 0){
                 int belts = fixture.loadedBelts();

@@ -18,6 +18,12 @@ public final class LunarMesh implements GenericMesh{
         surface = new LunarRelief(seed, body.radius, tint);
     }
 
+    java.util.function.Supplier<LunarGeometry> geometryBuilder(){
+        LunarRelief snapshot = new LunarRelief(surface);
+        float radius = body.radius;
+        return () -> new LunarGeometry(snapshot, radius, 128);
+    }
+
     private Mesh geometry(boolean close){
         if(!close){
             if(distant == null) distant = new LunarGeometry(surface, body.radius, 24).upload();
@@ -25,14 +31,17 @@ public final class LunarMesh implements GenericMesh{
         }
         if(foreground != this){
             if(foreground != null) foreground.releaseDetail();
-            detailed = new LunarGeometry(surface, body.radius, 128).upload();
+            LunarGeometry ready = CampaignGeometry.take(this);
+            detailed = (ready == null ? new LunarGeometry(surface, body.radius, 128) : ready).upload();
             foreground = this;
         }
         return detailed;
     }
 
     @Override public void render(PlanetParams params, Mat3D projection, Mat3D transform){
-        boolean close = params.inspects(body);
+        boolean inspect = params.inspects(body);
+        boolean close = inspect && (foreground == this || !params.drawUi || !CampaignGeometry.defer(this));
+        if(inspect && params.drawUi) orbital.diagnostics.StabilityProbe.mapDetail(close);
         Mesh model = geometry(close);
         var shader = Shaders.lunar;
         shader.bind();

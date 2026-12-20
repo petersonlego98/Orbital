@@ -126,8 +126,27 @@ public class Model3D implements Disposable{
         return rockDetail;
     }
 
+    static void prepareSurface(){
+        if(shader == null) shader = new Shader(Core.files.internal("shaders/model3d.vert"), Core.files.internal("shaders/model3d.frag"));
+        if(metalDetail == null) metalDetail = detail("metal");
+    }
+
+    static boolean detailReady(boolean rock){
+        return (rock ? rockDetail : metalDetail) != null;
+    }
+
+    static void uploadDetail(boolean rock, Pixmap pixels){
+        if(detailReady(rock)) return;
+        Texture texture = configureDetail(new Texture(pixels, true));
+        if(rock) rockDetail = texture;
+        else metalDetail = texture;
+    }
+
     private static Texture detail(String name){
-        Texture result = new Texture(Core.files.internal("models/detail-" + name + ".png"), true);
+        return configureDetail(new Texture(Core.files.internal("models/detail-" + name + ".png"), true));
+    }
+
+    private static Texture configureDetail(Texture result){
         result.setFilter(TextureFilter.mipMapLinearLinear, TextureFilter.linear);
         result.setWrap(TextureWrap.repeat);
         return result;
@@ -167,10 +186,7 @@ public class Model3D implements Disposable{
     public void render(Camera3D cam, Mat3D transform, Color tint, float flash, Color rim, float glow, float dissolve){
         if(!inView(cam, transform)) return;
 
-        if(shader == null){
-            shader = new Shader(Core.files.internal("shaders/model3d.vert"), Core.files.internal("shaders/model3d.frag"));
-            metalDetail = detail("metal");
-        }
+        prepareSurface();
         Scene scene = Model3D.scene == null ? defaultScene : Model3D.scene;
 
         shader.bind();

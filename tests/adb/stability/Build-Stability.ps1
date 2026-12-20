@@ -1,3 +1,4 @@
+param([switch]$ApkOnly)
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/../../..")
 try{
@@ -13,7 +14,9 @@ try{
     $load = 'Events.on(ClientLoadEvent.class, u -> {'
     if(!$code.Contains($create) -or !$code.Contains($load)){ throw 'Launcher hooks not found' }
     $code.Replace($create, $create + ' final long stabilityCreated = System.nanoTime();').Replace($load, $load + ' if(getIntent().hasExtra("cycles")){ orbital.ui.dialogs.StabilityCheckpoint.run(AndroidLauncher.this, stabilityCreated); return; }') | Set-Content $launcher -Encoding utf8NoBOM
-    ./gradlew.bat --offline --no-daemon -I "$PSScriptRoot/stability.gradle" :tests:test :android:assembleDebug -x :core:buildParticleSimdNative -x :desktop:buildVulkanNative --continue
+    $tasks = @(':android:assembleDebug')
+    if(!$ApkOnly){ $tasks += ':tests:test' }
+    ./gradlew.bat --offline -PcoldScenes --no-daemon -I "$PSScriptRoot/stability.gradle" @tasks -x :core:buildParticleSimdNative -x :desktop:buildVulkanNative --continue
     if($LASTEXITCODE){ throw "Gradle failed ($LASTEXITCODE)" }
 }finally{
     Pop-Location

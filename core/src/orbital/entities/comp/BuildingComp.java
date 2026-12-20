@@ -972,7 +972,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
 
     public boolean acceptItem(Building source, Item item){
         //Petrônio is accepted anywhere: it can stand in for any mineral a building needs
-        return (item == Items.petronio || block.consumesItem(item))
+        return items != null && (item == Items.petronio || block.consumesItem(item))
             && items.get(item) < getMaximumAccepted(item);
     }
 

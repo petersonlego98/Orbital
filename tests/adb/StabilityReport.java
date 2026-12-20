@@ -22,6 +22,19 @@ final class StabilityReport{
     }
 
     static void summary(String phase, StabilityProbe p){
+        if(p.prepSteps > 0) Log.i(tag, "warm=" + phase + " steps=" + p.prepSteps + " maxMs=" + p.prepMax/1e6 + " stepsUs=" + java.util.Arrays.toString(p.prepTimes));
+        if(p.mapEnd != 0){
+            long other = p.mapAir - p.mapOpaque - p.mapClouds - p.mapGrid - p.mapAtmosphere - p.mapEffects;
+            Log.i(tag, String.format(Locale.ROOT,
+                "layers=%s clouds=%.2f grid=%.2f atmosphere=%.2f effects=%.2f other=%.2f coronaDecoded=%b",
+                phase, p.mapClouds/1e6, p.mapGrid/1e6, p.mapAtmosphere/1e6, p.mapEffects/1e6, other/1e6, p.coronaDecoded));
+        }
+        if(p.mapOpen != 0 || p.opened != 0){
+            Log.i(tag, String.format(Locale.ROOT,
+                "cold=%s show=%.2f sky=%.2f opaque=%.2f air=%.2f portal=%.2f finish=%.2f fx=%.2f models=%.2f ground=%.2f",
+                phase, p.mapOpen/1e6, p.mapStart/1e6, (p.mapOpaque-p.mapStart)/1e6, (p.mapAir-p.mapOpaque)/1e6,
+                (p.mapPortal-p.mapAir)/1e6, (p.mapEnd-p.mapPortal)/1e6, p.fx/1e6, p.models/1e6, p.ground/1e6));
+        }
         Timing f = p.frames;
         Log.i(tag, String.format(Locale.ROOT,
             "phase=%s seconds=%.2f frames=%d fps=%.1f p50=%.1f p95=%.1f p99=%.1f max=%.2f over30=%d over60=%d stalls=%d scans=%d sectors=%d pending=%d scanMean=%.4f scanMax=%.3f sceneFrames=%d sceneMean=%.3f changes=%d changeMean=%.3f changeMax=%.3f opened=%d released=%d",

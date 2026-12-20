@@ -1046,6 +1046,14 @@ public class AndroidLauncher extends AndroidApplication{
                 intent.setData(null);
                 setIntent(intent);
 
+                //P2P multiplayer battle room deep links (cold and warm start), both orbital://battle/CODE and HTTPS App Link.
+                String battleCode = orbital.game.multiplayer.InviteLink.parse(uri.toString());
+                if(!battleCode.isEmpty()){
+                    String finalCode = battleCode;
+                    Core.app.post(() -> orbital.game.multiplayer.MpDeepLinks.openJoin(finalCode));
+                    return;
+                }
+
                 if("orbital".equalsIgnoreCase(scheme)){
                     // Handle orbital://host:port server join links
                     String host = uri.getHost();

@@ -15,6 +15,7 @@ import arc.scene.ui.layout.*;
 import arc.util.*;
 import orbital.audio.*;
 import orbital.game.WaveRewards;
+import orbital.game.multiplayer.PlayerColors;
 import orbital.game.space.*;
 import orbital.game.space.SpaceBattle.*;
 import orbital.gen.*;
@@ -54,6 +55,9 @@ public class SpaceBattleDialog extends BaseDialog{
     private float turning;
     /** Seconds since the mouse last moved. */
     private float mouseIdle;
+    private @Nullable MpMatch match, pendingMatch;
+    private boolean matchFailureShown;
+    private @Nullable Image localColorSwatch;
 
     public SpaceBattleDialog(){
         super("", Styles.fullDialog);
@@ -83,6 +87,10 @@ public class SpaceBattleDialog extends BaseDialog{
         hidden(() -> {
             open = false;
             audio.stop();
+            if(match != null){
+                match.close();
+                match = null;
+            }
             if(mobile) platform.endForceLandscape();
         });
         onResize(this::build);
@@ -104,6 +112,16 @@ public class SpaceBattleDialog extends BaseDialog{
      */
     public void enter(Runnable onExit){
         this.onExit = onExit;
+        pendingMatch = null;
+        fromSector = filming = false;
+        open();
+        audio.enter();
+    }
+
+    /** Starts a synchronized multiplayer battle using the host-authoritative match transport. */
+    public void enterMultiplayer(MpMatch match, Runnable onExit){
+        this.onExit = onExit;
+        this.pendingMatch = match;
         fromSector = filming = false;
         open();
         audio.enter();
@@ -147,7 +165,19 @@ public class SpaceBattleDialog extends BaseDialog{
     }
 
     private void restart(){
-        battle = new SpaceBattle(Time.millis());
+        if(match != null){
+            match.close();
+            match = null;
+        }
+        if(pendingMatch != null){
+            match = pendingMatch;
+            pendingMatch = null;
+            battle = new SpaceBattle(match.seed);
+            battle.localColor = match.localColor();
+            matchFailureShown = false;
+        }else{
+            battle = new SpaceBattle(Time.millis());
+        }
         battle.cues = this::cue;
         scene3d.reset();
         audio.reset();
@@ -195,6 +225,7 @@ public class SpaceBattleDialog extends BaseDialog{
                 info.label(this::status).style(Styles.outlineLabel);
             });
             top.add().growX();
+            localColorSwatch = top.image(Tex.whiteui).size(22f).pad(6f).visible(() -> match != null).get();
             top.button(Icon.eyeSmall, Styles.clearNonei, this::toggleQuality).size(56f).right();
         }).growX().row();
         t.label(this::notice).style(Styles.outlineLabel).padTop(6f).row();
@@ -246,9 +277,9 @@ public class SpaceBattleDialog extends BaseDialog{
             panel.label(() -> Core.bundle.format("portal.result", battle.wave, SpaceBattle.totalWaves, battle.kills, Core.settings.getInt(bestKey, 0))).pad(10f).row();
             panel.table(buttons -> {
                 buttons.defaults().size(170f, 56f).pad(4f);
-                buttons.button("@portal.again", Icon.refresh, this::restart);
+                if(match == null) buttons.button("@portal.again", Icon.refresh, this::restart);
                 if(Core.graphics.isPortrait()) buttons.row();
-                buttons.button(fromSector ? "@portal.return.sector" : "@portal.return", Icon.left, this::leave);
+                buttons.button(match != null ? Core.bundle.get("portal.mp.return", "Voltar") : (fromSector ? "@portal.return.sector" : "@portal.return"), Icon.left, this::leave);
             });
         });
     }
@@ -296,7 +327,24 @@ public class SpaceBattleDialog extends BaseDialog{
         //the decisive blow is worth a second look
         slow = Math.max(0f, slow - seconds);
         advanced = seconds * Mathf.lerp(1f, 0.25f, Mathf.clamp(slow * 2f));
-        battle.update(advanced);
+        if(match != null && !match.isHost()){
+            //Client: snapshots are authoritative; no local battle simulation, only interpolation/input.
+            match.updateClient(battle, seconds);
+            if(!match.failure().isEmpty() && battle.state == State.fighting){
+                battle.state = State.lost;
+                if(!matchFailureShown){
+                    matchFailureShown = true;
+                    ui.showInfoToast(match.failure(), 2.5f);
+                }
+            }
+        }else{
+            battle.update(advanced);
+            if(match != null) match.updateHost(battle, advanced);
+        }
+        if(localColorSwatch != null && match != null){
+            int color = battle.localColor >= 0 ? battle.localColor : match.localColor();
+            localColorSwatch.setColor(PlayerColors.red(color), PlayerColors.green(color), PlayerColors.blue(color), 1f);
+        }
         while(rewardedWaves < battle.wavesCleared){
             rewardedWaves++;
             WaveRewards.grant(1);
@@ -493,6 +541,7 @@ public class SpaceBattleDialog extends BaseDialog{
             drawFlare();
 
             for(Ship enemy : battle.enemies) drawMarker(enemy);
+            if(match != null) drawMultiplayerMinimap();
 
             if(battle.storm()){
                 Draw.color(Color.orange, 0.07f + Mathf.absin(Time.globalTime, 2f, 0.04f));
@@ -601,6 +650,30 @@ public class SpaceBattleDialog extends BaseDialog{
                 Lines.line(width / 2f + cos * from, height / 2f + sin * from, width / 2f + cos * to, height / 2f + sin * to);
             }
             Draw.blend();
+            Draw.color();
+        }
+
+        /** Compact multiplayer radar: the same dominant colour as each Oct marks its position. */
+        private void drawMultiplayerMinimap(){
+            float cx = width - Scl.scl(74f), cy = height - Scl.scl(112f), radius = Scl.scl(48f);
+            Draw.color(0f, 0f, 0f, 0.35f);
+            Fill.circle(cx, cy, radius + Scl.scl(4f));
+            Draw.color(StarPortal.light, 0.55f);
+            Lines.stroke(Scl.scl(1.5f));
+            Lines.circle(cx, cy, radius);
+            float scale = radius / SpaceBattle.arenaRadius;
+            int localColor = battle.localColor >= 0 ? battle.localColor : (match == null ? 0x84f491 : match.localColor());
+            Draw.color(PlayerColors.red(localColor), PlayerColors.green(localColor), PlayerColors.blue(localColor), 1f);
+            Fill.circle(cx + battle.player.pos.x * scale, cy + battle.player.pos.z * scale, Scl.scl(4.5f));
+            for(RemoteOct oct : battle.remoteOcts){
+                if(oct.dead) continue;
+                Draw.color(PlayerColors.red(oct.color), PlayerColors.green(oct.color), PlayerColors.blue(oct.color), 1f);
+                Fill.circle(cx + oct.pos.x * scale, cy + oct.pos.z * scale, Scl.scl(3.8f));
+            }
+            Draw.color(Pal.remove, 0.85f);
+            for(Ship enemy : battle.enemies){
+                Fill.circle(cx + enemy.pos.x * scale, cy + enemy.pos.z * scale, Scl.scl(2f));
+            }
             Draw.color();
         }
 

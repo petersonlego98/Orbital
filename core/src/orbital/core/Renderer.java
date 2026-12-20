@@ -153,6 +153,7 @@ public class Renderer implements ApplicationListener{
     @Override
     public void update(){
         PerfCounter.render.begin();
+        ScenePreparation.update(!state.isMenu() && state.isCampaign() ? state.rules.sector.planet : null);
         Color.white.set(1f, 1f, 1f, 1f);
 
         float baseTarget = targetscale;
@@ -266,6 +267,7 @@ public class Renderer implements ApplicationListener{
 
     @Override
     public void dispose(){
+        ScenePreparation.clear();
         Events.fire(new DisposeEvent());
     }
 

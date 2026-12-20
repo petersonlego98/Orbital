@@ -17,6 +17,10 @@ public final class FounderCheckpoint{
             public void run(){
                 if(opened || WelcomeFragment.showing()) return;
                 opened = true;
+                if(app.getIntent().hasExtra("review")){
+                    ReviewCheckpoint.run(app.getIntent().getStringExtra("review"));
+                    return;
+                }
                 if(app.getIntent().getBooleanExtra("billing", false)){
                     app.runOnUiThread(() -> orbital.android.FounderBilling.open(app));
                     return;

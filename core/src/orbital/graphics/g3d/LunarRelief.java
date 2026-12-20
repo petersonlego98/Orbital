@@ -12,6 +12,14 @@ final class LunarRelief implements LunarGeometry.Surface{
     private final Color sample = new Color();
     private final float[] impacts = new float[144 * 4];
 
+    LunarRelief(LunarRelief original){
+        seed = original.seed;
+        irregularity = original.irregularity;
+        low = original.low.cpy();
+        high = original.high.cpy();
+        System.arraycopy(original.impacts, 0, impacts, 0, impacts.length);
+    }
+
     LunarRelief(int seed, float radius, Color tint){
         this.seed = seed;
         irregularity = Mathf.clamp((0.43f - radius) / 0.1f);

@@ -873,7 +873,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     private void askPortal(){
-        ui.showConfirm("@portal.name", "@portal.enter", this::enterPortal);
+        new PortalModeDialog(this::enterPortal).show(Core.scene);
     }
 
     /** Leaves the map for the 3D battlefield and reopens it when the player comes back. */

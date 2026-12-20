@@ -8,16 +8,30 @@ export function founderAccount(subject){
     return digest('orbital:founder:' + subject);
 }
 
-export async function verifyFounderTest({subject, token, product, accessToken, db}, request = fetch){
-    if(!subject || !accessToken || !/^[a-z0-9_][a-z0-9_.]*$/.test(product ?? '') ||
+export const founderPackage = 'com.orbital.peterson.foundertest';
+export const founderProduct = 'founder_test';
+
+export async function verifyFounderTest({subject, token, product, accessToken, db}, request = fetch, notification = null){
+    if((!subject && !notification) || !accessToken || !/^[a-z0-9_][a-z0-9_.]*$/.test(product ?? '') ||
        typeof token !== 'string' || !token || token === '.' || token === '..') throw Error('Invalid verification input');
-    const base = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.orbital.peterson.foundertest/purchases';
+    const base = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' + founderPackage + '/purchases';
     const key = encodeURIComponent(token);
     const headers = {Authorization: 'Bearer ' + accessToken};
     const response = await request(base + '/productsv2/tokens/' + key, {headers, redirect: 'error'});
     if(!response.ok) throw Error('Play verification failed');
     const receipt = await response.json();
     const status = receipt.purchaseStateContext?.purchaseState;
+    if(notification){
+        if(notification.cancelled && status !== 'CANCELLED') throw Error('Cancellation not yet visible');
+        if(status === 'PENDING') throw Error('Purchase not yet visible');
+        for(const tester of notification.testers){
+            if(await founderAccount(tester) === receipt.obfuscatedExternalAccountId){
+                subject = tester;
+                break;
+            }
+        }
+        if(!subject) throw Error('Unknown test account');
+    }
     if(!receipt.testPurchaseContext || receipt.obfuscatedExternalAccountId !== await founderAccount(subject) ||
        receipt.productLineItem?.length !== 1 || receipt.productLineItem[0].productId !== product ||
        !['PENDING', 'PURCHASED', 'CANCELLED'].includes(status)) throw Error('Unexpected Play receipt');

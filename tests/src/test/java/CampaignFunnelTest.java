@@ -67,6 +67,28 @@ class CampaignFunnelTest{
         assertTrue(report.contains("cohort = restored"));
     }
 
+    @Test void repeatRequiresSameDirectionAndModeWithinObservation() throws Exception{
+        ApplicationTests.launchApplication(false);
+        var a = orbital.content.Planets.lumen.sectors.get(0);
+        var b = orbital.content.Planets.lumen.sectors.get(1);
+        var f = reopen();
+        f.open(1, false);
+        f.delivery(a, b, "direct", 2);
+        f.delivery(b, a, "direct", 3);
+        f.delivery(b, a, "corridor", 4);
+        assertFalse(f.recorded(FunnelEvent.routeRepeated));
+        f.record(FunnelEvent.restored, 5);
+        f.delivery(b, a, "corridor", 6);
+        assertFalse(f.recorded(FunnelEvent.routeRepeated));
+        f = reopen();
+        f.open(7, false);
+        f.delivery(b, a, "corridor", 8);
+        assertFalse(f.recorded(FunnelEvent.routeRepeated));
+        f.delivery(b, a, "corridor", 9);
+        assertTrue(reopen().report().contains("restored.routeRepeated = 9"));
+        assertTrue(reopen().report().contains("reviewStart = 1"));
+    }
+
     @Test void optInAndDisablePreserveEconomy() throws Exception{
         ApplicationTests.launchApplication(false);
         Fi previous = orbital.Vars.dataDirectory;
