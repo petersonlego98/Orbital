@@ -13,6 +13,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.bullet.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.logic.*;
@@ -71,8 +72,9 @@ public class MassDriver extends Block{
 
         stats.add(Stat.shootRange, range / tilesize, StatUnit.blocks);
         stats.add(Stat.reload, table -> {
-            table.add((String)(Strings.autoFixed(60f / reload, 2) + StatUnit.perSecond.localized() + " ~ " +
-                Strings.autoFixed(itemCapacity * (60f / reload), 2) + " " + StatUnit.itemsSecond.localized()));
+            //two labels so the level preview scales both the shot rate and the item throughput
+            table.add(Strings.autoFixed(60f / reload, 2) + StatUnit.perSecond.localized());
+            table.add(" ~ " + Strings.autoFixed(itemCapacity * (60f / reload), 2) + " " + StatUnit.itemsSecond.localized());
         });
         stats.add(Stat.receiveRate, 60f, StatUnit.itemsSecond);
     }
@@ -146,7 +148,7 @@ public class MassDriver extends Block{
 
             //reload regardless of state
             if(reloadCounter > 0f){
-                reloadCounter = Mathf.clamp(reloadCounter - edelta() / reload);
+                reloadCounter = Mathf.clamp(reloadCounter - edelta() * BuildingLevels.speedMultiplier(level) / reload);
             }
 
             var current = currentShooter();

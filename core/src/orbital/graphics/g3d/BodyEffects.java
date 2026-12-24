@@ -50,6 +50,14 @@ final class BodyEffects{
         return body instanceof ExpeditionWorld world ? world.biome : body == Planets.krios0 ? WorldBiome.dusk : body == Planets.qatia ? WorldBiome.forest : null;
     }
 
+    static void prepareEffects(){
+        if(fx == null) fx = new Fx3D();
+    }
+
+    static void prepareCorona(){
+        if(corona == null) corona = new Shader(Core.files.internal("shaders/starcorona.vert"), Core.files.internal("shaders/starcorona.frag"));
+    }
+
     static void draw(Camera3D cam, Planet body){
         WorldMesh mesh = body.mesh instanceof WorldMesh world ? world : null;
         boolean star = mesh != null && mesh.isStar(), hole = mesh != null && mesh.isHole();
@@ -57,7 +65,7 @@ final class BodyEffects{
         fade = star || hole ? 1f : Mathf.clamp((size - 0.07f) * 14f);
         if(fade <= 0f || !cam.frustum.containsSphere(body.position, body.radius * (hole ? 5f : 2.7f))) return;
 
-        if(fx == null) fx = new Fx3D();
+        prepareEffects();
         time = WorldMesh.seconds();
         radius = body.radius;
         seed = body.name.hashCode();
@@ -304,7 +312,7 @@ final class BodyEffects{
     }
 
     private static void star(Color color, boolean detail){
-        if(corona == null) corona = new Shader(Core.files.internal("shaders/starcorona.vert"), Core.files.internal("shaders/starcorona.frag"));
+        prepareCorona();
         ScenePreparation.prepareCorona();
         corona.bind();
         corona.setUniformf("u_color", color.r, color.g, color.b);

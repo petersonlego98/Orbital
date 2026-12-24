@@ -8,6 +8,12 @@ try{
     Copy-Item android/src/orbital $probe -Recurse -Force
     Copy-Item tests/adb/FounderCheckpoint.java,tests/adb/StabilityWorld.java,tests/adb/ReviewCheckpoint.java $probe -Force
     Copy-Item tests/adb/founder/billing/*.java $probe -Force
+    # Fixed negative case in the debug probe only. No custom URLs or credentials from intents.
+    $billing = "$probe/FounderBilling.java"
+    $source = Get-Content $billing -Raw
+    $hook = 'current = new FounderBilling(app);'
+    if(!$source.Contains($hook)){ throw 'Missing founder probe hook' }
+    $source.Replace($hook, $hook + ' if(app.getIntent().getBooleanExtra("rejectProbe", false)) current.idToken = "invalid-test-token";') | Set-Content $billing -Encoding utf8NoBOM
     $launcher = "$probe/orbital/android/AndroidLauncher.java"
     $code = Get-Content $launcher -Raw
     $load = 'Events.on(ClientLoadEvent.class, u -> {'
@@ -17,7 +23,7 @@ try{
     $flags = @()
     if($Review){ $flags += '-Pweek13' }
     if(!$Online){ $flags += '--offline' }
-    ./gradlew.bat @flags -PfounderProbe --no-daemon -I "$PSScriptRoot/../stability/stability.gradle" :tests:test :android:assembleDebug -x :core:buildParticleSimdNative -x :desktop:buildVulkanNative --continue
+    ./gradlew.bat @flags --project-cache-dir .gradle/founder-auth -PfounderProbe --no-daemon -I "$PSScriptRoot/../stability/stability.gradle" :tests:test :android:assembleDebug -x :core:buildParticleSimdNative -x :desktop:buildVulkanNative --continue
     if($LASTEXITCODE){ throw "Gradle failed ($LASTEXITCODE)" }
 }finally{
     Pop-Location

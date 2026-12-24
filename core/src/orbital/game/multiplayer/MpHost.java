@@ -33,7 +33,7 @@ public final class MpHost implements AutoCloseable{
     private final Map<Long, Entry> byId = new ConcurrentHashMap<>();
     private final List<MpPackets.Message> pendingInputs = new ArrayList<>();
     private volatile State state = State.PREPARING;
-    private volatile String networkStatus = "Rede: preparando diagnóstico...";
+    private volatile String networkStatus = "Rede: analisando NAT/UPnP...";
     private volatile NetworkDiagnostics.Diagnosis diagnosis = NetworkDiagnostics.diagnose(null, null, false, false);
     private volatile String error = "";
     private Thread probeThread;
@@ -77,7 +77,6 @@ public final class MpHost implements AutoCloseable{
             publishAdvert();
             if(http != null) http.listenForPorts(roomCode, transport);
             state = State.OPEN;
-            networkStatus = routeStatus(false, false, false, false);
             probeThread = new Thread(this::probeNetwork, "Orbital-MP-Probe-Host");
             probeThread.setDaemon(true);
             probeThread.start();
@@ -113,55 +112,80 @@ public final class MpHost implements AutoCloseable{
         NatMapper.Mapping map = null;
         StunClient.Reflexive reflexive = null;
         boolean ipv6Available = transport.dualStack() && !NetUtil.localGlobalIpv6().isEmpty();
+        boolean relayAvailable = advert.relayHost != null && !advert.relayHost.isEmpty() && advert.relayPort > 0;
+        boolean upnpUsable = false;
+        boolean upnpBehindNat = false;
+        String upnpExternal = null;
         try{
             if(probeRunning) map = NatMapper.tryMap(advert.port, 3500);
-            synchronized(this){
-                if(probeRunning) mapping = map;
-                else{
-                    if(map != null) NatMapper.unmap(map);
-                    return;
+            if(map != null){
+                upnpExternal = map.externalHost;
+                if(upnpExternal != null && !upnpExternal.isEmpty() && !NetworkDiagnostics.isPublicIpv4(upnpExternal)){
+                    //Router WAN is private/CGNAT: the rule exists, but no internet peer can reach it.
+                    upnpBehindNat = true;
+                }else{
+                    if(upnpExternal == null || upnpExternal.isEmpty()){
+                        if(probeRunning) reflexive = StunClient.queryAny(transport, MpConfig.stunServers, 1000);
+                        upnpExternal = reflexive == null ? null : reflexive.host;
+                    }
+                    upnpUsable = upnpExternal != null && NetworkDiagnostics.isPublicIpv4(upnpExternal);
+                }
+                if(!upnpUsable){
+                    NatMapper.unmap(map);
+                    map = null;
                 }
             }
             if(map != null){
-                String external = map.externalHost;
-                if(external == null || external.isEmpty()){
-                    if(reflexive == null) reflexive = StunClient.queryAny(transport, MpConfig.stunServers, 1000);
-                    external = reflexive == null ? null : reflexive.host;
+                boolean stored = false;
+                synchronized(this){
+                    if(probeRunning && mapping == null){
+                        mapping = map;
+                        stored = true;
+                    }
                 }
-                if(external != null && !external.isEmpty()){
-                    addCandidate(new RouteLadder.Candidate(RouteLadder.RouteType.UPNP_IPV4, external, map.externalPort));
+                if(!stored){
+                    NatMapper.unmap(map);
+                    map = null;
+                    upnpUsable = false;
                 }
+            }
+            if(map != null && upnpUsable){
+                addCandidate(new RouteLadder.Candidate(RouteLadder.RouteType.UPNP_IPV4, upnpExternal, map.externalPort));
             }
             if(probeRunning && reflexive == null){
                 reflexive = StunClient.queryAny(transport, MpConfig.stunServers, 1000);
             }
-            if(reflexive != null && probeRunning){
+            if(!probeRunning) return;
+            if(reflexive != null){
                 addCandidate(new RouteLadder.Candidate(RouteLadder.RouteType.HOLE_PUNCH, reflexive.host, reflexive.port));
             }
-            if(probeRunning && advert.relayHost != null && !advert.relayHost.isEmpty() && advert.relayPort > 0){
+            if(relayAvailable){
                 addCandidate(new RouteLadder.Candidate(RouteLadder.RouteType.RELAY, advert.relayHost, advert.relayPort));
             }
             String firstLan = NetUtil.localLanIpv4().stream().findFirst().orElse(null);
-            NetworkDiagnostics.Diagnosis d = NetworkDiagnostics.diagnose(firstLan, reflexive == null ? null : reflexive.host, ipv6Available, reflexive != null);
-            if(map == null && d.cgnat){
+            String observed = reflexive == null ? upnpExternal : reflexive.host;
+            NetworkDiagnostics.Diagnosis d = NetworkDiagnostics.diagnose(firstLan, observed, ipv6Available, reflexive != null);
+            if(upnpBehindNat){
                 d.doubleNat = true;
-                if(!d.notes.contains("Duplo NAT detectado — fallback ativo")) d.notes.add("Duplo NAT detectado — fallback ativo");
+                if(NetworkDiagnostics.isCgnatIpv4(upnpExternal)) d.cgnat = true;
+                if(!d.notes.contains("UPnP bloqueado por CGNAT/duplo NAT")) d.notes.add("UPnP bloqueado por CGNAT/duplo NAT");
             }
             diagnosis = d;
-            networkStatus = routeStatus(ipv6Available, map != null, reflexive != null, advert.relayPort > 0 && advert.relayHost != null && !advert.relayHost.isEmpty());
+            networkStatus = routeStatus(ipv6Available, upnpUsable, reflexive != null, relayAvailable);
             publishAdvert();
         }catch(Throwable ignored){
             //Zero-config is best-effort: never block or close a room because a probe failed.
             if(probeRunning){
                 diagnosis = NetworkDiagnostics.diagnose(NetUtil.localLanIpv4().stream().findFirst().orElse(null), null, ipv6Available, false);
-                networkStatus = routeStatus(ipv6Available, false, false, advert.relayPort > 0);
+                networkStatus = routeStatus(ipv6Available, false, false, relayAvailable);
             }
         }
     }
 
     private String routeStatus(boolean ipv6, boolean upnp, boolean holePunch, boolean relay){
         if(diagnosis != null && diagnosis.doubleNat) return "Duplo NAT detectado — fallback ativo";
-        return RouteLadder.statusLabel(true, ipv6, upnp, holePunch, relay, diagnosis != null && diagnosis.doubleNat);
+        String label = RouteLadder.statusLabel(false, ipv6, upnp, holePunch, relay, false);
+        return "Rede: LAN".equals(label) ? "Rede: LAN (UPnP indisponível)" : label;
     }
 
     public State state(){ return state; }

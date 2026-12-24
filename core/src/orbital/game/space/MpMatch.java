@@ -218,10 +218,17 @@ public final class MpMatch implements AutoCloseable{
         }
         for(Ship enemy : battle.enemies){
             EnemyState e = new EnemyState();
-            e.kind = (byte)(enemy.kind == Kind.brood ? 1 : 0);
+            e.kind = (byte)(enemy.kind == Kind.brood ? 1 : enemy.zenith ? 2 : 0);
             e.x = enemy.pos.x; e.y = enemy.pos.y; e.z = enemy.pos.z;
             e.vx = enemy.vel.x; e.vy = enemy.vel.y; e.vz = enemy.vel.z;
             e.yaw = enemy.yaw; e.roll = enemy.roll; e.health = enemy.health; e.flash = enemy.flash; e.age = enemy.age;
+            if(enemy.arachnus != null){
+                Arachnus a = enemy.arachnus;
+                e.kind = 3;
+                e.arachnusIndex = a.index;
+                e.aimX = a.aim.x; e.aimY = a.aim.y; e.aimZ = a.aim.z;
+                for(int j = 0; j < a.legs.length; j++) e.legs[j] = (byte)Math.ceil(a.legs[j].health / a.legHealth * 255f);
+            }
             full.enemies.add(e);
         }
         for(Shot shot : battle.shots){
@@ -404,12 +411,14 @@ public final class MpMatch implements AutoCloseable{
         Snapshot a = older.snapshot;
         Snapshot b = newer.snapshot;
         Snapshot latest = b;
+        // A new wave needs at least the intermission, even after a gap in snapshots.
+        if(latest.wave < 0 || latest.wave > battle.wave + 1 + Math.max(0f, latest.time - battle.time) / 4f) return;
         battle.state = State.values()[Mathf.clamp(latest.state, 0, State.values().length - 1)];
         battle.wave = latest.wave;
         battle.kills = latest.kills;
         battle.time = latest.time;
         int cleared = latest.enemies.isEmpty() && latest.state == State.fighting.ordinal() ? latest.wave : Math.max(0, latest.wave - 1);
-        battle.wavesCleared = Math.max(battle.wavesCleared, Math.min(SpaceBattle.totalWaves, cleared));
+        battle.wavesCleared = Math.max(battle.wavesCleared, cleared);
 
         //local player
         PlayerState pa = findPlayer(a, localId), pb = findPlayer(b, localId);
@@ -457,7 +466,8 @@ public final class MpMatch implements AutoCloseable{
         for(int i = 0; i < enemyCount; i++){
             EnemyState cur = eb.get(i);
             EnemyState prev = i < ea.size() ? ea.get(i) : cur;
-            Kind kind = cur.kind == 1 ? Kind.brood : Kind.drone;
+            Kind kind = cur.kind == 1 || cur.kind == 3 ? Kind.brood : Kind.drone;
+            if(prev.kind != cur.kind || prev.arachnusIndex != cur.arachnusIndex) prev = cur;
             Ship ship;
             if(i < battle.enemies.size && battle.enemies.get(i).kind == kind){
                 ship = battle.enemies.get(i);
@@ -471,7 +481,20 @@ public final class MpMatch implements AutoCloseable{
             ship.pos.set(pos); ship.vel.set(vel);
             ship.yaw = lerpAngle(prev.yaw, cur.yaw, alpha);
             ship.roll = Mathf.lerp(prev.roll, cur.roll, alpha);
+            ship.zenith = cur.kind == 2;
             ship.health = cur.health; ship.flash = cur.flash; ship.age = cur.age;
+            if(cur.kind == 3){
+                int scale = Arachnus.multiplier(battle.wave, cur.arachnusIndex);
+                if(ship.arachnus == null || ship.arachnus.index != cur.arachnusIndex || ship.arachnus.scale != scale){
+                    ship.arachnus = new Arachnus(scale, cur.arachnusIndex);
+                }
+                Arachnus boss = ship.arachnus;
+                boss.aim.set(cur.aimX, cur.aimY, cur.aimZ);
+                for(int j = 0; j < boss.legs.length; j++) boss.legs[j].health = (cur.legs[j] & 255) * boss.legHealth / 255f;
+                boss.pose(ship);
+            }else{
+                ship.arachnus = null;
+            }
         }
         while(battle.enemies.size > enemyCount) battle.enemies.remove(battle.enemies.size - 1);
 

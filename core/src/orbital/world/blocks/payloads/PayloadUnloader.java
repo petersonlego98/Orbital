@@ -85,7 +85,6 @@ public class PayloadUnloader extends PayloadLoader{
                 }
 
                 //unload liquids
-                //TODO tile is null may crash
                 if(payload.block().hasLiquids && payload.build.liquids.currentAmount() >= 0.01f &&
                     (liquids.current() == payload.build.liquids.current() || liquids.currentAmount() <= 0.2f)){
                     var liq = payload.build.liquids.current();

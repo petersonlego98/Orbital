@@ -4,10 +4,14 @@ package orbital.diagnostics;
 public final class StabilityProbe{
     public static StabilityProbe active;
     public final Timing frames = new Timing(), scan = new Timing(), transition = new Timing(), scene = new Timing();
-    public final long[] prepTimes = new long[7];
-    public int prepSteps;
+    public final long[] prepTimes = new long[9];
+    public int prepSteps, statusFormats, countdownFormats;
+    public long frameScene, frameScan;
+    public String scenePhase;
+    public boolean changing;
     public long prepMax;
-    public boolean coronaDecoded;
+    public long sendTime, dialogTime, peakTime, firstFrame, firstDraw;
+    public boolean coronaDecoded, preparedFx, preparedGround;
     public long mapClouds, mapGrid, mapAtmosphere, mapEffects;
     public long mapRequest, firstDetail;
     public int previewFrames;

@@ -51,6 +51,14 @@ namespace_id = "1003"
   limit = 600
   period = 60
 
+# /rooms/* Portal 3D signaling: host polls /ports 2/s and clients poll the room ~3/s.
+[[ratelimits]]
+name = "SIGNALING_LIMITER"
+namespace_id = "1005"
+  [ratelimits.simple]
+  limit = 1800
+  period = 60
+
 # /health, root and unknown paths, keyed by edge IP.
 # Only /health and unknown paths: no legitimate client needs more.
 [[ratelimits]]

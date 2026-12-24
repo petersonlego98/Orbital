@@ -621,6 +621,48 @@
         "license": "GPL-3.0-or-later",
         "source": "Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo",
         "status": "OK"
+      },
+      "unit-*.o3d": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Peca de unidade terrestre: sprite 2D extrudido por tools/unidades_terrestres_3d.py (pipeline de tools/sprites_para_3d.py + tools/modelos_para_jogo.py)",
+        "status": "OK"
+      },
+      "unit-*.png": {
+        "author": "Orbital; sprites de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura da peca de unidade terrestre: o proprio sprite 2D com a borda estendida (tools/unidades_terrestres_3d.py)",
+        "status": "OK"
+      },
+      "unit3d-*.o3d": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha unica da unidade melhorada no Tripo 3D pelo desenvolvedor; cores restauradas e contorno preto por tools/melhorar_unidades_tripo.py; convertida por tools/unidades_tripo_para_jogo.py",
+        "status": "OK"
+      },
+      "unit3d-*.png": {
+        "author": "Orbital (gerado com Tripo 3D, plano pago)",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura da unidade melhorada: paleta dos sprites 2D restaurada por tools/melhorar_unidades_tripo.py sobre a textura do Tripo 3D",
+        "status": "OK"
+      },
+      "units3d.json": {
+        "author": "Orbital",
+        "license": "GPL-3.0-or-later",
+        "source": "Catalogo das unidades terrestres 3D gerado por tools/gerar_catalogo_unidades.py a partir de core/src/orbital/content/UnitTypes.java",
+        "status": "OK"
+      },
+      "core-foundation.o3d": {
+        "author": "Orbital; sprite de Anuken/Mindustry",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite do bloco core-foundation (jogo, GPL) extrudado em 3D por tools/sprites_para_3d.py e convertido por tools/modelos_para_jogo.py",
+        "status": "OK"
+      },
+      "core-foundation.png": {
+        "author": "Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Sprite do bloco core-foundation do jogo projetado como textura (tools/modelos_para_jogo.py)",
+        "status": "OK"
       }
     }
   }

@@ -12,9 +12,54 @@ public class Models3D{
         return loaded.get(name, () -> new Model3D(name, name, true));
     }
 
+    /**
+     * Faithful ground-unit part baked from a 2D sprite: same texture, hard pixel edges and an
+     * unlit shader, so the original palette is shown without the scene lights.
+     */
+    public static Model3D unit(String name){
+        return loaded.get(name, () -> {
+            Model3D model = new Model3D(name, name, true);
+            model.unlit = true;
+            return model;
+        });
+    }
+
+    /**
+     * Whole-unit model improved in Tripo 3D ({@code unit3d-<nome>}): one mesh with the restored
+     * palette texture, unlit and with smooth texture filtering (the texture is a baked map, not
+     * the pixel-art sprite of {@link #unit}).
+     */
+    public static Model3D unit3d(String name){
+        return loaded.get(name, () -> {
+            Model3D model = new Model3D(name, name, false);
+            model.unlit = true;
+            return model;
+        });
+    }
+
+    /**
+     * Outline hull of {@link #unit3d}: the inverted shell ({@code unit3d-<nome>-contorno}), no
+     * texture. Draw it with a black tint and backface culling so only the rim past the body shows.
+     */
+    public static Model3D unit3dOutline(String name){
+        return loaded.get(name, () -> {
+            Model3D model = new Model3D(name, null, false);
+            model.unlit = true;
+            return model;
+        });
+    }
+
     /** The same hull painted with another sprite of identical silhouette. */
     public static Model3D variant(String name, String texture){
         return loaded.get(texture, () -> new Model3D(name, texture, true));
+    }
+
+    static boolean portalReady(){
+        return loaded.containsKey("portal");
+    }
+
+    static void preparePortal(ModelGeometry geometry, arc.graphics.Pixmap pixels){
+        if(!portalReady()) loaded.put("portal", with(new Model3D("portal", "portal", false, geometry, pixels), Surface.relic));
     }
 
     public static Model3D portal(){

@@ -185,7 +185,6 @@ public class PayloadLoader extends PayloadBlock{
                     Liquid liq = liquids.current();
                     float total = liquids.currentAmount();
                     float flow = Math.min(Math.min(liquidsLoaded * edelta(), payload.block().liquidCapacity - payload.build.liquids.get(liq)), total);
-                    //TODO potential crash here
                     if(payload.build.acceptLiquid(payload.build, liq)){
                         if(!(payload.block() instanceof LiquidVoid)){
                             payload.build.liquids.add(liq, flow);

@@ -888,8 +888,13 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
         }
     }
 
-    public int getMaximumAccepted(Item item){
+    /** @return this building's item capacity after its level bonus. */
+    public int scaledItemCapacity(){
         return block == null ? 0 : Mathf.round(block.itemCapacity * BuildingLevels.capacityMultiplier(level));
+    }
+
+    public int getMaximumAccepted(Item item){
+        return scaledItemCapacity();
     }
 
     /** Remove a stack from this inventory, and return the amount removed. */
@@ -1062,25 +1067,39 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
                 liquids.remove(liquid, flow);
                 return flow;
                 //handle reactions between different liquid types ▼
-            }else if(!next.block.consumesLiquid(liquid) && next.liquids.currentAmount() / next.liquidCapacity() > 0.1f && fract > 0.1f){
-                //TODO !IMPORTANT! uses current(), which is 1) wrong for multi-liquid blocks and 2) causes unwanted reactions, e.g. hydrogen + slag in pump
+            }else if(!next.block.consumesLiquid(liquid) && fract > 0.1f){
+                //react with every liquid actually present in the destination in a meaningful
+                //amount; liquids.current() is only the last liquid touched, which is wrong
+                //for multi-liquid blocks and can miss or misidentify the reaction
                 //TODO these are incorrect effect positions
                 float fx = (x + next.x) / 2f, fy = (y + next.y) / 2f;
 
-                Liquid other = next.liquids.current();
-                if(other.blockReactive && liquid.blockReactive){
-                    //TODO liquid reaction handler for extensibility
-                    if((other.flammability > 0.3f && liquid.temperature > 0.7f) || (liquid.flammability > 0.3f && other.temperature > 0.7f)){
-                        damageContinuous(1);
-                        next.damageContinuous(1);
-                        if(Mathf.chanceDelta(0.1)){
-                            Fx.fire.at(fx, fy);
+                boolean[] fire = {false}, steam = {false};
+                if(liquid.blockReactive){
+                    float destCapacity = next.liquidCapacity();
+                    next.liquids.each((other, amount) -> {
+                        if(other == liquid || !other.blockReactive || amount / destCapacity <= 0.1f) return;
+
+                        //TODO liquid reaction handler for extensibility
+                        if((other.flammability > 0.3f && liquid.temperature > 0.7f) || (liquid.flammability > 0.3f && other.temperature > 0.7f)){
+                            fire[0] = true;
+                        }else if((liquid.temperature > 0.7f && other.temperature < 0.55f) || (other.temperature > 0.7f && liquid.temperature < 0.55f)){
+                            steam[0] = true;
                         }
-                    }else if((liquid.temperature > 0.7f && other.temperature < 0.55f) || (other.temperature > 0.7f && liquid.temperature < 0.55f)){
-                        liquids.remove(liquid, Math.min(liquids.get(liquid), 0.7f * Time.delta));
-                        if(Mathf.chanceDelta(0.2f)){
-                            Fx.steam.at(fx, fy);
-                        }
+                    });
+                }
+
+                //at most one reaction per call, with fire taking priority over steam
+                if(fire[0]){
+                    damageContinuous(1);
+                    next.damageContinuous(1);
+                    if(Mathf.chanceDelta(0.1)){
+                        Fx.fire.at(fx, fy);
+                    }
+                }else if(steam[0]){
+                    liquids.remove(liquid, Math.min(liquids.get(liquid), 0.7f * Time.delta));
+                    if(Mathf.chanceDelta(0.2f)){
+                        Fx.steam.at(fx, fy);
                     }
                 }
             }
@@ -1567,7 +1586,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
 
     /** @return the cap for item amount calculations, used when this block explodes. */
     public int explosionItemCap(){
-        return block == null ? 0 : Mathf.round(block.itemCapacity * BuildingLevels.capacityMultiplier(level));
+        return scaledItemCapacity();
     }
 
     public void splashLiquid(Liquid liquid, float amount){
@@ -2221,7 +2240,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
             //totalLiquids is inherently bad design, but unfortunately it is useful for conduits/tanks
             case totalLiquids -> liquids == null ? 0 : liquids.currentAmount();
             case totalPower -> power == null || block.consPower == null ? 0 : power.status * (block.consPower.buffered ? block.consPower.capacity : 1f);
-            case itemCapacity -> block.hasItems ? Mathf.round(block.itemCapacity * BuildingLevels.capacityMultiplier(level)) : 0;
+            case itemCapacity -> block.hasItems ? scaledItemCapacity() : 0;
             case liquidCapacity -> block.hasLiquids ? liquidCapacity() : 0;
             case powerCapacity -> block.consPower != null ? block.consPower.capacity : 0f;
             case powerNetIn -> power == null ? 0 : power.graph.getLastScaledPowerIn() * 60;

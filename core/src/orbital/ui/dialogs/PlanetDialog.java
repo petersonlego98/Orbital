@@ -127,6 +127,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         registerInputListeners();
 
         shown(this::setup);
+        hidden(MapGeometry::clear);
     }
 
     /** Camera input listeners: drag orbit, scroll zoom and pinch/tap gestures. */

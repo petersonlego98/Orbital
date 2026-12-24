@@ -5,6 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static orbital.graphics.g3d.VoyageGeometry.*;
 
 class VoyageGeometryTest{
+    @Test void preparationChecksBothCachedLandscapesWithoutBuildingOrChangingOrder(){
+        var cache = new VoyageGeometry();
+        var biome = orbital.content.WorldBiome.ash;
+        var first = new VoyageTerrain(17, biome, false);
+        assertFalse(cache.contains(first));
+        cache.vertices(17, biome, false, () -> new float[1]);
+        assertTrue(cache.contains(first));
+        assertFalse(cache.contains(new VoyageTerrain(17, biome, true)));
+        assertFalse(cache.contains(new VoyageTerrain(17, orbital.content.WorldBiome.ocean, false)));
+        cache.vertices(18, biome, false, () -> new float[1]);
+        assertTrue(cache.contains(first));
+        cache.vertices(19, biome, false, () -> new float[1]);
+        assertFalse(cache.contains(first));
+    }
+
     @Test void boundedCacheReusesRoundTripAndEvictsOlderTerrain(){
         var cache = new VoyageGeometry();
         float[] a = cache.vertices(1, null, true, () -> new float[1]);

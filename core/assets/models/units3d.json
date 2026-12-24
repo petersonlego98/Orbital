@@ -1,0 +1,1751 @@
+{
+ "scale": 4,
+ "units": [
+  {
+   "name": "dagger",
+   "kind": "mech",
+   "line": "Serpulo / assalto",
+   "tier": 1,
+   "hitSize": 8,
+   "health": 150,
+   "armor": 0,
+   "speed": 0.5,
+   "sprites": [
+    "dagger-leg",
+    "dagger-base",
+    "dagger",
+    "large-weapon"
+   ],
+   "body": {
+    "model": "unit-dagger",
+    "sprite": "dagger",
+    "w": 46,
+    "h": 30
+   },
+   "base": {
+    "model": "unit-dagger-base",
+    "sprite": "dagger-base",
+    "w": 24,
+    "h": 19
+   },
+   "leg": {
+    "model": "unit-dagger-leg",
+    "sprite": "dagger-leg",
+    "w": 17,
+    "h": 31
+   },
+   "weapons": [
+    {
+     "model": "unit-large-weapon",
+     "sprite": "large-weapon",
+     "w": 12,
+     "h": 25,
+     "x": 16,
+     "y": 8,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-dagger",
+    "outline": "unit3d-dagger-contorno",
+    "w": 46,
+    "h": 36
+   }
+  },
+  {
+   "name": "mace",
+   "kind": "mech",
+   "line": "Serpulo / assalto",
+   "tier": 2,
+   "hitSize": 10,
+   "health": 550,
+   "armor": 4,
+   "speed": 0.5,
+   "sprites": [
+    "mace-leg",
+    "mace-base",
+    "mace",
+    "flamethrower"
+   ],
+   "body": {
+    "model": "unit-mace",
+    "sprite": "mace",
+    "w": 54,
+    "h": 38
+   },
+   "base": {
+    "model": "unit-mace-base",
+    "sprite": "mace-base",
+    "w": 32,
+    "h": 23
+   },
+   "leg": {
+    "model": "unit-mace-leg",
+    "sprite": "mace-leg",
+    "w": 22,
+    "h": 41
+   },
+   "weapons": [
+    {
+     "model": "unit-flamethrower",
+     "sprite": "flamethrower",
+     "w": 19,
+     "h": 44,
+     "x": 20,
+     "y": 0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-mace",
+    "outline": "unit3d-mace-contorno",
+    "w": 58,
+    "h": 44
+   }
+  },
+  {
+   "name": "fortress",
+   "kind": "mech",
+   "line": "Serpulo / assalto",
+   "tier": 3,
+   "hitSize": 13,
+   "health": 900,
+   "armor": 9,
+   "speed": 0.43,
+   "sprites": [
+    "fortress-leg",
+    "fortress-base",
+    "fortress",
+    "artillery"
+   ],
+   "body": {
+    "model": "unit-fortress",
+    "sprite": "fortress",
+    "w": 76,
+    "h": 57
+   },
+   "base": {
+    "model": "unit-fortress-base",
+    "sprite": "fortress-base",
+    "w": 50,
+    "h": 31
+   },
+   "leg": {
+    "model": "unit-fortress-leg",
+    "sprite": "fortress-leg",
+    "w": 27,
+    "h": 58
+   },
+   "weapons": [
+    {
+     "model": "unit-artillery",
+     "sprite": "artillery",
+     "w": 24,
+     "h": 48,
+     "x": 36,
+     "y": 4,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-fortress",
+    "outline": "unit3d-fortress-contorno",
+    "w": 96,
+    "h": 58
+   }
+  },
+  {
+   "name": "scepter",
+   "kind": "mech",
+   "line": "Serpulo / assalto",
+   "tier": 4,
+   "hitSize": 22,
+   "health": 9000,
+   "armor": 20,
+   "speed": 0.36,
+   "sprites": [
+    "scepter-leg",
+    "scepter-base",
+    "scepter",
+    "scepter-weapon",
+    "scepter-mount"
+   ],
+   "body": {
+    "model": "unit-scepter",
+    "sprite": "scepter",
+    "w": 126,
+    "h": 87
+   },
+   "base": {
+    "model": "unit-scepter-base",
+    "sprite": "scepter-base",
+    "w": 96,
+    "h": 53
+   },
+   "leg": {
+    "model": "unit-scepter-leg",
+    "sprite": "scepter-leg",
+    "w": 38,
+    "h": 89
+   },
+   "weapons": [
+    {
+     "model": "unit-scepter-weapon",
+     "sprite": "scepter-weapon",
+     "w": 34,
+     "h": 84,
+     "x": 64,
+     "y": 4,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    },
+    {
+     "model": "unit-scepter-mount",
+     "sprite": "scepter-mount",
+     "w": 18,
+     "h": 34,
+     "x": 34.0,
+     "y": 24,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-scepter-mount",
+     "sprite": "scepter-mount",
+     "w": 18,
+     "h": 34,
+     "x": 34.0,
+     "y": -28,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-scepter",
+    "outline": "unit3d-scepter-contorno",
+    "w": 162,
+    "h": 91
+   }
+  },
+  {
+   "name": "reign",
+   "kind": "mech",
+   "line": "Serpulo / assalto",
+   "tier": 5,
+   "hitSize": 30,
+   "health": 24000,
+   "armor": 30,
+   "speed": 0.4,
+   "sprites": [
+    "reign-leg",
+    "reign-base",
+    "reign",
+    "reign-weapon"
+   ],
+   "body": {
+    "model": "unit-reign",
+    "sprite": "reign",
+    "w": 150,
+    "h": 120
+   },
+   "base": {
+    "model": "unit-reign-base",
+    "sprite": "reign-base",
+    "w": 142,
+    "h": 79
+   },
+   "leg": {
+    "model": "unit-reign-leg",
+    "sprite": "reign-leg",
+    "w": 51,
+    "h": 99
+   },
+   "weapons": [
+    {
+     "model": "unit-reign-weapon",
+     "sprite": "reign-weapon",
+     "w": 53,
+     "h": 120,
+     "x": 86.0,
+     "y": 4,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-reign",
+    "outline": "unit3d-reign-contorno",
+    "w": 224,
+    "h": 124
+   }
+  },
+  {
+   "name": "nova",
+   "kind": "mech",
+   "line": "Serpulo / apoio",
+   "tier": 1,
+   "hitSize": 8,
+   "health": 200,
+   "armor": 1,
+   "speed": 0.55,
+   "sprites": [
+    "nova-leg",
+    "nova-base",
+    "nova",
+    "heal-weapon"
+   ],
+   "body": {
+    "model": "unit-nova",
+    "sprite": "nova",
+    "w": 44,
+    "h": 34
+   },
+   "base": {
+    "model": "unit-nova-base",
+    "sprite": "nova-base",
+    "w": 32,
+    "h": 24
+   },
+   "leg": {
+    "model": "unit-nova-leg",
+    "sprite": "nova-leg",
+    "w": 18,
+    "h": 38
+   },
+   "weapons": [
+    {
+     "model": "unit-heal-weapon",
+     "sprite": "heal-weapon",
+     "w": 12,
+     "h": 26,
+     "x": 18.0,
+     "y": 0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-nova",
+    "outline": "unit3d-nova-contorno",
+    "w": 48,
+    "h": 38
+   }
+  },
+  {
+   "name": "pulsar",
+   "kind": "mech",
+   "line": "Serpulo / apoio",
+   "tier": 2,
+   "hitSize": 11,
+   "health": 320,
+   "armor": 4,
+   "speed": 0.7,
+   "sprites": [
+    "pulsar-leg",
+    "pulsar-base",
+    "pulsar",
+    "heal-shotgun-weapon"
+   ],
+   "body": {
+    "model": "unit-pulsar",
+    "sprite": "pulsar",
+    "w": 56,
+    "h": 40
+   },
+   "base": {
+    "model": "unit-pulsar-base",
+    "sprite": "pulsar-base",
+    "w": 38,
+    "h": 26
+   },
+   "leg": {
+    "model": "unit-pulsar-leg",
+    "sprite": "pulsar-leg",
+    "w": 20,
+    "h": 49
+   },
+   "weapons": [
+    {
+     "model": "unit-heal-shotgun-weapon",
+     "sprite": "heal-shotgun-weapon",
+     "w": 21,
+     "h": 40,
+     "x": 20,
+     "y": 2.0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-pulsar",
+    "outline": "unit3d-pulsar-contorno",
+    "w": 60,
+    "h": 49
+   }
+  },
+  {
+   "name": "quasar",
+   "kind": "mech",
+   "line": "Serpulo / apoio",
+   "tier": 3,
+   "hitSize": 13,
+   "health": 640,
+   "armor": 9,
+   "speed": 0.5,
+   "sprites": [
+    "quasar-leg",
+    "quasar-base",
+    "quasar",
+    "beam-weapon"
+   ],
+   "body": {
+    "model": "unit-quasar",
+    "sprite": "quasar",
+    "w": 60,
+    "h": 53
+   },
+   "base": {
+    "model": "unit-quasar-base",
+    "sprite": "quasar-base",
+    "w": 46,
+    "h": 34
+   },
+   "leg": {
+    "model": "unit-quasar-leg",
+    "sprite": "quasar-leg",
+    "w": 22,
+    "h": 58
+   },
+   "weapons": [
+    {
+     "model": "unit-beam-weapon",
+     "sprite": "beam-weapon",
+     "w": 25,
+     "h": 57,
+     "x": 26.0,
+     "y": 0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-quasar",
+    "outline": "unit3d-quasar-contorno",
+    "w": 77,
+    "h": 58
+   }
+  },
+  {
+   "name": "vela",
+   "kind": "mech",
+   "line": "Serpulo / apoio",
+   "tier": 4,
+   "hitSize": 24,
+   "health": 8200,
+   "armor": 16,
+   "speed": 0.44,
+   "sprites": [
+    "vela-leg",
+    "vela-base",
+    "vela"
+   ],
+   "body": {
+    "model": "unit-vela",
+    "sprite": "vela",
+    "w": 140,
+    "h": 112
+   },
+   "base": {
+    "model": "unit-vela-base",
+    "sprite": "vela-base",
+    "w": 96,
+    "h": 53
+   },
+   "leg": {
+    "model": "unit-vela-leg",
+    "sprite": "vela-leg",
+    "w": 38,
+    "h": 89
+   },
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-vela",
+    "outline": "unit3d-vela-contorno",
+    "w": 140,
+    "h": 112
+   }
+  },
+  {
+   "name": "corvus",
+   "kind": "legs",
+   "line": "Serpulo / apoio",
+   "tier": 5,
+   "hitSize": 29,
+   "health": 18000,
+   "armor": 14,
+   "speed": 0.3,
+   "sprites": [
+    "corvus-foot",
+    "corvus-leg",
+    "corvus-leg-base",
+    "corvus-joint",
+    "corvus-joint-base",
+    "corvus-base",
+    "corvus"
+   ],
+   "body": {
+    "model": "unit-corvus",
+    "sprite": "corvus",
+    "w": 198,
+    "h": 127
+   },
+   "base": {
+    "model": "unit-corvus-base",
+    "sprite": "corvus-base",
+    "w": 142,
+    "h": 96
+   },
+   "leg": {
+    "model": "unit-corvus-leg",
+    "sprite": "corvus-leg",
+    "w": 30,
+    "h": 68
+   },
+   "legBase": {
+    "model": "unit-corvus-leg-base",
+    "sprite": "corvus-leg-base",
+    "w": 30,
+    "h": 52
+   },
+   "joint": {
+    "model": "unit-corvus-joint",
+    "sprite": "corvus-joint",
+    "w": 56,
+    "h": 56
+   },
+   "jointBase": {
+    "model": "unit-corvus-joint-base",
+    "sprite": "corvus-joint-base",
+    "w": 62,
+    "h": 62
+   },
+   "foot": {
+    "model": "unit-corvus-foot",
+    "sprite": "corvus-foot",
+    "w": 52,
+    "h": 68
+   },
+   "legCount": 4,
+   "legLength": 14,
+   "legBaseOffset": 11,
+   "legExtension": 0,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": false,
+   "legLengthScl": 1,
+   "legStraightLength": 1.0,
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-corvus",
+    "outline": "unit3d-corvus-contorno",
+    "w": 215,
+    "h": 215
+   }
+  },
+  {
+   "name": "crawler",
+   "kind": "mech",
+   "line": "Serpulo / biologico",
+   "tier": 1,
+   "hitSize": 8,
+   "health": 150,
+   "armor": 0,
+   "speed": 1.0,
+   "sprites": [
+    "crawler-leg",
+    "crawler-base",
+    "crawler"
+   ],
+   "body": {
+    "model": "unit-crawler",
+    "sprite": "crawler",
+    "w": 38,
+    "h": 36
+   },
+   "base": {
+    "model": "unit-crawler-base",
+    "sprite": "crawler-base",
+    "w": 24,
+    "h": 24
+   },
+   "leg": {
+    "model": "unit-crawler-leg",
+    "sprite": "crawler-leg",
+    "w": 38,
+    "h": 30
+   },
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-crawler",
+    "outline": "unit3d-crawler-contorno",
+    "w": 38,
+    "h": 36
+   }
+  },
+  {
+   "name": "atrax",
+   "kind": "legs",
+   "line": "Serpulo / biologico",
+   "tier": 2,
+   "hitSize": 13,
+   "health": 600,
+   "armor": 3,
+   "speed": 0.6,
+   "sprites": [
+    "atrax-foot",
+    "atrax-leg",
+    "atrax-leg-base",
+    "atrax-joint",
+    "atrax-base",
+    "atrax",
+    "atrax-weapon"
+   ],
+   "body": {
+    "model": "unit-atrax",
+    "sprite": "atrax",
+    "w": 58,
+    "h": 60
+   },
+   "base": {
+    "model": "unit-atrax-base",
+    "sprite": "atrax-base",
+    "w": 40,
+    "h": 27
+   },
+   "leg": {
+    "model": "unit-atrax-leg",
+    "sprite": "atrax-leg",
+    "w": 36,
+    "h": 26
+   },
+   "legBase": {
+    "model": "unit-atrax-leg-base",
+    "sprite": "atrax-leg-base",
+    "w": 36,
+    "h": 26
+   },
+   "joint": {
+    "model": "unit-atrax-joint",
+    "sprite": "atrax-joint",
+    "w": 26,
+    "h": 26
+   },
+   "jointBase": null,
+   "foot": {
+    "model": "unit-atrax-foot",
+    "sprite": "atrax-foot",
+    "w": 34,
+    "h": 38
+   },
+   "legCount": 4,
+   "legLength": 9,
+   "legBaseOffset": 0,
+   "legExtension": 0,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": false,
+   "legLengthScl": 1,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-atrax-weapon",
+     "sprite": "atrax-weapon",
+     "w": 20,
+     "h": 40,
+     "x": 28,
+     "y": 0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-atrax",
+    "outline": "unit3d-atrax-contorno",
+    "w": 88,
+    "h": 88
+   }
+  },
+  {
+   "name": "spiroct",
+   "kind": "legs",
+   "line": "Serpulo / biologico",
+   "tier": 3,
+   "hitSize": 15,
+   "health": 1000,
+   "armor": 9,
+   "speed": 0.54,
+   "sprites": [
+    "spiroct-foot",
+    "spiroct-leg",
+    "spiroct-leg-base",
+    "spiroct-joint",
+    "spiroct",
+    "spiroct-weapon",
+    "mount-purple-weapon"
+   ],
+   "body": {
+    "model": "unit-spiroct",
+    "sprite": "spiroct",
+    "w": 84,
+    "h": 70
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-spiroct-leg",
+    "sprite": "spiroct-leg",
+    "w": 48,
+    "h": 34
+   },
+   "legBase": {
+    "model": "unit-spiroct-leg-base",
+    "sprite": "spiroct-leg-base",
+    "w": 48,
+    "h": 34
+   },
+   "joint": {
+    "model": "unit-spiroct-joint",
+    "sprite": "spiroct-joint",
+    "w": 32,
+    "h": 32
+   },
+   "jointBase": null,
+   "foot": {
+    "model": "unit-spiroct-foot",
+    "sprite": "spiroct-foot",
+    "w": 39,
+    "h": 46
+   },
+   "legCount": 6,
+   "legLength": 13,
+   "legBaseOffset": 2,
+   "legExtension": 0,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": false,
+   "legLengthScl": 1,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-spiroct-weapon",
+     "sprite": "spiroct-weapon",
+     "w": 24,
+     "h": 45,
+     "x": 34.0,
+     "y": -6.0,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-mount-purple-weapon",
+     "sprite": "mount-purple-weapon",
+     "w": 15,
+     "h": 27,
+     "x": 16,
+     "y": 12,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-spiroct",
+    "outline": "unit3d-spiroct-contorno",
+    "w": 166,
+    "h": 154
+   }
+  },
+  {
+   "name": "arkyid",
+   "kind": "legs",
+   "line": "Serpulo / biologico",
+   "tier": 4,
+   "hitSize": 23,
+   "health": 8000,
+   "armor": 14,
+   "speed": 0.62,
+   "sprites": [
+    "arkyid-foot",
+    "arkyid-leg",
+    "arkyid-leg-base",
+    "arkyid-joint-base",
+    "arkyid",
+    "spiroct-weapon",
+    "large-purple-mount"
+   ],
+   "body": {
+    "model": "unit-arkyid",
+    "sprite": "arkyid",
+    "w": 126,
+    "h": 92
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-arkyid-leg",
+    "sprite": "arkyid-leg",
+    "w": 56,
+    "h": 56
+   },
+   "legBase": {
+    "model": "unit-arkyid-leg-base",
+    "sprite": "arkyid-leg-base",
+    "w": 86,
+    "h": 52
+   },
+   "joint": null,
+   "jointBase": {
+    "model": "unit-arkyid-joint-base",
+    "sprite": "arkyid-joint-base",
+    "w": 58,
+    "h": 58
+   },
+   "foot": {
+    "model": "unit-arkyid-foot",
+    "sprite": "arkyid-foot",
+    "w": 53,
+    "h": 70
+   },
+   "legCount": 6,
+   "legLength": 30,
+   "legBaseOffset": 10,
+   "legExtension": -15,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": false,
+   "legLengthScl": 0.96,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-spiroct-weapon",
+     "sprite": "spiroct-weapon",
+     "w": 24,
+     "h": 45,
+     "x": 16,
+     "y": 32,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-spiroct-weapon",
+     "sprite": "spiroct-weapon",
+     "w": 24,
+     "h": 45,
+     "x": 36,
+     "y": 24,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-spiroct-weapon",
+     "sprite": "spiroct-weapon",
+     "w": 24,
+     "h": 45,
+     "x": 56,
+     "y": 0,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-large-purple-mount",
+     "sprite": "large-purple-mount",
+     "w": 35,
+     "h": 71,
+     "x": 36,
+     "y": -28,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-arkyid",
+    "outline": "unit3d-arkyid-contorno",
+    "w": 389,
+    "h": 355
+   }
+  },
+  {
+   "name": "toxopid",
+   "kind": "legs",
+   "line": "Serpulo / biologico",
+   "tier": 5,
+   "hitSize": 26,
+   "health": 22000,
+   "armor": 22,
+   "speed": 0.5,
+   "sprites": [
+    "toxopid-foot",
+    "toxopid-leg",
+    "toxopid-leg-base",
+    "toxopid-joint-base",
+    "toxopid",
+    "large-purple-mount",
+    "toxopid-cannon"
+   ],
+   "body": {
+    "model": "unit-toxopid",
+    "sprite": "toxopid",
+    "w": 152,
+    "h": 119
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-toxopid-leg",
+    "sprite": "toxopid-leg",
+    "w": 150,
+    "h": 70
+   },
+   "legBase": {
+    "model": "unit-toxopid-leg-base",
+    "sprite": "toxopid-leg-base",
+    "w": 252,
+    "h": 64
+   },
+   "joint": null,
+   "jointBase": {
+    "model": "unit-toxopid-joint-base",
+    "sprite": "toxopid-joint-base",
+    "w": 62,
+    "h": 62
+   },
+   "foot": {
+    "model": "unit-toxopid-foot",
+    "sprite": "toxopid-foot",
+    "w": 78,
+    "h": 88
+   },
+   "legCount": 8,
+   "legLength": 75,
+   "legBaseOffset": 8,
+   "legExtension": -20,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": false,
+   "legLengthScl": 0.93,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-large-purple-mount",
+     "sprite": "large-purple-mount",
+     "w": 35,
+     "h": 71,
+     "x": 44,
+     "y": -20,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-toxopid-cannon",
+     "sprite": "toxopid-cannon",
+     "w": 82,
+     "h": 135,
+     "x": 0,
+     "y": -56,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-toxopid",
+    "outline": "unit3d-toxopid-contorno",
+    "w": 705,
+    "h": 705
+   }
+  },
+  {
+   "name": "stell",
+   "kind": "tank",
+   "line": "Erekir / tanque",
+   "tier": 1,
+   "hitSize": 12,
+   "health": 850,
+   "armor": 6,
+   "speed": 0.75,
+   "sprites": [
+    "stell-treads",
+    "stell",
+    "stell-weapon"
+   ],
+   "body": {
+    "model": "unit-stell",
+    "sprite": "stell",
+    "w": 58,
+    "h": 57
+   },
+   "treads": {
+    "model": "unit-stell-treads",
+    "sprite": "stell-treads",
+    "w": 46,
+    "h": 57
+   },
+   "weapons": [
+    {
+     "model": "unit-stell-weapon",
+     "sprite": "stell-weapon",
+     "w": 32,
+     "h": 50,
+     "x": 0,
+     "y": -3.0,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-stell",
+    "outline": "unit3d-stell-contorno",
+    "w": 58,
+    "h": 58
+   }
+  },
+  {
+   "name": "locus",
+   "kind": "tank",
+   "line": "Erekir / tanque",
+   "tier": 2,
+   "hitSize": 18,
+   "health": 2100,
+   "armor": 8,
+   "speed": 0.7,
+   "sprites": [
+    "locus-treads",
+    "locus",
+    "locus-weapon"
+   ],
+   "body": {
+    "model": "unit-locus",
+    "sprite": "locus",
+    "w": 84,
+    "h": 82
+   },
+   "treads": {
+    "model": "unit-locus-treads",
+    "sprite": "locus-treads",
+    "w": 70,
+    "h": 82
+   },
+   "weapons": [
+    {
+     "model": "unit-locus-weapon",
+     "sprite": "locus-weapon",
+     "w": 56,
+     "h": 84,
+     "x": 0,
+     "y": 0,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-locus",
+    "outline": "unit3d-locus-contorno",
+    "w": 84,
+    "h": 84
+   }
+  },
+  {
+   "name": "precept",
+   "kind": "tank",
+   "line": "Erekir / tanque",
+   "tier": 3,
+   "hitSize": 24,
+   "health": 5000,
+   "armor": 11,
+   "speed": 0.64,
+   "sprites": [
+    "precept-treads",
+    "precept",
+    "precept-weapon"
+   ],
+   "body": {
+    "model": "unit-precept",
+    "sprite": "precept",
+    "w": 114,
+    "h": 115
+   },
+   "treads": {
+    "model": "unit-precept-treads",
+    "sprite": "precept-treads",
+    "w": 94,
+    "h": 112
+   },
+   "weapons": [
+    {
+     "model": "unit-precept-weapon",
+     "sprite": "precept-weapon",
+     "w": 68,
+     "h": 112,
+     "x": 0,
+     "y": -4,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-precept",
+    "outline": "unit3d-precept-contorno",
+    "w": 114,
+    "h": 118
+   }
+  },
+  {
+   "name": "vanquish",
+   "kind": "tank",
+   "line": "Erekir / tanque",
+   "tier": 4,
+   "hitSize": 28,
+   "health": 11000,
+   "armor": 20,
+   "speed": 0.63,
+   "sprites": [
+    "vanquish-treads",
+    "vanquish",
+    "vanquish-weapon",
+    "vanquish-point-weapon"
+   ],
+   "body": {
+    "model": "unit-vanquish",
+    "sprite": "vanquish",
+    "w": 148,
+    "h": 143
+   },
+   "treads": {
+    "model": "unit-vanquish-treads",
+    "sprite": "vanquish-treads",
+    "w": 116,
+    "h": 136
+   },
+   "weapons": [
+    {
+     "model": "unit-vanquish-weapon",
+     "sprite": "vanquish-weapon",
+     "w": 68,
+     "h": 117,
+     "x": 0,
+     "y": 0,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-vanquish-point-weapon",
+     "sprite": "vanquish-point-weapon",
+     "w": 19,
+     "h": 39,
+     "x": 48,
+     "y": 34.0,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-vanquish-point-weapon",
+     "sprite": "vanquish-point-weapon",
+     "w": 19,
+     "h": 39,
+     "x": 48,
+     "y": -36,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-vanquish",
+    "outline": "unit3d-vanquish-contorno",
+    "w": 147,
+    "h": 143
+   }
+  },
+  {
+   "name": "conquer",
+   "kind": "tank",
+   "line": "Erekir / tanque",
+   "tier": 5,
+   "hitSize": 46,
+   "health": 22000,
+   "armor": 26,
+   "speed": 0.48,
+   "sprites": [
+    "conquer-treads",
+    "conquer",
+    "conquer-weapon"
+   ],
+   "body": {
+    "model": "unit-conquer",
+    "sprite": "conquer",
+    "w": 209,
+    "h": 222
+   },
+   "treads": {
+    "model": "unit-conquer-treads",
+    "sprite": "conquer-treads",
+    "w": 189,
+    "h": 222
+   },
+   "weapons": [
+    {
+     "model": "unit-conquer-weapon",
+     "sprite": "conquer-weapon",
+     "w": 127,
+     "h": 203,
+     "x": 0,
+     "y": -8,
+     "mirror": false,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-conquer",
+    "outline": "unit3d-conquer-contorno",
+    "w": 208,
+    "h": 222
+   }
+  },
+  {
+   "name": "merui",
+   "kind": "legs",
+   "line": "Erekir / mecha",
+   "tier": 1,
+   "hitSize": 9,
+   "health": 680,
+   "armor": 4,
+   "speed": 0.72,
+   "sprites": [
+    "merui-leg",
+    "merui-leg-base",
+    "merui"
+   ],
+   "body": {
+    "model": "unit-merui",
+    "sprite": "merui",
+    "w": 38,
+    "h": 49
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-merui-leg",
+    "sprite": "merui-leg",
+    "w": 23,
+    "h": 23
+   },
+   "legBase": {
+    "model": "unit-merui-leg-base",
+    "sprite": "merui-leg-base",
+    "w": 29,
+    "h": 23
+   },
+   "joint": null,
+   "jointBase": null,
+   "foot": null,
+   "legCount": 6,
+   "legLength": 8,
+   "legBaseOffset": 3,
+   "legExtension": -2,
+   "legStraightness": 0.3,
+   "baseLegStraightness": 0,
+   "lockLegBase": true,
+   "legLengthScl": 0.96,
+   "legStraightLength": 1.0,
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-merui",
+    "outline": "unit3d-merui-contorno",
+    "w": 88,
+    "h": 75
+   }
+  },
+  {
+   "name": "cleroi",
+   "kind": "legs",
+   "line": "Erekir / mecha",
+   "tier": 2,
+   "hitSize": 14,
+   "health": 1100,
+   "armor": 5,
+   "speed": 0.6,
+   "sprites": [
+    "cleroi-leg",
+    "cleroi-leg-base",
+    "cleroi",
+    "cleroi-weapon",
+    "cleroi-point-defense"
+   ],
+   "body": {
+    "model": "unit-cleroi",
+    "sprite": "cleroi",
+    "w": 64,
+    "h": 70
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-cleroi-leg",
+    "sprite": "cleroi-leg",
+    "w": 39,
+    "h": 32
+   },
+   "legBase": {
+    "model": "unit-cleroi-leg-base",
+    "sprite": "cleroi-leg-base",
+    "w": 47,
+    "h": 32
+   },
+   "joint": null,
+   "jointBase": null,
+   "foot": null,
+   "legCount": 4,
+   "legLength": 14,
+   "legBaseOffset": 5,
+   "legExtension": -3,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": true,
+   "legLengthScl": 0.95,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-cleroi-weapon",
+     "sprite": "cleroi-weapon",
+     "w": 19,
+     "h": 22,
+     "x": 14.0,
+     "y": 33.0,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": true
+    },
+    {
+     "model": "unit-cleroi-point-defense",
+     "sprite": "cleroi-point-defense",
+     "w": 22,
+     "h": 31,
+     "x": 16,
+     "y": -20,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-cleroi",
+    "outline": "unit3d-cleroi-contorno",
+    "w": 118,
+    "h": 118
+   }
+  },
+  {
+   "name": "anthicus",
+   "kind": "legs",
+   "line": "Erekir / mecha",
+   "tier": 3,
+   "hitSize": 21,
+   "health": 2700,
+   "armor": 7,
+   "speed": 0.65,
+   "sprites": [
+    "anthicus-leg",
+    "anthicus-leg-base",
+    "anthicus",
+    "anthicus-weapon"
+   ],
+   "body": {
+    "model": "unit-anthicus",
+    "sprite": "anthicus",
+    "w": 90,
+    "h": 107
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-anthicus-leg",
+    "sprite": "anthicus-leg",
+    "w": 49,
+    "h": 45
+   },
+   "legBase": {
+    "model": "unit-anthicus-leg-base",
+    "sprite": "anthicus-leg-base",
+    "w": 62,
+    "h": 39
+   },
+   "joint": null,
+   "jointBase": null,
+   "foot": null,
+   "legCount": 6,
+   "legLength": 18,
+   "legBaseOffset": 7,
+   "legExtension": -3,
+   "legStraightness": 0,
+   "baseLegStraightness": 0,
+   "lockLegBase": true,
+   "legLengthScl": 0.95,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-anthicus-weapon",
+     "sprite": "anthicus-weapon",
+     "w": 24,
+     "h": 18,
+     "x": 29.0,
+     "y": -11.0,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-anthicus",
+    "outline": "unit3d-anthicus-contorno",
+    "w": 200,
+    "h": 178
+   }
+  },
+  {
+   "name": "tecta",
+   "kind": "legs",
+   "line": "Erekir / mecha",
+   "tier": 4,
+   "hitSize": 30,
+   "health": 6500,
+   "armor": 5,
+   "speed": 0.6,
+   "sprites": [
+    "tecta-foot",
+    "tecta-leg",
+    "tecta-leg-base",
+    "tecta",
+    "tecta-weapon"
+   ],
+   "body": {
+    "model": "unit-tecta",
+    "sprite": "tecta",
+    "w": 132,
+    "h": 110
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-tecta-leg",
+    "sprite": "tecta-leg",
+    "w": 43,
+    "h": 50
+   },
+   "legBase": {
+    "model": "unit-tecta-leg-base",
+    "sprite": "tecta-leg-base",
+    "w": 55,
+    "h": 54
+   },
+   "joint": null,
+   "jointBase": null,
+   "foot": {
+    "model": "unit-tecta-foot",
+    "sprite": "tecta-foot",
+    "w": 66,
+    "h": 68
+   },
+   "legCount": 6,
+   "legLength": 15,
+   "legBaseOffset": 5,
+   "legExtension": -5,
+   "legStraightness": 0.4,
+   "baseLegStraightness": 0.5,
+   "lockLegBase": true,
+   "legLengthScl": 1,
+   "legStraightLength": 1.0,
+   "weapons": [
+    {
+     "model": "unit-tecta-weapon",
+     "sprite": "tecta-weapon",
+     "w": 42,
+     "h": 111,
+     "x": 62.0,
+     "y": 4,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": 0,
+     "top": false
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-tecta",
+    "outline": "unit3d-tecta-contorno",
+    "w": 226,
+    "h": 186
+   }
+  },
+  {
+   "name": "collaris",
+   "kind": "legs",
+   "line": "Erekir / mecha",
+   "tier": 5,
+   "hitSize": 44,
+   "health": 18000,
+   "armor": 9,
+   "speed": 1.1,
+   "sprites": [
+    "collaris-leg",
+    "collaris-leg-base",
+    "collaris-joint-base",
+    "collaris",
+    "collaris-weapon"
+   ],
+   "body": {
+    "model": "unit-collaris",
+    "sprite": "collaris",
+    "w": 191,
+    "h": 208
+   },
+   "base": null,
+   "leg": {
+    "model": "unit-collaris-leg",
+    "sprite": "collaris-leg",
+    "w": 86,
+    "h": 54
+   },
+   "legBase": {
+    "model": "unit-collaris-leg-base",
+    "sprite": "collaris-leg-base",
+    "w": 113,
+    "h": 56
+   },
+   "joint": null,
+   "jointBase": {
+    "model": "unit-collaris-joint-base",
+    "sprite": "collaris-joint-base",
+    "w": 58,
+    "h": 58
+   },
+   "foot": null,
+   "legCount": 8,
+   "legLength": 30,
+   "legBaseOffset": 19,
+   "legExtension": -6,
+   "legStraightness": 0.6,
+   "baseLegStraightness": 0.5,
+   "lockLegBase": true,
+   "legLengthScl": 1,
+   "legStraightLength": 0.9,
+   "weapons": [
+    {
+     "model": "unit-collaris-weapon",
+     "sprite": "collaris-weapon",
+     "w": 53,
+     "h": 103,
+     "x": 48,
+     "y": -28,
+     "mirror": true,
+     "rotate": true,
+     "baseRotation": 0,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-collaris",
+    "outline": "unit3d-collaris-contorno",
+    "w": 376,
+    "h": 277
+   }
+  },
+  {
+   "name": "elude",
+   "kind": "hover",
+   "line": "Erekir / hover",
+   "tier": 1,
+   "hitSize": 11,
+   "health": 600,
+   "armor": 1,
+   "speed": 1.8,
+   "sprites": [
+    "elude",
+    "elude-weapon"
+   ],
+   "body": {
+    "model": "unit-elude",
+    "sprite": "elude",
+    "w": 50,
+    "h": 54
+   },
+   "weapons": [
+    {
+     "model": "unit-elude-weapon",
+     "sprite": "elude-weapon",
+     "w": 15,
+     "h": 28,
+     "x": 16,
+     "y": -8,
+     "mirror": true,
+     "rotate": false,
+     "baseRotation": -35,
+     "top": true
+    }
+   ],
+   "tripo": {
+    "model": "unit3d-elude",
+    "outline": "unit3d-elude-contorno",
+    "w": 53,
+    "h": 54
+   }
+  },
+  {
+   "name": "renale",
+   "kind": "crawl",
+   "line": "Erekir / neoplasma",
+   "tier": 0,
+   "hitSize": 9,
+   "health": 500,
+   "armor": 2,
+   "speed": 1.2,
+   "sprites": [
+    "renale-segment0",
+    "renale-segment1",
+    "renale-segment2"
+   ],
+   "body": null,
+   "segments": [
+    {
+     "model": "unit-renale-segment0",
+     "sprite": "renale-segment0",
+     "w": 32,
+     "h": 19
+    },
+    {
+     "model": "unit-renale-segment1",
+     "sprite": "renale-segment1",
+     "w": 42,
+     "h": 29
+    },
+    {
+     "model": "unit-renale-segment2",
+     "sprite": "renale-segment2",
+     "w": 48,
+     "h": 26
+    }
+   ],
+   "segmentSpacing": 9,
+   "segmentScl": 3.0,
+   "segmentPhase": 5.0,
+   "segmentMag": 0.5,
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-renale",
+    "outline": "unit3d-renale-contorno",
+    "w": 48,
+    "h": 95
+   }
+  },
+  {
+   "name": "latum",
+   "kind": "crawl",
+   "line": "Erekir / neoplasma",
+   "tier": 0,
+   "hitSize": 48,
+   "health": 20000,
+   "armor": 12,
+   "speed": 1.0,
+   "sprites": [
+    "latum-segment0",
+    "latum-segment1",
+    "latum-segment2",
+    "latum-segment3"
+   ],
+   "body": null,
+   "segments": [
+    {
+     "model": "unit-latum-segment0",
+     "sprite": "latum-segment0",
+     "w": 200,
+     "h": 147
+    },
+    {
+     "model": "unit-latum-segment1",
+     "sprite": "latum-segment1",
+     "w": 280,
+     "h": 116
+    },
+    {
+     "model": "unit-latum-segment2",
+     "sprite": "latum-segment2",
+     "w": 248,
+     "h": 127
+    },
+    {
+     "model": "unit-latum-segment3",
+     "sprite": "latum-segment3",
+     "w": 188,
+     "h": 113
+    }
+   ],
+   "segmentSpacing": 48,
+   "segmentScl": 4.0,
+   "segmentPhase": 5.0,
+   "segmentMag": 0.0,
+   "weapons": [],
+   "tripo": {
+    "model": "unit3d-latum",
+    "outline": "unit3d-latum-contorno",
+    "w": 279,
+    "h": 706
+   }
+  }
+ ]
+}

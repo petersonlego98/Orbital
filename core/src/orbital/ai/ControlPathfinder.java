@@ -112,6 +112,12 @@ public class ControlPathfinder implements Runnable{
     //(what about teams? different path costs?)
     final Cluster[][][] clusters = new Cluster[256][][];
     final int cwidth = Mathf.ceil((float)world.width() / clusterSize), cheight = Mathf.ceil((float)world.height() / clusterSize);
+    //world dimensions this instance was created for; cwidth/cheight are derived from them, so if the
+    //static Pathfinder dimensions change (new map loaded), this instance is stale and must stop
+    //interpreting frontier/cluster indices against the new world
+    final int worldWidth = world.width(), worldHeight = world.height();
+    //log each class of invalid state once, to answer the old TODOs without spamming the log
+    boolean loggedInvalidCluster, loggedNullField, loggedStaleWorld, loggedInvalidPortal;
 
     //temporarily used for resolving connections for intra-edges
     final IntSet usedEdges = new IntSet();
@@ -422,34 +428,84 @@ public class ControlPathfinder implements Runnable{
         queue.clear();
     }
 
+    /** True if this instance no longer matches the loaded world and must not touch pathfinding state. */
+    private boolean isStale(){
+        if(invalidated) return true;
+        if(wwidth != worldWidth || wheight != worldHeight){
+            if(!loggedStaleWorld){
+                loggedStaleWorld = true;
+                Log.warn("ControlPathfinder instance is stale: created for @x@ world, current world is @x@. Ignoring pathfinding work until reload.", worldWidth, worldHeight, wwidth, wheight);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean invalidClusterArgs(int team, int pathCost, int clusterIndex){
+        return team < 0 || team >= clusters.length
+            || pathCost < 0 || pathCost >= costTypes.size
+            || clusterIndex < 0 || clusterIndex >= cwidth * cheight;
+    }
+
+    private void logInvalidCluster(int team, int pathCost, int clusterIndex){
+        if(!loggedInvalidCluster){
+            loggedInvalidCluster = true;
+            Log.warn("Invalid cluster lookup: team=@ pathCost=@ clusterIndex=@ (cwidth=@ cheight=@ world=@x@). Returning no cluster.", team, pathCost, clusterIndex, cwidth, cheight, worldWidth, worldHeight);
+        }
+    }
+
     /** @return a cluster at coordinates; can be null if not cluster was created yet*/
     @Nullable Cluster getCluster(int team, int pathCost, int cx, int cy){
+        if(cx < 0 || cy < 0 || cx >= cwidth || cy >= cheight){
+            logInvalidCluster(team, pathCost, cx + cy * cwidth);
+            return null;
+        }
         return getCluster(team, pathCost, cx + cy * cwidth);
     }
 
     /** @return a cluster at coordinates; can be null if not cluster was created yet*/
     @Nullable Cluster getCluster(int team, int pathCost, int clusterIndex){
-        if(clusters == null) return null;
+        if(invalidClusterArgs(team, pathCost, clusterIndex)){
+            logInvalidCluster(team, pathCost, clusterIndex);
+            return null;
+        }
 
         Cluster[][] dim1 = clusters[team];
 
         if(dim1 == null) return null;
 
+        if(pathCost >= dim1.length){
+            logInvalidCluster(team, pathCost, clusterIndex);
+            return null;
+        }
+
         Cluster[] dim2 = dim1[pathCost];
 
-        //TODO: how can index out of bounds happen? || clusterIndex >= dim2.length
         if(dim2 == null) return null;
+
+        if(clusterIndex >= dim2.length){
+            logInvalidCluster(team, pathCost, clusterIndex);
+            return null;
+        }
 
         return dim2[clusterIndex];
     }
 
     /** @return the cluster at specified coordinates; never null. */
     Cluster getCreateCluster(int team, int pathCost, int cx, int cy){
+        if(cx < 0 || cy < 0 || cx >= cwidth || cy >= cheight){
+            logInvalidCluster(team, pathCost, cx + cy * cwidth);
+            return new Cluster();
+        }
         return getCreateCluster(team, pathCost, cx + cy * cwidth);
     }
 
-    /** @return the cluster at specified coordinates; never null. */
+    /** @return the cluster at specified coordinates; never null. Invalid coordinates yield an empty cluster. */
     Cluster getCreateCluster(int team, int pathCost, int clusterIndex){
+        if(invalidClusterArgs(team, pathCost, clusterIndex)){
+            logInvalidCluster(team, pathCost, clusterIndex);
+            return new Cluster();
+        }
         Cluster result = getCluster(team, pathCost, clusterIndex);
         if(result == null){
             return updateCluster(team, pathCost, clusterIndex % cwidth, clusterIndex / cwidth);
@@ -459,7 +515,10 @@ public class ControlPathfinder implements Runnable{
     }
 
     Cluster updateCluster(int team, int pathCost, int cx, int cy){
-        //TODO: what if clusters are null for thread visibility reasons?
+        if(invalidClusterArgs(team, pathCost, cx + cy * cwidth) || cx < 0 || cy < 0 || cx >= cwidth || cy >= cheight){
+            logInvalidCluster(team, pathCost, cx + cy * cwidth);
+            return new Cluster();
+        }
 
         Cluster[][] dim1 = clusters[team];
 
@@ -793,9 +852,27 @@ public class ControlPathfinder implements Runnable{
         portalA = NodeIndex.portal(nodeA),
         clusterB = NodeIndex.cluster(nodeB),
         dirB = NodeIndex.dir(nodeB),
-        portalB = NodeIndex.portal(nodeB),
-        rangeA = getCreateCluster(team, pathCost, clusterA).portals[dirA].items[portalA],
-        rangeB = getCreateCluster(team, pathCost, clusterB).portals[dirB].items[portalB];
+        portalB = NodeIndex.portal(nodeB);
+
+        Cluster clusterObjA = getCreateCluster(team, pathCost, clusterA);
+        Cluster clusterObjB = getCreateCluster(team, pathCost, clusterB);
+
+        //portal indices can go stale if a cluster update shrank its portal list after the
+        //connections referencing them were computed; a 0 heuristic is admissible, so A* stays
+        //correct, just less guided
+        if(dirA < 0 || dirA >= 4 || dirB < 0 || dirB >= 4
+            || clusterObjA.portals[dirA] == null || portalA < 0 || portalA >= clusterObjA.portals[dirA].size
+            || clusterObjB.portals[dirB] == null || portalB < 0 || portalB >= clusterObjB.portals[dirB].size){
+            if(!loggedInvalidPortal){
+                loggedInvalidPortal = true;
+                Log.warn("Stale portal index in cluster heuristic: clusterA=@ dirA=@ portalA=@ clusterB=@ dirB=@ portalB=@.", clusterA, dirA, portalA, clusterB, dirB, portalB);
+            }
+            return 0f;
+        }
+
+        int
+        rangeA = clusterObjA.portals[dirA].items[portalA],
+        rangeB = clusterObjB.portals[dirB].items[portalB];
 
         float
         averageA = (Point2.x(rangeA) + Point2.y(rangeA)) / 2f,
@@ -810,6 +887,11 @@ public class ControlPathfinder implements Runnable{
     }
 
     @Nullable IntSeq clusterAstar(PathRequest request, int pathCost, int startNodeIndex, int endNodeIndex){
+        //MAX_VALUE is findClosestNode's "no node" sentinel, not a real node index
+        if(startNodeIndex == Integer.MAX_VALUE || endNodeIndex == Integer.MAX_VALUE || isStale()){
+            return null;
+        }
+
         var result = request.resultPath;
 
         if(startNodeIndex == endNodeIndex){
@@ -847,8 +929,8 @@ public class ControlPathfinder implements Runnable{
             int cluster = NodeIndex.cluster(current), dir = NodeIndex.dir(current), portal = NodeIndex.portal(current);
             int cx = cluster % cwidth, cy = cluster / cwidth;
 
-            //invalid cluster index (TODO: how?)
-            if(cx >= cwidth || cy >= cheight || cx < 0 || cy < 0) continue;
+            //invalid cluster index; can only come from a stale or sentinel node index
+            if(cluster < 0 || cluster >= cwidth * cheight) continue;
 
             Cluster clust = getCreateCluster(team, pathCost, cluster);
             LongSeq innerCons = clust.portalConnections[dir] == null || portal >= clust.portalConnections[dir].length ? null : clust.portalConnections[dir][portal];
@@ -911,6 +993,8 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void updateFields(FieldCache cache, long nsToRun){
+        if(isStale()) return;
+
         var frontier = cache.frontier;
         var fields = cache.fields;
         var goalPos = cache.goalPos;
@@ -926,9 +1010,16 @@ public class ControlPathfinder implements Runnable{
             int baseX = tile % wwidth, baseY = tile / wwidth;
             int curWeightIndex = (baseX / clusterSize) + (baseY / clusterSize) * cwidth;
 
-            //TODO: how can this be null??? serious problem!
+            //every frontier tile should belong to a cluster whose field was already created;
+            //a null here means that invariant broke (stale instance, concurrent mutation, ...)
             int[] curWeights = fields.get(curWeightIndex);
-            if(curWeights == null) continue;
+            if(curWeights == null){
+                if(!loggedNullField){
+                    loggedNullField = true;
+                    Log.warn("Flow field frontier tile has no field: tile=@ (@,@) cluster=@ goal=@ world=@x@.", tile, baseX, baseY, curWeightIndex, goalPos, worldWidth, worldHeight);
+                }
+                continue;
+            }
 
             int cost = curWeights[baseX % clusterSize + ((baseY % clusterSize) * clusterSize)];
 
@@ -1037,6 +1128,12 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void initializePathRequest(PathRequest request, int team, int costId, int unitX, int unitY, int goalX, int goalY){
+        if(isStale()){
+            request.notFound = true;
+            request.oldCache = null;
+            return;
+        }
+
         PathCost pcost = idToCost(costId);
 
         int goalPos = (goalX + goalY * wwidth);
@@ -1044,10 +1141,10 @@ public class ControlPathfinder implements Runnable{
         int node = findClosestNode(team, costId, unitX, unitY);
         int dest = findClosestNode(team, costId, goalX, goalY);
 
-        if(dest == Integer.MAX_VALUE){
+        if(node == Integer.MAX_VALUE || dest == Integer.MAX_VALUE){
             request.notFound = true;
             request.oldCache = null;
-            //no node found (TODO: invalid state??)
+            //no portal node near the unit or the destination (e.g. enclosed by walls)
             return;
         }
 
@@ -1243,9 +1340,20 @@ public class ControlPathfinder implements Runnable{
                 }else if(initialTileOn.pos() != request.lastTile || request.lastTargetTile == null){
                     boolean anyNearSolid = false;
 
-                    //find the next tile until one near a solid block is discovered
+                    //local cache of flowfield arrays: the walk stays within a few clusters,
+                    //so this avoids a lock + map lookup for every getCost call
+                    int[] cachedClusters = {-1, -1, -1, -1};
+                    int[][] cachedFields = new int[4][];
+
+                    //tiles walked along the flowfield, in order, with the anyNearSolid
+                    //state at the time each one was reached
+                    Tile[] walked = new Tile[maxIterations];
+                    boolean[] nearSolidAt = new boolean[maxIterations];
+                    int walkedCount = 0;
+
+                    //walk the flowfield first, without raycasting
                     while(i ++ < maxIterations){
-                        int value = getCost(targetCache, tileOn.x, tileOn.y, requeue);
+                        int value = getCost(targetCache, tileOn.x, tileOn.y, requeue, cachedClusters, cachedFields);
 
                         Tile current = null;
                         int minCost = 0;
@@ -1258,7 +1366,7 @@ public class ControlPathfinder implements Runnable{
                             if(other == null) continue;
 
                             int packed = world.packArray(dx, dy);
-                            int otherCost = getCost(targetCache, dx, dy, requeue), relCost = otherCost - value;
+                            int otherCost = getCost(targetCache, dx, dy, requeue, cachedClusters, cachedFields), relCost = otherCost - value;
 
                             if(relCost > 2 || otherCost <= 0){
                                 anyNearSolid = true;
@@ -1274,35 +1382,53 @@ public class ControlPathfinder implements Runnable{
                             }
                         }
 
-                        //TODO raycast spam = extremely slow
-                        //...flowfield integration spam is also really slow.
-                        if(!(current == null || (unit.type.canDrown && current.dangerous() && !tileOn.dangerous()))){
-
-                            //when anyNearSolid is false, no solid tiles have been encountered anywhere so far, so raycasting is a waste of time
-                            if(anyNearSolid && !(tileOn.dangerous() && costId == costIdGround) && raycastRect(initialCost, unit.x, unit.y, current.x * tilesize, current.y * tilesize, team, cost, initialTileOn.x, initialTileOn.y, current.x, current.y, tileRectSize)){
-
-                                //TODO this may be a mistake
-                                if(tileOn == initialTileOn){
-                                    recalc = true;
-                                    any = true;
-                                }
-                                pathResult.next = current;
-
-                                break;
-                            }else{
-
-                                tileOn = current;
-                                any = true;
-
-                                int a = current.array();
-
-                                if(a == destPos || a == actualDestPos){
-                                    break;
-                                }
-                            }
-
-                        }else{
+                        if(current == null || (unit.type.canDrown && current.dangerous() && !tileOn.dangerous())){
                             break;
+                        }
+
+                        walked[walkedCount] = current;
+                        nearSolidAt[walkedCount] = anyNearSolid;
+                        walkedCount++;
+                        tileOn = current;
+                        any = true;
+
+                        int a = current.array();
+
+                        if(a == destPos || a == actualDestPos){
+                            break;
+                        }
+                    }
+
+                    if(walkedCount > 0 && nearSolidAt[walkedCount - 1]){
+                        //find the farthest walked tile still visible from the unit.
+                        //visibility along the walked path is treated as monotonic, so a
+                        //binary search replaces one raycastRect per iteration with ~5.
+                        //when anyNearSolid is false, raycasting is a waste of time entirely.
+                        int lo = 0, hi = walkedCount - 1, visible = -1;
+                        while(lo <= hi){
+                            int mid = (lo + hi) / 2;
+                            Tile candidate = walked[mid];
+                            Tile before = mid == 0 ? initialTileOn : walked[mid - 1];
+                            boolean blocked = nearSolidAt[mid]
+                                && !(before.dangerous() && costId == costIdGround)
+                                && raycastRect(initialCost, unit.x, unit.y, candidate.x * tilesize, candidate.y * tilesize, team, cost, initialTileOn.x, initialTileOn.y, candidate.x, candidate.y, tileRectSize);
+                            if(blocked){
+                                hi = mid - 1;
+                            }else{
+                                visible = mid;
+                                lo = mid + 1;
+                            }
+                        }
+
+                        if(visible < walkedCount - 1){
+                            pathResult.next = walked[visible + 1];
+                            if(visible < 0){
+                                //TODO this may be a mistake
+                                recalc = true;
+                                tileOn = initialTileOn;
+                            }else{
+                                tileOn = walked[visible];
+                            }
                         }
                     }
 
@@ -1375,16 +1501,24 @@ public class ControlPathfinder implements Runnable{
         initializePathRequest(request, request.team, request.costId, request.unit.tileX(), request.unit.tileY(), request.destination % wwidth, request.destination / wwidth);
     }
 
-    private int getCost(FieldCache cache, int x, int y, boolean requeue){
+    private int getCost(FieldCache cache, int x, int y, boolean requeue, int[] cachedClusters, int[][] cachedFields){
         try{
+            int cluster = x / clusterSize + (y / clusterSize) * cwidth;
+            int slot = cluster & 3;
             int[] field;
-            synchronized(fieldsLock){
-                field = cache.fields.get(x / clusterSize + (y / clusterSize) * cwidth);
+            if(cluster >= 0 && cachedClusters[slot] == cluster){
+                field = cachedFields[slot];
+            }else{
+                synchronized(fieldsLock){
+                    field = cache.fields.get(cluster);
+                }
+                cachedClusters[slot] = cluster;
+                cachedFields[slot] = field;
             }
             if(field == null){
                 if(!requeue) return 0;
                 //request a new flow cluster if one wasn't found; this may be a spammed a bit, but the function will return early once it's created the first time
-                queue.post(() -> addFlowCluster(cache, x / clusterSize, y / clusterSize, true));
+                queue.post(() -> addFlowCluster(cache, cluster % cwidth, cluster / cwidth, true));
                 return 0;
             }
             return field[(x % clusterSize) + (y % clusterSize) * clusterSize];
@@ -1537,6 +1671,7 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void updateClustersComplete(int clusterIndex){
+        if(clusterIndex < 0 || clusterIndex >= cwidth * cheight || isStale()) return;
         for(int team = 0; team < clusters.length; team++){
             var dim1 = clusters[team];
             if(dim1 != null){
@@ -1555,6 +1690,7 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void updateClustersInner(int clusterIndex){
+        if(clusterIndex < 0 || clusterIndex >= cwidth * cheight || isStale()) return;
         for(int team = 0; team < clusters.length; team++){
             var dim1 = clusters[team];
             if(dim1 != null){

@@ -205,7 +205,7 @@ public class GenericCrafter extends Block{
         public boolean shouldConsume(){
             if(outputItems != null){
                 for(var output : outputItems){
-                    if(items.get(output.item) + scaleOutput(output.amount) > itemCapacity){
+                    if(items.get(output.item) + scaleOutput(output.amount) > scaledItemCapacity()){
                         return false;
                     }
                 }
@@ -366,7 +366,7 @@ public class GenericCrafter extends Block{
 
         @Override
         public int getMaximumAccepted(Item item){
-            return itemCapacity;
+            return scaledItemCapacity();
         }
 
         @Override

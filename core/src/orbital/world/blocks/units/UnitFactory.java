@@ -433,7 +433,7 @@ public class UnitFactory extends UnitBlock{
                 grown.commandPos = cmdPos;
                 grown.enabled = wasEnabled;
                 grown.level = newLevel;
-                grown.health = Mathf.clamp(grown.block.health * ratio, 1f, grown.block.health);
+                grown.health = Mathf.clamp(grown.maxHealth * ratio, 1f, grown.maxHealth);
                 grown.replaceAllUnits(previousLevel, newLevel);
             }
         }

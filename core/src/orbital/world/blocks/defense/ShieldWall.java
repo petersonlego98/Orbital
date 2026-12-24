@@ -6,6 +6,7 @@ import arc.math.*;
 import arc.util.*;
 import arc.util.io.*;
 import orbital.annotations.Annotations.*;
+import orbital.game.BuildingLevels;
 import orbital.graphics.*;
 import orbital.world.meta.*;
 
@@ -41,8 +42,18 @@ public class ShieldWall extends Wall{
     }
 
     public class ShieldWallBuild extends WallBuild{
-        public float shield = shieldHealth, shieldRadius = 0f;
+        public float shield = -1f, shieldRadius = 0f;
         public float breakTimer;
+
+        /** @return this wall's shield health after its level bonus. */
+        public float shieldHealth(){
+            return shieldHealth * BuildingLevels.healthMultiplier(level);
+        }
+
+        @Override
+        public void created(){
+            if(shield < 0f) shield = shieldHealth();
+        }
 
         @Override
         public void draw(){
@@ -77,7 +88,7 @@ public class ShieldWall extends Wall{
                 breakTimer -= Time.delta;
             }else{
                 //regen when not broken
-                shield = Mathf.clamp(shield + regenSpeed * edelta(), 0f, shieldHealth);
+                shield = Mathf.clamp(shield + regenSpeed * edelta(), 0f, shieldHealth());
             }
 
             if(hit > 0){

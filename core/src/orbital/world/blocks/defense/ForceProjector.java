@@ -96,7 +96,7 @@ public class ForceProjector extends Block{
     @Override
     public void setBars(){
         super.setBars();
-        addBar("shield", (ForceBuild entity) -> new Bar("stat.shieldhealth", Pal.accent, () -> entity.broken ? 0f : 1f - entity.buildup / (shieldHealth + phaseShieldBoost * entity.phaseHeat)).blink(Color.white));
+        addBar("shield", (ForceBuild entity) -> new Bar("stat.shieldhealth", Pal.accent, () -> entity.broken ? 0f : 1f - entity.buildup / (entity.shieldHealth() + phaseShieldBoost * entity.phaseHeat)).blink(Color.white));
     }
 
     @Override
@@ -164,10 +164,15 @@ public class ForceProjector extends Block{
         public boolean broken = true;
         public float buildup, radscl, hit, warmup, phaseHeat;
 
+        /** @return this projector's shield health after its level bonus. */
+        public float shieldHealth(){
+            return shieldHealth * BuildingLevels.healthMultiplier(level);
+        }
+
         @Override
         public void setProp(LAccess prop, double value){
             if(prop == LAccess.shield){
-                buildup = Math.max(shieldHealth + phaseShieldBoost * phaseHeat - (float)value, 0f);
+                buildup = Math.max(shieldHealth() + phaseShieldBoost * phaseHeat - (float)value, 0f);
             }else{
                 super.setProp(prop, value);
             }
@@ -213,7 +218,7 @@ public class ForceProjector extends Block{
 
             radscl = Mathf.lerpDelta(radscl, broken ? 0f : warmup, 0.05f);
 
-            if(Mathf.chanceDelta(buildup / shieldHealth * 0.1f)){
+            if(Mathf.chanceDelta(buildup / shieldHealth() * 0.1f)){
                 Fx.reactorsmoke.at(x + Mathf.range(tilesize / 2f), y + Mathf.range(tilesize / 2f));
             }
 
@@ -237,9 +242,9 @@ public class ForceProjector extends Block{
                 broken = false;
             }
 
-            if(buildup >= shieldHealth + phaseShieldBoost * phaseHeat && !broken){
+            if(buildup >= shieldHealth() + phaseShieldBoost * phaseHeat && !broken){
                 broken = true;
-                buildup = shieldHealth;
+                buildup = shieldHealth();
                 shieldBreakEffect.at(x, y, realRadius(), team.color, block);
                 breakSound.at(x, y);
                 if(team != state.rules.defaultTeam){
@@ -282,7 +287,7 @@ public class ForceProjector extends Block{
         @Override
         public double sense(LAccess sensor){
             if(sensor == LAccess.heat) return buildup;
-            if(sensor == LAccess.shield) return broken ? 0f : Math.max(shieldHealth + phaseShieldBoost * phaseHeat - buildup, 0);
+            if(sensor == LAccess.shield) return broken ? 0f : Math.max(shieldHealth() + phaseShieldBoost * phaseHeat - buildup, 0);
             return super.sense(sensor);
         }
 
@@ -291,7 +296,7 @@ public class ForceProjector extends Block{
             super.draw();
 
             if(buildup > 0f){
-                Draw.alpha(buildup / shieldHealth * 0.75f);
+                Draw.alpha(buildup / shieldHealth() * 0.75f);
                 Draw.z(Layer.blockAdditive);
                 Draw.blend(Blending.additive);
                 Draw.rect(topRegion, x, y);

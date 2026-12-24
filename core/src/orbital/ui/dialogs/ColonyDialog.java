@@ -62,7 +62,7 @@ public class ColonyDialog extends BaseDialog{
                 t.row();
                 if(s.info.freight != null){
                     FreightTrip trip = s.info.freight;
-                    t.label(() -> s.info.freight == trip ? FreightStatus.describe(s, trip) : "").colspan(2).width(320f).wrap().left();
+                    t.label(FreightStatus.label(s, trip, "")).colspan(2).width(320f).wrap().left();
                     Sector to = FreightNetwork.target(trip);
                     t.table(actions -> {
                         if(to != null){

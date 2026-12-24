@@ -178,7 +178,7 @@ public final class EnemyBuildTool{
         tile.setBlock(block, team, rotation);
 
         if(tile.build != null){
-            tile.build.health = block.health;
+            tile.build.health = tile.build.maxHealth;
             //power links and other proximity-dependent state are resolved from here; in a local
             //session this is the same call a regular instant build ends up performing
             tile.build.placed();

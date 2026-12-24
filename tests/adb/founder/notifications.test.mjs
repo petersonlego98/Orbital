@@ -65,3 +65,44 @@ test('retry failed acknowledgement and stale refund, keep cancellation after del
     assert.equal(attempts, 2);
     assert.equal((await sql.query('select * from public.founder_test_receipts')).rows.length, 1);
 });
+
+test('diagnostic is authenticated, isolated and emits no private payload', async () => {
+    const events = [];
+    const audit = event => events.push(event);
+    const diagnostic = {testNotification: {version: '1.0'}};
+    assert.equal(await send(diagnostic, {audit, subscription: 'another'}), 403);
+    assert.equal(await send({...diagnostic, ...refund}, {audit}), 400);
+    assert.equal(await send(diagnostic, {audit}), 204);
+    assert.deepEqual(events, ['TEST_RECEIVED']);
+});
+
+test('product cancellation retries until Play confirms, no writes for a missing test context', async () => {
+    const events = [];
+    const cancel = {oneTimeProductNotification: {...purchase.oneTimeProductNotification, notificationType: 2}};
+    const receipt = {
+        purchaseStateContext: {purchaseState: 'CANCELLED'},
+        obfuscatedExternalAccountId: await founderAccount('alice'),
+        productLineItem: [{productId: founderProduct}]
+    };
+    const play = async () => ({ok: true, json: async () => receipt});
+    let writes = 0;
+    const options = {
+        audit: event => events.push(event),
+        database: () => ({rpc: async (name, args) => {
+            writes++;
+            assert.equal(name, 'record_founder_test');
+            assert.equal(args.verified_status, 'CANCELLED');
+            assert.equal(args.owner_id, 'alice');
+            return {data: false};
+        }})
+    };
+    assert.equal(await send(cancel, options, play), 503);
+    receipt.testPurchaseContext = {};
+    receipt.purchaseStateContext.purchaseState = 'PURCHASED';
+    assert.equal(await send(cancel, options, play), 503);
+    assert.equal(writes, 0);
+    receipt.purchaseStateContext.purchaseState = 'CANCELLED';
+    assert.equal(await send(cancel, options, play), 204);
+    assert.equal(writes, 1);
+    assert.deepEqual(events, ['CANCELLATION_RECORDED']);
+});

@@ -47,6 +47,15 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     /** True for Intel iGPUs and software renderers (Mesa llvmpipe, SwiftShader). */
     private boolean weakGPU = false;
     private LoadRenderer loader;
+    private StartupAtlas startupAtlas;
+
+    protected StartupAtlas.Upload atlasStorage(){
+        return StartupAtlas.Upload.arc;
+    }
+
+    protected boolean prepareAtlas(){
+        return false;
+    }
     /** Load timeline bookkeeping, used to report which asset is stalling the bar. */
     private String lastLoadingAsset = "";
     private long loadingAssetStart, lastLoadProgressLog;
@@ -63,6 +72,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
     @Override
     public void setup(){
+        orbital.diagnostics.StartupTiming.mark("setup");
         String dataDir = System.getProperty("orbital.data.dir", OS.env("ORBITAL_DATA_DIR"));
         if(dataDir != null){
             Core.settings.setDataDirectory(files.absolute(dataDir));
@@ -209,6 +219,13 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         //4096px). The full atlas uploads a 4096x4096 page (~64 MB) which stalls the loading bar for
         //seconds on an HD 4600 in OpenGL 2; the fallback pages are a quarter of that each.
         boolean smallAtlas = maxTextureSize < 4096 || weakGPU;
+        if(app.isAndroid() && !smallAtlas){
+            boolean parallel = prepareAtlas();
+            if(parallel || orbital.diagnostics.StartupTiming.enabled()){
+                startupAtlas = new StartupAtlas(assets, parallel, parallel ? atlasStorage() : StartupAtlas.Upload.arc);
+                assets.setLoader(TextureAtlas.class, "sprites/sprites.aatls", startupAtlas);
+            }
+        }
         assets.load(new AssetDescriptor<>(smallAtlas ? "sprites/fallback/sprites.aatls" : "sprites/sprites.aatls", TextureAtlas.class)).loaded = t -> atlas = t;
         assets.loadRun("maps", Map.class, () -> maps.loadPreviews());
 
@@ -216,6 +233,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         Sounds.load();
 
         assets.loadRun("contentcreate", Content.class, () -> {
+            orbital.diagnostics.StartupTiming.mark("content");
             content.createBaseContent();
             content.loadColors();
         }, () -> {
@@ -229,7 +247,9 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         //100% for seconds. It is only a draw-call optimization, so skip it there.
         boolean mergeAtlas = !weakGPU;
         assets.loadRun("mergeUI", PixmapPacker.class, () -> {}, () -> {
+            orbital.diagnostics.StartupTiming.mark("merge");
             if(mergeAtlas) Fonts.mergeFontAtlas(atlas);
+            orbital.diagnostics.StartupTiming.mark("merged");
         });
 
         add(logic = new Logic());
@@ -249,6 +269,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             mods.loadModPatches();
         });
         assets.loadRun("baseparts", BaseRegistry.class, () -> {}, () -> bases.load());
+        orbital.diagnostics.StartupTiming.mark("queued");
 
     }
 
@@ -314,6 +335,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
             }
             logLoadingProgress();
             if(assets.update(1000 / loadingFPS)){
+                orbital.diagnostics.StartupTiming.mark("assets");
                 loader.dispose();
                 loader = null;
                 SoundPriority.init();
@@ -321,6 +343,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
                     listener.init();
                 }
                 mods.eachClass(Mod::init);
+                orbital.diagnostics.StartupTiming.mark("modules");
                 finished = true;
                 applyGameplayFrameSettings();
                 orbital.game.metrics.FunnelTracker.init();
@@ -483,6 +506,7 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
     @Override
     public void exit(){
+        if(startupAtlas != null) startupAtlas.close();
         OfflineProgression.checkpoint(true);
         //on graceful exit, finish the launch normally.
         Vars.finishLaunch();

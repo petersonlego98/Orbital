@@ -404,10 +404,18 @@ public class Maps{
 
     private void createAllPreviews(){
         Core.app.post(() -> {
+            orbital.diagnostics.StartupTiming.mark("previews");
+            int bundled = 0;
             for(Map map : previewList){
+                if(android && BundledPreview.install(map)){
+                    bundled++;
+                    continue;
+                }
                 createNewPreview(map, e -> Core.app.post(() -> map.texture = Core.assets.get("sprites/error.png")));
             }
+            if(android) orbital.diagnostics.StartupTiming.previews(bundled, previewList.size);
             previewList.clear();
+            orbital.diagnostics.StartupTiming.mark("previewEnd");
         });
     }
 

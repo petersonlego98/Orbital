@@ -31,7 +31,7 @@ public final class LunarMesh implements GenericMesh{
         }
         if(foreground != this){
             if(foreground != null) foreground.releaseDetail();
-            LunarGeometry ready = CampaignGeometry.take(this);
+            LunarGeometry ready = MapGeometry.take(this);
             detailed = (ready == null ? new LunarGeometry(surface, body.radius, 128) : ready).upload();
             foreground = this;
         }
@@ -40,7 +40,7 @@ public final class LunarMesh implements GenericMesh{
 
     @Override public void render(PlanetParams params, Mat3D projection, Mat3D transform){
         boolean inspect = params.inspects(body);
-        boolean close = inspect && (foreground == this || !params.drawUi || !CampaignGeometry.defer(this));
+        boolean close = inspect && (foreground == this || !params.drawUi || !MapGeometry.defer(this));
         if(inspect && params.drawUi) orbital.diagnostics.StabilityProbe.mapDetail(close);
         Mesh model = geometry(close);
         var shader = Shaders.lunar;

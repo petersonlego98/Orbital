@@ -13,6 +13,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.content.Blocks;
+import orbital.game.BuildingLevels;
 import orbital.game.ExpeditionClock;
 import orbital.game.CampaignConstruction;
 import orbital.gen.*;
@@ -20,6 +21,7 @@ import orbital.graphics.*;
 import orbital.type.*;
 import orbital.ui.*;
 import orbital.world.*;
+import orbital.world.meta.Stat;
 
 import static orbital.Vars.*;
 import static orbital.gen.Tex.*;
@@ -277,6 +279,11 @@ public class ConstructionInfoDialog extends BaseDialog{
             String category = selected.category == null ? "" : Core.bundle.get("category." + selected.category.name(), selected.category.name());
             info.add(category + (category.isEmpty() ? "" : " · ") + selected.size + "x" + selected.size)
                 .color(Color.lightGray).left().row();
+            int level = sharedLevel();
+            if(level > 1){
+                info.add(Core.bundle.format("building.level.label", level, BuildingLevels.maxLevel))
+                    .color(Color.lightGray).left().row();
+            }
         }).growX();
         DesktopLayout.scaleLabels(head, u);
 
@@ -295,8 +302,16 @@ public class ConstructionInfoDialog extends BaseDialog{
         infoBox.left();
         infoBox.margin(DesktopLayout.s(8f));
         infoBox.setClip(true);
-        new ContentInfoDialog().buildInfo(infoBox, selected, width - DesktopLayout.s(80f), false);
+        int level = sharedLevel();
+        arc.func.Floatf<Stat> scale = BuildingLevels.statScales(selected, level);
+        new ContentInfoDialog().buildInfo(infoBox, selected, width - DesktopLayout.s(80f), false,
+            null, null, scale, scale.get(Stat.damage), level);
         return infoBox;
+    }
+
+    /** @return the shared level of the selected block for the player's team, or 1. */
+    private int sharedLevel(){
+        return selected == null ? 1 : BuildingLevels.sharedLevel(selected, player == null ? null : player.team(), null);
     }
 
     private Table actionCard(float width){

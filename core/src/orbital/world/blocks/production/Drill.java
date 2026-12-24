@@ -258,12 +258,12 @@ public class Drill extends Block{
 
         @Override
         public boolean shouldConsume(){
-            return items.total() < itemCapacity && enabled && dominantItem != null;
+            return items.total() < scaledItemCapacity() && enabled && dominantItem != null;
         }
 
         @Override
         public boolean shouldAmbientSound(){
-            return efficiency > 0.01f && items.total() < itemCapacity;
+            return efficiency > 0.01f && items.total() < scaledItemCapacity();
         }
 
         @Override
@@ -314,8 +314,8 @@ public class Drill extends Block{
 
             float delay = getDrillTime(dominantItem);
 
-            if(items.total() < itemCapacity && dominantItems > 0 && efficiency > 0){
-                float speed = Mathf.lerp(1f, liquidBoostIntensity, optionalEfficiency) * efficiency;
+            if(items.total() < scaledItemCapacity() && dominantItems > 0 && efficiency > 0){
+                float speed = Mathf.lerp(1f, liquidBoostIntensity, optionalEfficiency) * efficiency * BuildingLevels.speedMultiplier(level);
 
                 lastDrillSpeed = (speed * dominantItems * warmup) / delay;
                 warmup = Mathf.approachDelta(warmup, speed, warmupSpeed);
@@ -329,7 +329,7 @@ public class Drill extends Block{
                 return;
             }
 
-            if(dominantItems > 0 && progress >= delay && items.total() < itemCapacity){
+            if(dominantItems > 0 && progress >= delay && items.total() < scaledItemCapacity()){
                 int amount = (int)(progress / delay);
                 Item mined = dominantItem;
                 if(!net.client()){

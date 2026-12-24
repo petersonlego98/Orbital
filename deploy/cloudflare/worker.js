@@ -305,10 +305,186 @@ function eventFrame(event){
     ...varintBytes(event.payload.length), ...event.payload];
 }
 
+/**
+ * Portal 3D room signaling mirroring tools/battle_gateway.py. Supabase (public.mp_signal) is the
+ * store when SUPABASE_* secrets exist, because Workers do not share memory across isolates. The
+ * in-memory maps below remain only for `wrangler dev` without Supabase configured.
+ */
+const MP_ROOMS = new Map();
+const MP_ROOM_TTL_MS = 90_000;
+const MP_OFFER_TTL_MS = 3_000;
+const MP_CODE_PATH = /^\/rooms\/([23456789ABCDEFGHJKMNPQRSTUVWXYZ]{5,6})(\/ports)?$/;
+const MP_ERRORS = {
+  400: 'invalid request', 403: 'forbidden', 404: 'room not found',
+  405: 'method not allowed', 409: 'room owned by another host'
+};
+
+function ipv4Bytes(ip){
+  const parts = String(ip || '').split('.');
+  if(parts.length !== 4) return null;
+  const out = new Uint8Array(4);
+  for(let i = 0; i < 4; i++){
+    const n = Number(parts[i]);
+    if(!Number.isInteger(n) || n < 0 || n > 255) return null;
+    out[i] = n;
+  }
+  return out;
+}
+
+function bytesToBase64(bytes){
+  let binary = '';
+  for(let i = 0; i < bytes.length; i += 0x8000){
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(text){
+  const binary = atob(text);
+  const out = new Uint8Array(binary.length);
+  for(let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+/** Calls public.mp_signal through PostgREST. Throws on transport/HTTP failure. */
+async function mpSignal(env, action, args){
+  const res = await supabaseFetch(env, 'rpc/mp_signal', {
+    method: 'POST',
+    body: JSON.stringify({p_action: action, ...args})
+  });
+  if(!res.ok) throw new Error('mp_signal_' + res.status);
+  return await res.json();
+}
+
+/** Packs {ip, port} offers into the 6-byte records HttpSignaling expects. */
+function mpPackPorts(offers){
+  const active = [];
+  for(const offer of offers){
+    const ip4 = ipv4Bytes(offer.ip);
+    const port = Number(offer.port);
+    if(ip4 && Number.isInteger(port) && port >= 1024 && port <= 65535) active.push({ip4, port});
+  }
+  const out = new Uint8Array(active.length * 6);
+  active.forEach((offer, i) => {
+    out.set(offer.ip4, i * 6);
+    out[i * 6 + 4] = offer.port >>> 8;
+    out[i * 6 + 5] = offer.port & 0xff;
+  });
+  return out;
+}
+
+/** Isolate-memory room lookup; expired rooms are dropped on every call (dev fallback only). */
+function mpMemoryRoom(code){
+  const now = Date.now();
+  for(const [key, room] of MP_ROOMS){
+    if(room.expires <= now) MP_ROOMS.delete(key);
+  }
+  return MP_ROOMS.get(code) || null;
+}
+
+async function handlePortalSignaling(request, env, url){
+  const match = url.pathname.match(MP_CODE_PATH);
+  if(!match) return null;
+  if(await overLimit(env, 'SIGNALING_LIMITER', 'signal:' + clientIp(request))){
+    return tooManyRequests();
+  }
+  const code = match[1], ports = Boolean(match[2]);
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  const useDb = supabaseConfigured(env);
+  const ok = (body = null) => new Response(body, {
+    status: 200,
+    headers: {'Cache-Control': 'no-store', 'Content-Type': body ? 'application/octet-stream' : 'text/plain'}
+  });
+  const fail = (status) => new Response(MP_ERRORS[status] || 'request failed', {status});
+
+  if(request.method === 'PUT' && !ports){
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if(bytes.byteLength < 6 || bytes.byteLength > 1200){
+      return new Response('invalid advert length', {status: 400});
+    }
+    const prefix = new TextEncoder().encode('OMP1' + String.fromCharCode(code.length) + code);
+    for(let i = 0; i < prefix.length; i++){
+      if(bytes[i] !== prefix[i]) return new Response('invalid advert', {status: 400});
+    }
+    if(!useDb){
+      const room = mpMemoryRoom(code);
+      if(room && room.owner !== ip) return fail(409);
+      MP_ROOMS.set(code, {owner: ip, advert: bytes, offers: new Map(), expires: Date.now() + MP_ROOM_TTL_MS});
+      return ok();
+    }
+    try{
+      const result = await mpSignal(env, 'put', {p_code: code, p_owner: ip, p_advert: bytesToBase64(bytes)});
+      return result.status === 200 ? ok() : fail(result.status);
+    }catch(e){
+      console.error('[mp_signal]', e.message);
+      return jsonResponse({error: 'signaling_unavailable'}, 502);
+    }
+  }
+
+  if(request.method === 'POST' && ports){
+    if(!ipv4Bytes(ip)) return new Response('invalid source address', {status: 400});
+    const body = new Uint8Array(await request.arrayBuffer());
+    if(body.byteLength !== 2) return new Response('invalid port body', {status: 400});
+    const port = (body[0] << 8) | body[1];
+    if(port < 1024) return new Response('invalid port', {status: 400});
+    if(!useDb){
+      const room = mpMemoryRoom(code);
+      if(!room) return fail(404);
+      room.offers.set(ip + ':' + port, {ip, port, expires: Date.now() + MP_OFFER_TTL_MS});
+      return ok();
+    }
+    try{
+      const result = await mpSignal(env, 'offer', {p_code: code, p_ip: ip, p_port: port});
+      return result.status === 200 ? ok() : fail(result.status);
+    }catch(e){
+      console.error('[mp_signal]', e.message);
+      return jsonResponse({error: 'signaling_unavailable'}, 502);
+    }
+  }
+
+  const isDelete = request.method === 'DELETE' && !ports;
+  if(request.method === 'GET' || isDelete){
+    const action = isDelete ? 'delete' : (ports ? 'ports' : 'get');
+    if(useDb){
+      try{
+        const result = await mpSignal(env, action, {p_code: code, p_owner: ip});
+        if(result.status !== 200) return fail(result.status);
+        if(action === 'get') return ok(base64ToBytes(result.advert));
+        if(action === 'ports') return ok(mpPackPorts(result.offers || []));
+        return ok();
+      }catch(e){
+        console.error('[mp_signal]', e.message);
+        return jsonResponse({error: 'signaling_unavailable'}, 502);
+      }
+    }
+    const room = mpMemoryRoom(code);
+    if(!room) return fail(404);
+    if(action === 'get') return ok(room.advert);
+    if(room.owner !== ip) return fail(403);
+    if(action === 'delete'){
+      MP_ROOMS.delete(code);
+      return ok();
+    }
+    //The host polls here, which also keeps the room alive while the lobby is open.
+    const now = Date.now();
+    room.expires = now + MP_ROOM_TTL_MS;
+    const active = [];
+    for(const [key, offer] of room.offers){
+      if(offer.expires <= now){ room.offers.delete(key); continue; }
+      if(active.length < 64) active.push(offer);
+    }
+    return ok(mpPackPorts(active));
+  }
+  return fail(405);
+}
+
 export default{
   async fetch(request, env){
     const url = new URL(request.url);
     const name = url.searchParams.get('room') || 'default';
+
+    const signaling = await handlePortalSignaling(request, env, url);
+    if(signaling) return signaling;
 
     if(url.pathname === '/api/bootstrap'){
       const claims = await authenticate(request, env);

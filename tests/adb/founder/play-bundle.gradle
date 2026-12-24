@@ -1,0 +1,21 @@
+// Dedicated test listing. Do not reuse the production package or upload key.
+gradle.beforeProject { p ->
+    if(p.name in ['core','annotations','android']) p.layout.buildDirectory.set(p.file(p.name == 'android' ? 'build-founder-play-203' : 'build-founder-auth'))
+    if(p.name != 'android') return
+    p.pluginManager.withPlugin('com.android.application'){
+        p.androidComponents.finalizeDsl { d ->
+            d.defaultConfig.applicationId = 'com.orbital.peterson.foundertest'
+            d.defaultConfig.versionCode = Integer.parseInt(p.property('founderVersion').toString())
+            d.buildTypes.release.signingConfig = null
+            d.defaultConfig.versionName = '2.0.3-fundador'
+            d.defaultConfig.ndk.abiFilters.addAll(['arm64-v8a','x86_64'])
+            d.sourceSets.main.java.setSrcDirs([p.file('build-founder-play-203/probe/java')])
+            d.sourceSets.main.jniLibs.srcDir(p.file('build-founder-play-203/probe/jni'))
+            d.sourceSets.release.res.srcDir(p.file('build-founder-play-203/probe/res'))
+        }
+        p.dependencies.add('releaseImplementation','com.android.billingclient:billing:9.2.1')
+    }
+    p.tasks.configureEach { t ->
+        if(t.name =~ /(?i)(CMake|externalNativeBuild)/) t.enabled = false
+    }
+}

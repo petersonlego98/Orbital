@@ -1,7 +1,7 @@
 gradle.beforeProject { p ->
- if(p.name in ['core','annotations']) p.layout.buildDirectory.set(p.file(p.hasProperty('coldScenes') ? 'build-stability-p9-cold-scenes' : 'build-stability-p9'))
+ if(p.name in ['core','annotations']) p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build-founder-auth' : p.hasProperty('coldScenes') ? 'build-stability-p9-firstpage' : 'build-stability-p9'))
  if(p.name == 'android'){
-  p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build/preview-p10' : 'build-stability-p9'))
+  p.layout.buildDirectory.set(p.file(p.hasProperty('founderProbe') ? 'build/preview-p10-auth' : (p.hasProperty('coldScenes') ? 'build-stability-p9-menu-passes' : 'build-stability-p9')))
   p.pluginManager.withPlugin('com.android.application'){
    p.androidComponents.finalizeDsl { d ->
     d.buildTypes.debug.applicationIdSuffix = p.hasProperty('founderProbe') ? '.foundertest' : '.stabilitytest'
@@ -17,21 +17,22 @@ gradle.beforeProject { p ->
 }
 
 gradle.beforeProject { p ->
- def testDir = p.hasProperty('coldScenes') ? 'build-stability-p9/cold-scenes' : p.hasProperty('week13') ? 'build-founder-p10/week13' : (p.hasProperty('founderProbe') ? 'build-founder-p10' : 'build-stability-p9')
+ def testDir = p.hasProperty('coldScenes') ? 'build-stability-p9-firstpage' : p.hasProperty('week13') ? 'build-founder-p10/week13' : (p.hasProperty('founderProbe') ? 'build-founder-auth' : 'build-stability-p9')
  if(p.name == 'desktop') p.layout.buildDirectory.set(p.file(testDir))
  if(p.name == 'tests'){
   p.layout.buildDirectory.set(p.file(testDir))
   if(p.hasProperty('founderProbe')){
+   def results = 'billing-results/' + System.currentTimeMillis()
    p.tasks.withType(Test).configureEach {
-    binaryResultsDirectory.set(p.layout.buildDirectory.dir('billing-results/binary'))
-    reports.junitXml.outputLocation.set(p.layout.buildDirectory.dir('billing-results/xml'))
-    reports.html.outputLocation.set(p.layout.buildDirectory.dir('billing-results/html'))
+    binaryResultsDirectory.set(p.layout.buildDirectory.dir(results + '/binary'))
+    reports.junitXml.outputLocation.set(p.layout.buildDirectory.dir(results + '/xml'))
+    reports.html.outputLocation.set(p.layout.buildDirectory.dir(results + '/html'))
    }
   }
  }
 }
 gradle.projectsEvaluated {
  gradle.rootProject.project(':tests').tasks.test {
-  include '**/ScenePreparationTest.class','**/WorldReliefTest.class','**/LunarGeometryTest.class','**/VoyageGeometryTest.class','**/MapPreviewStabilityTest.class','**/StabilityProbeTest.class','**/LocalContractTest.class','**/EvolutionBatchTest.class','**/KriosAccessTest.class','**/PlanetDrillTest.class','**/OfflineProgressionTest.class','**/OfflineStorageTest.class','**/FreightRecoveryTest.class','**/CampaignTutorialTest.class','**/CampaignFunnelTest.class','**/QuatiaMilestonesTest.class','**/ColonyNetworkTest.class','**/CampaignCloudTest.class','**/FreightTripTest.class','**/GlobalInventoryTest.class','**/BuildingLevelSystemTest.class'
+  include '**/StartupAtlasTest.class','**/FreightCountdownTest.class','**/ScenePreparationTest.class','**/WorldReliefTest.class','**/LunarGeometryTest.class','**/VoyageGeometryTest.class','**/MapPreviewStabilityTest.class','**/StabilityProbeTest.class','**/LocalContractTest.class','**/EvolutionBatchTest.class','**/KriosAccessTest.class','**/PlanetDrillTest.class','**/OfflineProgressionTest.class','**/OfflineStorageTest.class','**/FreightRecoveryTest.class','**/CampaignTutorialTest.class','**/CampaignFunnelTest.class','**/QuatiaMilestonesTest.class','**/ColonyNetworkTest.class','**/CampaignCloudTest.class','**/FreightTripTest.class','**/GlobalInventoryTest.class','**/BuildingLevelSystemTest.class'
  }
 }

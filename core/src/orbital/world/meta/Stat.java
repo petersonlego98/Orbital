@@ -71,6 +71,7 @@ public class Stat implements Comparable<Stat>{
     maxEfficiency = new Stat("maxEfficiency", StatCat.crafting),
     drillTier = new Stat("drillTier", StatCat.crafting),
     drillSpeed = new Stat("drillSpeed", StatCat.crafting),
+    recharge = new Stat("recharge", StatCat.crafting),
     linkRange = new Stat("linkRange", StatCat.crafting),
     instructions = new Stat("instructions", StatCat.crafting),
 

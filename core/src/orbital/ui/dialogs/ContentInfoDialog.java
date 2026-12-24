@@ -9,6 +9,7 @@ import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.core.UI;
+import orbital.game.BuildingLevels;
 import orbital.game.ModuleLevels;
 import orbital.ctype.*;
 import orbital.gen.*;
@@ -58,12 +59,25 @@ public class ContentInfoDialog extends BaseDialog{
     public void buildInfo(Table table, UnlockableContent content, float width, boolean withTitle,
                           @Nullable arc.func.Floatf<Item> mineralGain, @Nullable arc.func.Floatf<Stat> otherGain,
                           @Nullable arc.func.Floatf<Stat> scale, float damageNextScale){
+        buildInfo(table, content, width, withTitle, mineralGain, otherGain, scale, damageNextScale, 1);
+    }
+
+    /**
+     * @param level building level being previewed; stats with non-linear curves (e.g. the
+     * InterplanetaryDrill restoration) read it through {@link StatValues#statLevel}.
+     */
+    public void buildInfo(Table table, UnlockableContent content, float width, boolean withTitle,
+                          @Nullable arc.func.Floatf<Item> mineralGain, @Nullable arc.func.Floatf<Stat> otherGain,
+                          @Nullable arc.func.Floatf<Stat> scale, float damageNextScale, int level){
         StatValues.drillGain = mineralGain;
         StatValues.statGain = otherGain;
         StatValues.statScale = scale;
         StatValues.drillScale = scale == null ? 1f : scale.get(Stat.drillSpeed);
         StatValues.bulletScale = scale == null ? 1f : scale.get(Stat.damage);
         StatValues.bulletNextScale = damageNextScale;
+        float productionTimeScale = scale == null ? 1f : scale.get(Stat.productionTime);
+        StatValues.craftScale = productionTimeScale <= 0f ? 1f : 1f / productionTimeScale;
+        StatValues.statLevel = Math.max(1, level);
         try{
             buildInfo(table, content, width, withTitle);
         }finally{
@@ -73,6 +87,8 @@ public class ContentInfoDialog extends BaseDialog{
             StatValues.drillScale = 1f;
             StatValues.bulletScale = 1f;
             StatValues.bulletNextScale = 1f;
+            StatValues.craftScale = 1f;
+            StatValues.statLevel = 1;
         }
     }
 
@@ -230,35 +246,74 @@ public class ContentInfoDialog extends BaseDialog{
         DesktopLayout.scaleLabels(table, DesktopLayout.scale());
     }
 
-    /** Scales the first number in a displayed stat label by the module's level factor. */
+    /** Scales the first number in a displayed stat label by the block's level factor. */
     private static void scaleLabel(Element element, float scale){
         if(element instanceof Label label){
             String text = label.getText().toString();
-            for(int i = 0; i < text.length(); i++){
-                if(text.charAt(i) >= '0' && text.charAt(i) <= '9'){
-                    int end = i;
-                    boolean dot = false;
-                    while(end < text.length()){
-                        char c = text.charAt(end);
-                        if(c >= '0' && c <= '9'){ end++; continue; }
-                        if((c == '.' || c == ',') && !dot && end + 1 < text.length()
-                            && text.charAt(end + 1) >= '0' && text.charAt(end + 1) <= '9'){
-                            dot = true; end++; continue;
+            //labels marked no-scale are left alone; scale-last labels (sentences such as the
+            //ShockMine damage line) scale their last number instead of the first
+            if("no-scale".equals(label.name)) return;
+            boolean last = "scale-last".equals(label.name);
+            int start = -1, end = -1;
+            if(last){
+                for(int i = text.length() - 1; i >= 0; i--){
+                    if(text.charAt(i) >= '0' && text.charAt(i) <= '9'){
+                        end = i + 1;
+                        start = i;
+                        break;
+                    }
+                }
+                if(start < 0) return;
+                boolean dot = false;
+                while(start > 0){
+                    char c = text.charAt(start - 1);
+                    if(c >= '0' && c <= '9'){ start--; continue; }
+                    if((c == '.' || c == ',') && !dot && start >= 2
+                        && text.charAt(start - 2) >= '0' && text.charAt(start - 2) <= '9'){
+                        dot = true; start--; continue;
+                    }
+                    break;
+                }
+                dot = false;
+                while(end < text.length()){
+                    char c = text.charAt(end);
+                    if(c >= '0' && c <= '9'){ end++; continue; }
+                    if((c == '.' || c == ',') && !dot && end + 1 < text.length()
+                        && text.charAt(end + 1) >= '0' && text.charAt(end + 1) <= '9'){
+                        dot = true; end++; continue;
+                    }
+                    break;
+                }
+            }else{
+                for(int i = 0; i < text.length(); i++){
+                    if(text.charAt(i) >= '0' && text.charAt(i) <= '9'){
+                        start = i;
+                        end = i;
+                        boolean dot = false;
+                        while(end < text.length()){
+                            char c = text.charAt(end);
+                            if(c >= '0' && c <= '9'){ end++; continue; }
+                            if((c == '.' || c == ',') && !dot && end + 1 < text.length()
+                                && text.charAt(end + 1) >= '0' && text.charAt(end + 1) <= '9'){
+                                dot = true; end++; continue;
+                            }
+                            break;
                         }
                         break;
                     }
-                    String number = text.substring(i, end);
-                    try{
-                        float value = Float.parseFloat(number.replace(',', '.'));
-                        //explicit rounding keeps small integer stats (e.g. capacity 10 × 1.06)
-                        //from truncating back to 10 and looking unchanged after an upgrade
-                        String scaled = dot ? Strings.autoFixed(value * scale, 2)
-                            : String.valueOf(Math.round(value * scale));
-                        label.setText(text.substring(0, i) + scaled + text.substring(end));
-                    }catch(Exception ignored){}
-                    break;
                 }
+                if(start < 0) return;
             }
+            String number = text.substring(start, end);
+            try{
+                float value = Float.parseFloat(number.replace(',', '.'));
+                //explicit rounding keeps small integer stats (e.g. capacity 10 × 1.06)
+                //from truncating back to 10 and looking unchanged after an upgrade
+                boolean dot = number.indexOf('.') >= 0 || number.indexOf(',') >= 0;
+                String scaled = dot ? Strings.autoFixed(value * scale, 2)
+                    : String.valueOf(Math.round(value * scale));
+                label.setText(text.substring(0, start) + scaled + text.substring(end));
+            }catch(Exception ignored){}
         }else if(element instanceof Group group){
             for(Element child : group.getChildren()) scaleLabel(child, scale);
         }
@@ -308,11 +363,26 @@ public class ContentInfoDialog extends BaseDialog{
     }
 
     public void show(UnlockableContent content){
+        show(content, null);
+    }
+
+    /** Shows the info for a placed block, scaled by the team's shared level for that block. */
+    public void showBlock(Block block){
+        show(block, BuildingLevels.sharedLevel(block, player == null ? null : player.team(), null));
+    }
+
+    private void show(UnlockableContent content, @Nullable Integer level){
         cont.clear();
 
         Table table = new Table();
         table.margin(DesktopLayout.s(10f));
-        buildInfo(table, content);
+        if(level != null && level > 1 && content instanceof Block block){
+            arc.func.Floatf<Stat> scale = BuildingLevels.statScales(block, level);
+            float width = DesktopLayout.active() ? Math.min(DesktopLayout.width() - 120f, 1100f) : 500f;
+            buildInfo(table, content, width, true, null, null, scale, scale.get(Stat.damage), level);
+        }else{
+            buildInfo(table, content);
+        }
 
         ScrollPane pane = new ScrollPane(table);
         table.marginRight(30f);

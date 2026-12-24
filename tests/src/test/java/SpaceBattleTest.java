@@ -21,6 +21,14 @@ public class SpaceBattleTest{
     }
 
     @Test
+    void firstWaveMixesBothFighterModels(){
+        SpaceBattle battle = new SpaceBattle(1);
+        for(int i = 0; i < 240 && battle.enemies.isEmpty(); i++) battle.update(frame);
+        assertTrue(battle.enemies.contains(e -> e.kind == Kind.drone && e.zenith));
+        assertTrue(battle.enemies.contains(e -> e.kind == Kind.drone && !e.zenith));
+    }
+
+    @Test
     void idlePlayerEventuallyLoses(){
         SpaceBattle battle = new SpaceBattle(1);
         //out of reach of the repairing artifact, without moving
@@ -29,20 +37,18 @@ public class SpaceBattleTest{
     }
 
     @Test
-    void anActivePlayerCanWin(){
-        int won = 0;
+    void activePlayersCanReachArachnus(){
+        int reached = 0;
         for(int seed = 1; seed <= 10; seed++){
             SpaceBattle battle = new SpaceBattle(seed);
-            run(battle, 600f, () -> fly(battle));
-            assertNotEquals(State.fighting, battle.state, "battle " + seed + " never ended");
-            if(battle.state == State.won){
-                won++;
-                assertEquals(SpaceBattle.totalWaves, battle.wave);
-                assertTrue(battle.enemies.isEmpty());
+            for(int i = 0; i < 36000 && battle.wave < 6 && battle.state == State.fighting; i++){
+                fly(battle);
+                battle.update(frame);
             }
+            assertNotEquals(State.won, battle.state);
+            if(battle.wave == 6) reached++;
         }
-        System.out.println("active player won " + won + "/10");
-        assertTrue(won >= 3, "a simple evasive player won only " + won + " of 10 battles");
+        assertTrue(reached >= 3, "only " + reached + " reached the first boss");
     }
 
     @Test

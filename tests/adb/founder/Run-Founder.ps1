@@ -1,11 +1,12 @@
 param(
     [Parameter(Mandatory)][string] $Serial,
     [switch] $Review,
+    [switch] $CheckServer,
     [string] $Adb = 'adb'
 )
 $ErrorActionPreference = 'Stop'
 $pkg = 'com.orbital.peterson.foundertest'
-$dir = (Resolve-Path "$PSScriptRoot/../../../android/build/preview-p10").Path
+$dir = (Resolve-Path "$PSScriptRoot/../../../android/build/preview-p10-auth").Path
 $apk = "$dir/outputs/apk/debug"
 if((Get-Content "$apk/output-metadata.json" -Raw | ConvertFrom-Json).applicationId -ne $pkg){ throw 'Unexpected package' }
 
@@ -113,6 +114,10 @@ try{
     if($billing -match 'FounderBilling: CATALOG_ERROR'){ Write-Warning 'Play catalog unavailable. Only inventory and fail-closed behavior verified.' }
     elseif($billing -match 'FounderBilling: unfetched=3\b'){ Write-Warning 'PRODUCT_NOT_FOUND: check founder_test for com.orbital.peterson.foundertest in Play Console.' }
     elseif($billing -notmatch 'FounderBilling: catalog=0 found=1\b'){ Write-Warning 'No eligible Founder offer returned.' }
+    if($CheckServer){
+        . "$PSScriptRoot/Test-Unauthorized.ps1"
+        Test-FounderUnauthorized
+    }
     'PASS preview, inventory and blocked checkout'
     $again
 }finally{

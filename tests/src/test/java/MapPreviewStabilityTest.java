@@ -38,6 +38,31 @@ class MapPreviewStabilityTest{
         }
     }
 
+    @Test void packagedPreviewsMatchDefaultMapMetadataAndRejectCustomMaps() throws Exception{
+        var defaults = maps.defaultMaps();
+        assertEquals(18, defaults.size);
+        for(var original : defaults){
+            var map = MapIO.createMap(original.file, false);
+            var preview = orbital.maps.BundledPreview.read(map);
+            assertNotNull(preview, original.file.path());
+            try{
+                assertEquals(map.width, preview.width);
+                assertEquals(map.height, preview.height);
+                var reference = MapIO.createMap(original.file, false);
+                MapIO.generatePreview(reference).dispose();
+                assertEquals(reference.spawns, map.spawns);
+                assertEquals(reference.teams.size, map.teams.size);
+                var it = reference.teams.iterator();
+                while(it.hasNext) assertTrue(map.teams.contains(it.next()));
+            }finally{
+                preview.dispose();
+            }
+            assertNull(orbital.maps.BundledPreview.read(MapIO.createMap(original.file, true)));
+            map.width++;
+            assertNull(orbital.maps.BundledPreview.read(map));
+        }
+    }
+
     @Test void canPreviewEveryBundledMapWithoutReplacingTheWorld(){
         Fi folder = new Fi("maps");
         var files = folder.findAll(f -> f.extEquals("msav"));

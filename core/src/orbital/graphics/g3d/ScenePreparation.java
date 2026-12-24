@@ -6,13 +6,25 @@ public final class ScenePreparation{
     private static Planet target;
     private static long next;
     private static final DetailPreparation detail = new DetailPreparation();
-    private static final int stages = 7;
+    private static final int sharedStages = 7, stages = sharedStages + 2;
     private static int step;
+    private static boolean urgent;
+
+    // A visible departure requests just the next render tick. Closing the view stops requests.
+    static boolean requestDeparture(Planet origin){
+        if(origin == null || target != origin || step >= stages) return false;
+        urgent = true;
+        return true;
+    }
 
     private ScenePreparation(){}
 
     public static void update(Planet planet){
+        boolean requested = urgent && planet == target;
+        urgent = false;
         if(planet != target){
+            VoyagePreparation.clear();
+            step = Math.min(step, sharedStages);
             if(planet == null){
                 detail.discard();
             }else if(step == 0 && !detail.busy()){
@@ -25,8 +37,9 @@ public final class ScenePreparation{
         }
         if(planet == null || (CampaignGeometry.finished() && step >= stages)) return;
         long now = System.nanoTime();
-        if(now - next < 0) return;
+        if(!requested && now - next < 0) return;
         CampaignGeometry.advance();
+        if(step == 8 && planet.mesh != null && !CampaignGeometry.finished()) return;
         // Assets already shared by the renderer. Space out their first uploads.
         if(step < stages){
             var probe = orbital.diagnostics.StabilityProbe.active;
@@ -38,6 +51,8 @@ public final class ScenePreparation{
                 case 4 -> Models3D.voyage("pad");
                 case 5 -> Models3D.voyage("depot");
                 case 6 -> VoyageGround.prepareShader();
+                case 7 -> VoyagePreparation.prepareEffects(planet);
+                case 8 -> VoyagePreparation.prepareGround(planet);
             }
             if(probe != null){
                 long elapsed = System.nanoTime() - before;
@@ -58,9 +73,13 @@ public final class ScenePreparation{
     }
 
     public static void clear(){
+        MenuPreparation.clear();
+        MapGeometry.clear();
+        VoyagePreparation.clear();
         detail.discard();
         CampaignGeometry.reset(null);
         target = null;
+        urgent = false;
         step = 0;
     }
 }

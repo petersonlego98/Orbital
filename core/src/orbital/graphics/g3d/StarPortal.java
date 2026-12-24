@@ -59,12 +59,26 @@ public class StarPortal{
     /** Draws the ring and, over it, the swirling surface. Expects depth testing to be enabled. */
     public static void draw(Camera3D cam, VertexBatch3D batch, Vec3 pos, float size, float yaw, float pitch, float alpha){
         transform.setToTranslation(pos).rotate(Vec3.Y, yaw).rotate(Vec3.X, pitch).scale(size, size, size);
+        drawRing(cam, alpha);
+        drawEnergy(cam, batch, alpha);
+    }
+
+    static void preparePart(Camera3D cam, VertexBatch3D batch, Vec3 pos, boolean ring){
+        transform.setToTranslation(pos).scale(2.4f, 2.4f, 2.4f);
+        if(ring) drawRing(cam, 1f);
+        else drawEnergy(cam, batch, 1f);
+    }
+
+    private static void drawRing(Camera3D cam, float alpha){
         if(alpha < 1f){
             Gl.enable(Gl.blend);
             Gl.blendFunc(Gl.srcAlpha, Gl.oneMinusSrcAlpha);
         }
         Models3D.portal().render(cam, transform, c2.set(Color.white).a(alpha), 0f, c1.set(light).a(0.3f), 0f);
 
+    }
+
+    private static void drawEnergy(Camera3D cam, VertexBatch3D batch, float alpha){
         Gl.enable(Gl.blend);
         Gl.blendFunc(Gl.srcAlpha, Gl.one);
         Gl.depthMask(false);

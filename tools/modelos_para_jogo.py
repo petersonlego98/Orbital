@@ -23,7 +23,7 @@ from sprites_para_3d import RAIZ  # noqa: E402
 from tripo_para_sprite import ler_rgba, textura_estendida  # noqa: E402
 
 DESTINO = RAIZ / "core/assets/models"
-TRIPO, EXTRUSAO = RAIZ / "out/tripo3d", RAIZ / "out/torres3d"
+TRIPO = RAIZ / "out/tripo3d"
 UNIDADES = RAIZ / "core/assets-raw/sprites/units"
 
 # nome no jogo: (arquivo .blend, triangulos no maximo)
@@ -32,8 +32,6 @@ MODELOS = {
     "malign": (TRIPO / "malign/malign.blend", 5000),
     "foreshadow": (TRIPO / "foreshadow/foreshadow.blend", 5000),
     "swarmer": (TRIPO / "swarmer/swarmer.blend", 3000),
-    "disperse": (EXTRUSAO / "disperse/disperse.blend", 5000),
-    "segment": (EXTRUSAO / "segment/segment.blend", 2500),
     "portal": (TRIPO / "portal/portal.blend", 24000),
     "artifact": (TRIPO / "ancient-alien-energy-artifact/ancient-alien-energy-artifact.blend", 14000),
     "ruin": (TRIPO / "ancient-alien-orbital-ruin/ancient-alien-orbital-ruin.blend", 30000),
@@ -173,9 +171,10 @@ def main():
         converter(nome, temp, 99999)
     for nome, (origem, limite) in MODELOS.items():
         converter(nome, origem, limite)
-    # O Oct inimigo usa a mesma malha: a variante Stellar Brood tem a mesma silhueta.
-    for saida, sprite in (("oct", "oct"), ("oct-brood", "oct-stellar-brood")):
-        salvar_png(textura_estendida(saida, ler_rgba(UNIDADES / f"{sprite}.png")), DESTINO / f"{saida}.png")
+    salvar_png(textura_estendida("oct", ler_rgba(UNIDADES / "oct.png")), DESTINO / "oct.png")
+    from batalha_tripo import LOTE, preparar
+    for nome in LOTE:
+        preparar(nome)
 
 
 if __name__ == "__main__":

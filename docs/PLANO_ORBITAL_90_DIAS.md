@@ -317,29 +317,49 @@ O relógio é local. Uma hora anterior ao aceite impede entregas e um vencimento
 
 - [x] Separar o teste de interesse da venda. A [prévia gratuita](../core/src/orbital/ui/dialogs/FounderDialog.java) em Sobre apresenta um conceito de nave, propulsor e emblema. O botão de interesse depende da opção de métricas da campanha. Os eventos locais `founderPreview` e `founderInterest` contam uma primeira ocorrência por coorte. Não representam conversão paga. O preço proposto, a estação, o título e a moldura da oferta final continuam em avaliação.
 - [x] Testar o [registro separado de recibos](../supabase/migrations/20261218000000_founder_test.sql) em PostgreSQL local com PGlite 0.6.3 e [respostas simuladas](../tests/adb/founder/receipts.test.mjs). O [verificador](../supabase/functions/_shared/founder.mjs) consulta [ProductPurchaseV2](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2), exige compra de teste, produto e conta correspondentes, registra o hash do token e só então solicita [confirmação](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/acknowledge). Repetições usam a mesma linha. Cancelamento é definitivo para aquele token. A propriedade de teste é booleana e independente do save.
-- [x] Validar o diálogo no APK isolado em x86_64 com métricas desligadas e ligadas. Após o primeiro toque, o agradecimento permanece ao reabrir na mesma coorte. Para repetir, executar [Build-Founder.ps1](../tests/adb/founder/Build-Founder.ps1) com as dependências da P9 e [Run-Founder.ps1](../tests/adb/founder/Run-Founder.ps1) com `-Serial ENDEREÇO -Adb CAMINHO_DO_ADB` no PowerShell 7.4 ou superior, em 1600 × 900 com escala padrão. O teste abre diretamente o diálogo e grava capturas em `android/build/preview-p10`.
+- [x] Validar o diálogo no APK isolado em x86_64 com métricas desligadas e ligadas. Após o primeiro toque, o agradecimento permanece ao reabrir na mesma coorte. Para repetir, executar [Build-Founder.ps1](../tests/adb/founder/Build-Founder.ps1) com as dependências da P9 e [Run-Founder.ps1](../tests/adb/founder/Run-Founder.ps1) com `-Serial ENDEREÇO -Adb CAMINHO_DO_ADB` no PowerShell 7.4 ou superior, em 1600 × 900 com escala padrão. O teste abre diretamente o diálogo e grava capturas em `android/build/preview-p10-auth`.
 - [ ] Validar interesse com jogadores e concluir os critérios P0. Para o pacote permanente, usar produto único sem assinatura. Manter a venda desativada.
-- [x] Incluir [Billing 9.2.1](https://developer.android.com/google/play/billing/release-notes) apenas no debug com `-PfounderProbe`. O [cliente Android](../tests/adb/founder/billing/FounderBilling.java) consulta compras ao abrir, retomar ou restaurar. O catálogo fornece preço e oferta. A compra exige ação manual e sessão autorizada. O aplicativo não concede benefícios nem consome o produto.
+- [x] Incluir [Billing 9.2.1](https://developer.android.com/google/play/billing/release-notes) nos pacotes isolados com `-PfounderProbe`. O [cliente Android](../tests/adb/founder/billing/FounderBilling.java) consulta compras ao abrir, retomar ou restaurar. O catálogo fornece preço e oferta. A compra exige ação manual e sessão autorizada. O aplicativo não concede benefícios nem consome o produto.
 - [x] Preparar a [função de teste](../supabase/functions/founder-test/index.ts) com autenticação por ID token do Google, lista de contas de teste permitidas e credenciais do Android Publisher exclusivas do servidor. A conta vinculada ao pedido deriva do identificador autenticado. O pacote fixo é `com.orbital.peterson.foundertest` e o produto único de teste adotado é `founder_test`. A consulta de propriedade local do servidor impede uma segunda compra quando existe concessão sem recibo disponível para revalidação.
-- [ ] Confirmar pacote, cadastrar produto, configurar [testadores de licença](https://developer.android.com/google/play/billing/test) e credenciais. Validar confirmação e reenvio em sandbox.
+- [x] Confirmar pacote, cadastrar produto, configurar [testadores de licença](https://developer.android.com/google/play/billing/test) e cadastrar credenciais.
+- [x] Confirmar a compra licenciada e a restauração da versão 202 no mesmo aparelho.
+- [ ] Validar reenvio de notificações em ambiente remoto.
 - [x] Implementar [notificações de teste](../supabase/functions/founder-notifications/handler.mjs) para compra, cancelamento e reembolso. O servidor consulta o Android Publisher novamente e solicita reentrega pelo Pub/Sub quando a confirmação falha ou o cancelamento ainda não aparece. Cinco testes locais em Node passaram, incluindo simulações de mensagens duplicadas, atrasadas e de origem não autorizada com banco PGlite.
 - [ ] Configurar push autenticado, tentativas e fila de mensagens não processadas em ambiente remoto. Validar com uma compra licenciada e um reembolso real de teste.
-- [ ] Aplicar a migração apenas em ambiente de teste autorizado e validar o ciclo real de compra e recuperação com saves restaurados e dois aparelhos.
+- [ ] Validar o ciclo real de compra e recuperação com saves restaurados e dois aparelhos.
 
 - [x] Consultar o inventário pelo SDK no ADB e verificar o bloqueio da compra quando o catálogo falha. A consulta retornou `inventory=0` (código de sucesso, não uma quantidade de compras). A captura `android/build/preview-p10/billing.png` mostra o botão desativado.
 - [x] Repetir em 19/12/2026 no ADB autorizado `192.168.4.8:5556`. No Android 9 o executor passou a transferir o APK antes de instalar. O Google Play respondeu `inventory=0` e `catalog=0 found=0`, com [PRODUCT_NOT_FOUND (3)](https://developer.android.com/reference/com/android/billingclient/api/UnfetchedProduct.StatusCode) para `founder_test`. Conferir cadastro e disponibilidade do produto para o pacote `com.orbital.peterson.foundertest` e para a conta licenciada. O pacote do aplicativo principal é diferente.
-- [ ] Obter `catalog=0` com `found=1`, conferir oferta e preço localizado. Em 18/12/2026 as três consultas do ensaio final retornaram [SERVICE_UNAVAILABLE (2)](https://developer.android.com/google/play/billing/errors), inclusive após 1,5 s e 3 s de espera. O código não identifica a causa nem confirma a existência do produto. Permanecem pendentes compra licenciada, validação remota, confirmação, reembolso e restauração reais.
+- [x] Em 21/12/2026 o APK de depuração no Android 9 x86_64, ADB `192.168.4.8:5556`, retornou `inventory=0` e `catalog=0 found=1`. A tela exibiu R$ 9,99, entrada com Google e compra bloqueada sem sessão. O erro de produto indisponível observado em 19/12 não se repetiu.
 
-A primeira compilação pode usar `Build-Founder.ps1 -Online` para baixar as dependências. O executor automatizado não envia credenciais nem inicia checkout. Para um ensaio autorizado com conta licenciada, consultar o [roteiro de teste](../tests/adb/founder/README.md).
+A primeira compilação pode usar `Build-Founder.ps1 -Online` para baixar as dependências. O executor automatizado não envia credenciais reais nem inicia checkout. Para um ensaio autorizado com conta licenciada, consultar o [roteiro de teste](../tests/adb/founder/README.md).
 
-#### Retomar a configuração do Supabase · pendente em 19/12/2026
+#### Supabase e Android · teste interno de 21/12/2026
 
-O Firefox estava aberto no Supabase. O controle do computador encerrou a sessão porque não conseguiu aplicar a política de URLs nesse navegador. O projeto não foi confirmado e nenhuma configuração remota foi alterada nessa tentativa.
+- [x] Confirmar pelas capturas do projeto orbital-testes a tabela com RLS, as duas funções SQL e a execução restrita a service_role entre os três papéis consultados. Manter as permissões personalizadas. O painel de exposição padrão substituiria essas permissões.
+- [x] Publicar founder-test e cadastrar os três segredos no ambiente de teste conforme capturas e relato do administrador. O POST sem credencial retornou 401. Após cadastrar o certificado usado no Android 9 e incluir a conta de teste na lista do servidor, o login da versão 202 retornou `READY`.
+- [x] Integrar o [login Google](../tests/adb/founder/billing/FounderLogin.java) ao cliente de teste. O ID token fica em memória até fechar o diálogo ou receber rejeição. O aplicativo envia o recibo por HTTPS após a compra ou restauração. A validação ocorre no servidor. Nenhum benefício na campanha.
+- [x] Gerar e verificar `deploy/android/Orbital-Fundador-Testes-202.aab`, versão 2.0.2-fundador (202), ARM64 e x86_64. O certificado de envio coincide com o da versão 201. Arquivo SHA-256 ao lado do pacote. A versão anterior foi preservada.
+- [x] Executar os cinco testes de servidor com Node e PGlite, todos aprovados. O Google Play foi simulado nesses testes. Na suíte geral, 112 de 113 passaram. EvolutionBatchTest.drillBonusMatchesActualRestorationAndRespectsCap esperava 101 e recebeu 200 na linha 176. A geração de minério em rechargeNearby substitui o valor retornado pela reserva da raridade. A mecânica da perfuratriz ficou fora desta alteração.
+- [x] Validar no ADB com `Run-Founder.ps1 -Serial 192.168.4.8:5556 -CheckServer`. A prévia e sua persistência passaram. Às 15h03 o APK de depuração chamou o Supabase com uma credencial inválida fixa e registrou `VERIFY` seguido de `AUTH_401`, sem abrir compra. O executor removeu o APK isolado. O AAB assinado não inclui essa entrada de depuração. A segunda execução da suíte geral reproduziu a mesma falha da perfuratriz.
+- [x] Na versão 202, testar rejeição da conta ausente da lista (403), autorização após cadastro e compra com cartão de teste aprovado. O administrador confirmou um único registro PURCHASED na tabela. Restaurar e reiniciar com a mesma conta resultaram em VERIFIED. A tela manteve a compra bloqueada.
+- [ ] Repetir a restauração em outro aparelho com a mesma conta e testar a recuperação com saves restaurados.
 
-1. [ ] Abrir o painel autenticado em navegador compatível, por exemplo Chrome ou Edge. Confirmar a organização, a referência e o ambiente de teste do Orbital antes de gravar. Não usar o projeto de produção.
-2. [ ] Conferir o histórico de migrações. Se ainda faltar, aplicar [a migração de recibos](../supabase/migrations/20261218000000_founder_test.sql). Verificar que clientes comuns não acessam a tabela nem executam as funções de concessão.
-3. [ ] Seguir o [roteiro do Fundador](../tests/adb/founder/README.md) para configurar segredos somente no servidor, publicar `founder-test` e `founder-notifications` e vincular o push autenticado. Não registrar valores de segredos no plano.
-4. [ ] Confirmar rejeição de chamadas sem autorização e resposta 204 ao diagnóstico autenticado sem alteração de recibos. Registrar data, ambiente e resultados. A disponibilidade de `founder_test` no Play Console continua sendo uma pendência separada.
+#### Versão 203 · retorno do Google Play
+
+- [x] Corrigir em [FounderBilling](../tests/adb/founder/billing/FounderBilling.java) e [FounderReconciliation](../tests/adb/founder/billing/FounderReconciliation.java) a sequência observada na 202. Depois de VERIFY, o retorno USER_CANCELED invalidava a resposta do servidor. Agora, se o inventário já trouxe o recibo, o aplicativo preserva a validação. Se o retorno chega primeiro, consulta novamente o inventário. Sem recibo e com resposta negativa do servidor, informa que nenhuma compra foi confirmada. Falhas de rede ou autenticação mantêm a compra bloqueada.
+- [x] Rodar oito verificações da lógica de retorno na JVM e no Android 9 x86_64 pelo ADB `192.168.4.8:5556`. Os cinco testes de servidor passaram com PGlite e Google Play simulado. A versão 202 da Play Store foi preservada. Nova restauração no aparelho retornou QUERY → VERIFY → VERIFIED, com Testar compra desativado. Nenhuma nova compra ou solicitação de reembolso.
+- [x] Gerar e assinar `deploy/android/Orbital-Fundador-Testes-203.aab` (2.0.3-fundador, código 203, ARM64 e x86_64). Conferidos manifesto, mesmo certificado de envio da 202, assinatura, integridade do arquivo e soma SHA-256. A publicação fica a cargo do administrador.
+- [x] Confirmar a versão 203 instalada pela Play Store no Android 9 via ADB `192.168.4.8:5556`. O recibo foi reconhecido após login e restaurado manualmente. Em nova execução, a sessão antiga recebeu 401, o login renovado retornou VERIFIED e a restauração seguinte também. Testar compra permaneceu desativado.
+- [ ] Com outra conta licenciada sem compra, testar uma aprovação e uma saída sem pagamento na versão 203. Conferir confirmação automática sem tocar em Restaurar e uma linha por recibo.
+
+#### Reembolsos automáticos · ambiente de teste · 21/12/2026
+
+- [x] Publicar [founder-notifications](../supabase/functions/founder-notifications/index.ts) no projeto orbital-testes. Cadastrar os três parâmetros de push do [roteiro](../tests/adb/founder/README.md). Validar a identidade Google dentro da função. O endpoint passou de 404 para ativo, com GET 405, POST sem token 401 e token inválido 401. A consulta agregada ao banco mostrou exatamente um recibo PURCHASED. A compra permanece ativa.
+- [x] Testar localmente as duas funções com Deno e sete casos em Node com PGlite e Google Play simulado. Três testes de configuração com gcloud simulado. Oito verificações de reconciliação passaram na JVM e no ADB. Nenhum reembolso iniciado.
+- [x] Preparar [configuração do Pub/Sub](../tests/adb/founder/setup-founder.py) com tópico, assinatura autenticada, novas tentativas e fila de falhas. O objetivo é revogar a propriedade após um cancelamento confirmado pelo Google, sem solicitar devoluções de dinheiro.
+- [ ] Confirmar a execução no projeto orbital-play-games e vincular o tópico no Play Console para produtos únicos. Enviar o diagnóstico do Play Console e conferir TEST_RECEIVED e HTTP 204. Verificar que a contagem de recibos não mudou.
+- [ ] Com autorização específica, reembolsar e revogar uma compra licenciada de teste. Confirmar CANCELLED no banco, ausência de reativação por reenvio e perda de propriedade após nova consulta no Android. Não apagar o registro de compra.
 
 ### Semana 13 · Revisão
 
@@ -357,13 +377,13 @@ O Firefox estava aberto no Supabase. O controle do computador encerrou a sessão
 |---|---|---|
 | Perdas e estabilidade | No cenário da semana 13 os saldos bateram e a segunda tentativa de resgate foi recusada. No ensaio de 30 minutos da prioridade 9 houve duas pausas de pelo menos 100 ms, no mapa e na primeira viagem. | Reunir relatos de perdas e medir sessões reais, inclusive em ARM64. |
 | Rotas e contratos | Duas entregas consecutivas e um contrato concluído no mesmo cenário de teste. | Comparar instalações elegíveis da mesma idade com uso espontâneo. |
-| Prévia e conversão | O roteiro acionou o botão de interesse. Na prioridade 10 o catálogo retornou produto ausente. | Medir interesse espontâneo e validar recibos, reembolso e restauração antes de considerar venda. |
+| Prévia e conversão | O roteiro acionou o botão de interesse. Na prioridade 10 o catálogo passou a oferecer o produto e o teste interno confirmou um recibo. | Medir interesse espontâneo e validar recibos, reembolso e restauração antes de considerar venda. |
 
 #### Pausas na primeira abertura do mapa e na primeira viagem
 
 No cenário da prioridade 9 em Lúmen, o diálogo abriu em 4,71 ms na referência. O primeiro desenho dos corpos levou 54,73 ms e a passagem transparente, incluindo atmosfera, grade e efeitos, levou 34,36 ms. O portal não apareceu nesse recorte. Na viagem, a carga inicial dos modelos levou 35,73 ms e a criação do terreno, 32,89 ms. Esses tempos de CPU são partes do intervalo entre quadros.
 
-[ScenePreparation](../core/src/orbital/graphics/g3d/ScenePreparation.java) começa após 750 ms no planeta da campanha. Calcula a geometria da lua ou do planeta e o relevo de partida em segundo plano com dados separados. O desenho aproveita o resultado se ele já estiver pronto e corresponder à malha atual. Se o mapa interativo abrir antes desse prazo, [CampaignGeometry](../core/src/orbital/graphics/g3d/CampaignGeometry.java) antecipa o cálculo para a malha atual. O mapa usa a malha leve até o resultado ficar pronto, sem aguardar a tarefa na thread gráfica. Uma troca de planeta descarta o resultado anterior. Outras malhas e falhas do executor mantêm o caminho direto. A thread gráfica distribui as texturas, modelos e shaders em sete etapas separadas por pelo menos 200 ms.
+[ScenePreparation](../core/src/orbital/graphics/g3d/ScenePreparation.java) começa após 750 ms no planeta da campanha. Calcula a geometria da lua ou do planeta e o relevo de partida em segundo plano com dados separados. O desenho aproveita o resultado se ele já estiver pronto e corresponder à malha atual. Se o mapa interativo abrir antes desse prazo, [CampaignGeometry](../core/src/orbital/graphics/g3d/CampaignGeometry.java) antecipa o cálculo para a malha atual. O mapa usa a malha leve até o resultado ficar pronto, sem aguardar a tarefa na thread gráfica. Uma troca de planeta descarta o resultado anterior. Outras malhas e falhas do executor mantêm o caminho direto. A thread gráfica distribui as texturas, modelos e shaders em sete etapas compartilhadas separadas por pelo menos 200 ms, seguidas de duas etapas para a partida descritas abaixo.
 
 A primeira versão reduziu os picos do mapa e da viagem, mas uma etapa de preparação durante a fábrica atingiu 100,72 ms. Na repetição, atingiu 15,46 ms. [DetailPreparation](../core/src/orbital/graphics/g3d/DetailPreparation.java) passou a decodificar uma imagem de detalhe por vez em segundo plano. A criação das texturas continua na thread gráfica. Os registros `stepsUs` listam, em microssegundos, os envios de rocha e metal, o shader de superfície, os modelos de carga, plataforma e depósito e o shader de terreno.
 
@@ -384,7 +404,7 @@ O pico mediano caiu cerca de 60% no mapa e 72% na primeira viagem frente à úni
 - [x] Validar o primeiro acesso ao mapa a partir da campanha em Lúmen, seguido da primeira viagem. Conferir visualmente mapa e lançamento e testar igualdade de geometria na JVM.
 **Abertura imediata em Lúmen** — Acrescentar `-Immediate` ao comando de execução acima. A primeira fase solicita o mapa a partir de 250 ms e invalida o teste se atingir 750 ms ou se alguma etapa de preparação já tiver terminado. Esta variante omite a medição da fábrica e mantém 15 s de mapa e três viagens. O campo `detailMs` mede da solicitação até a seleção da malha completa para desenho, antes do envio à GPU. O campo `previewFrames` conta desenhos leves anteriores. Usar somente registros da mesma variante no comparador.
 
-- [x] Medir e corrigir a abertura imediata da campanha em Lúmen no ADB `192.168.4.8:5556` em 20/12/2026. Na compilação isolada, a saída de core e annotations fica em `build-stability-p9-cold-scenes` para preservar a profundidade de diretórios esperada pelo gerador de recursos. Passaram 92 testes JVM em 21 suítes, incluindo pedido único, consumo, descarte e executor indisponível.
+- [x] Medir e corrigir a abertura imediata da campanha em Lúmen no ADB `192.168.4.8:5556` em 20/12/2026. Na compilação isolada, a saída de core e annotations usa `build-stability-p9-menu-map` para preservar a profundidade de diretórios esperada pelo gerador de recursos. Passaram 92 testes JVM em 21 suítes, incluindo pedido único, consumo, descarte e executor indisponível.
 
 | Execução | Pedido (ms) | Pico do mapa (ms) | Pico da primeira viagem (ms) | Detalhe (ms) | Quadros leves |
 |---|---:|---:|---:|---:|---:|
@@ -401,7 +421,7 @@ No controle 112138, após 22 s de fábrica, o detalhe foi selecionado em 15,56 m
 #### Atmosfera, grade e efeitos no primeiro quadro
 
 - [x] Separar no registro `layers=1-map` os tempos de nuvens, grade com sobreposições de setor, atmosfera com halos, efeitos e demais operações. São tempos de CPU do primeiro desenho. O pico do mapa mede o maior intervalo entre quadros durante 15 s.
-- [x] Iniciar a decodificação da rocha em segundo plano ao entrar na campanha. A estrela aproveita a imagem pronta sem aguardar a tarefa. Se ela ainda não estiver disponível, o carregamento direto mantém o efeito. O shader da coroa só é criado ao desenhar uma estrela. A criação das texturas permanece na thread gráfica.
+- [x] Iniciar a decodificação da rocha em segundo plano ao entrar na campanha. A estrela aproveita a imagem pronta sem aguardar a tarefa. Se ela ainda não estiver disponível, o carregamento direto mantém o efeito. O shader da coroa passou a ser criado ao desenhar uma estrela e posteriormente foi incluído na preparação do menu. A criação das texturas permanece na thread gráfica.
 - [x] Reutilizar a transformação dos setores na grade, consultar a opção de atmosfera uma vez por percurso e compartilhar o teste de visibilidade entre nuvens, atmosfera, halo e anéis. Os efeitos mantêm seu próprio raio de visibilidade, inclusive fora do disco do planeta.
 - [x] Compilar o APK isolado e validar 93 testes JVM em 21 suítes, incluindo troca de planeta e saída antes e depois da decodificação. As 209 prévias de mapas foram geradas sem erro.
 
@@ -415,11 +435,278 @@ No controle 112138, após 22 s de fábrica, o detalhe foi selecionado em 15,56 m
 | 114534 | 1,44 | 0,68 | 22,11 | 24,87 | 59,32 | 34,55 |
 | Mediana | 1,12 | 0,52 | 20,63 | 22,83 | 50,58 | 34,51 |
 
-Nas três repetições, `coronaDecoded=true` confirmou o uso da imagem decodificada. A passagem transparente caiu 24% e o pico do mapa caiu 18% em relação à referência instrumentada. A maior diferença veio dos efeitos. A grade variou inclusive acima da referência. A mediana do pico da primeira viagem subiu de 30,99 para 34,51 ms na comparação com a referência única. Repetir essa medição antes de atribuir a variação ao ajuste. A captura 114201 mostrou a grade e o destaque de setor em Lúmen e a atmosfera de Quatia ao fundo.
+Nas três repetições, `coronaDecoded=true` confirmou o uso da imagem decodificada. A passagem transparente caiu 24% e o pico do mapa caiu 18% em relação à referência instrumentada. A maior diferença veio dos efeitos. A grade variou inclusive acima da referência. A mediana do pico da primeira viagem subiu de 30,99 para 34,51 ms na comparação com a referência única. A investigação dessa variação está registrada abaixo. A captura 114201 mostrou a grade e o destaque de setor em Lúmen e a atmosfera de Quatia ao fundo.
 
 - [x] Controle 114720 após 22 s de fábrica. A textura já estava na GPU, portanto o desenho não precisou consumir a decodificação pendente (`coronaDecoded=false`). A passagem transparente levou 19,18 ms, o pico do mapa foi 37,10 ms e o da primeira viagem foi 32,58 ms. O mapa abriu sem quadros leves. As quatro execuções corrigidas completaram 12 entregas e 17 janelas sem intervalo de 100 ms ou mais. O pacote isolado foi removido.
 
-- [ ] Medir a entrada pelo menu, outros planetas e ARM64 físico. Revisar o custo restante dos efeitos e do modelo de carga se os picos persistirem.
+#### Variação na primeira viagem
+
+- [x] Instrumentar a saída de Lúmen #0 para #1. No registro `launch`, `send` inclui a gravação do frete, `dialog` mede a construção e exibição da janela, `draw` mede o primeiro desenho da cena, `frame` mede o primeiro intervalo completo e `peakAt` indica quando terminou o intervalo mais longo da viagem. Os três primeiros tempos não cobrem todo o trabalho do quadro.
+- [x] Referência 115956 de 20/12/2026 com `-Immediate`. O pico de 30,61 ms ocorreu no primeiro quadro, com envio de 3,27 ms, diálogo de 2,55 ms e desenho de 9,86 ms. Dentro do desenho, os efeitos levaram 3,76 ms e o terreno 3,57 ms. Os picos seguintes foram 16,76 e 21,43 ms.
+- [x] [VoyagePreparation](../core/src/orbital/graphics/g3d/VoyagePreparation.java) prepara um conjunto de efeitos e um terreno de partida do planeta da campanha na thread gráfica. Os dois últimos valores de `stepsUs` medem essas etapas. A preparação do terreno exige geometria já calculada. A cena assume a propriedade dos recursos ao usá-los. Sair da campanha, trocar de planeta ou encerrar o renderizador libera os recursos ainda sem uso. Isso antecipa o consumo de memória gráfica até a primeira partida. A criação direta continua disponível para outras origens, partidas antecipadas e viagens seguintes. O envio e a persistência do frete não mudaram.
+
+- [x] 94 testes JVM em 21 suítes sem falhas ou testes ignorados, incluindo consulta das duas geometrias em memória e descarte por ordem de uso.
+
+**Resultados no BlueStacks Android 9 x86_64, ADB `192.168.4.8:5556`**. A tabela compara a referência instrumentada e três reinstalações com `-Immediate`. Tempos em milissegundos.
+
+| Execução | Pico do mapa | Envio | Diálogo | Primeiro desenho | Pico da 1ª viagem | Pico da 2ª | Pico da 3ª |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Referência 115956 | 54,81 | 3,27 | 2,55 | 9,86 | 30,61 | 16,76 | 21,43 |
+| 121003 | 45,62 | 2,84 | 2,24 | 3,57 | 20,47 | 19,16 | 13,77 |
+| 121151 | 53,36 | 3,13 | 2,18 | 1,80 | 19,93 | 15,55 | 13,97 |
+| 121338 | 57,19 | 3,79 | 4,20 | 2,22 | 26,26 | 15,88 | 14,68 |
+| Mediana após ajuste | 53,36 | 3,13 | 2,24 | 2,22 | 20,47 | 15,88 | 13,97 |
+
+O pico da primeira viagem coincidiu com o primeiro quadro nas quatro execuções. Em relação às três execuções anteriores à instrumentação (114201, 114346 e 114534), a mediana caiu de 34,51 para 20,47 ms e a amplitude caiu de 7,99 para 6,33 ms. A mediana do mapa passou de 50,58 para 53,36 ms. As duas etapas adicionais custaram de 2,99 a 4,64 ms para efeitos e de 2,56 a 2,93 ms para terreno. Resta variação no diálogo e no intervalo fora do desenho medido. Três amostras por versão são insuficientes para generalizar a outros aparelhos.
+
+- [x] Controle 121523 após 22 s de fábrica. Pico de 34,99 ms no mapa e de 22,88 ms na primeira viagem, com 1,90 ms no primeiro desenho. Nas quatro execuções corrigidas, o teste confirmou `preparedFx` e `preparedGround` apenas na primeira viagem, abertura e liberação das cenas, 12 entregas com saldos corretos e 17 janelas sem intervalo de 100 ms ou mais. O pacote isolado foi removido.
+#### Partida com preparação incompleta
+
+- [x] Reproduzir sem passar pelo mapa. Acrescentar `-Launch early` ou `-Launch partial` a [Run-Stability.ps1](../tests/adb/stability/Run-Stability.ps1) com um ciclo e sem `-Immediate`. A primeira opção envia o frete a partir de 250 ms, com zero etapas prontas. A segunda envia após a etapa 8, com efeitos preparados e terreno pendente. O [comparador](../tests/adb/stability/cold_scenes.py) recebe a referência e as repetições da mesma variante.
+- [x] A referência 123134 teve um intervalo de 124,80 ms no início da viagem, com 104,23 ms no primeiro desenho 3D. A referência 123306 consumiu os efeitos sem o terreno e desenhou em 5,87 ms. Seu maior intervalo (26,86 ms) ocorreu mais tarde, por volta de 4,83 s.
+- [x] Durante o escurecimento inicial, [DepartureWindow](../core/src/orbital/graphics/g3d/DepartureWindow.java) permite a [ScenePreparation](../core/src/orbital/graphics/g3d/ScenePreparation.java) avançar uma etapa por atualização, sem esperar os intervalos normais. A tela mantém a sobreposição do frete e o fundo preto enquanto prepara a cena. A espera termina ao concluir as etapas ou atingir 5% da fase de lançamento, limitada a 250 ms inclusive com relógio parado. Se faltarem recursos, a criação direta permanece disponível. A partida e a entrega continuam usando os horários originais. O primeiro intervalo da interface e o primeiro desenho 3D podem ocorrer em quadros diferentes. `renderedByMs` mede até a atualização seguinte ao primeiro desenho, a partir do pedido.
+
+- [x] 96 testes JVM em 21 suítes sem falhas ou testes ignorados. As verificações cobrem limite da transição, relógio parado e retrocesso do relógio.
+- [x] Validar as duas janelas de partida em Lúmen no BlueStacks Android 9 x86_64, ADB `192.168.4.8:5556`, em 20/12/2026. Cada linha corrigida mostra a mediana de três reinstalações. Cada referência corresponde a uma execução sem o ajuste. Tempos em milissegundos.
+
+| Etapas concluídas ao enviar | Execuções | Primeiro intervalo | Custo do desenho 3D inicial | Cena desenhada até | Pico da primeira viagem |
+|---|---|---:|---:|---:|---:|
+| 0, referência | 123134 | 124,80 | 104,23 | — | 124,80 |
+| 0, corrigido | 124243, 124546, 152257 | 20,09 | 2,86 | 145,40 | 25,07 |
+| 8, referência | 123306 | 26,71 | 5,87 | — | 26,86 |
+| 8, corrigido | 124415, 152122, 152423 | 17,05 | 2,95 | 31,23 | 23,12 |
+
+O pico mediano da primeira viagem com zero etapas ficou 80% abaixo da referência. A interface responde durante a preparação, mas a cena 3D pode aparecer mais tarde. A referência desenhava no primeiro quadro e não tinha a medição separada de `renderedByMs`. Nos seis ensaios corrigidos, apenas a primeira viagem consumiu os recursos preparados. Os 18 fretes terminaram com saldos corretos e sem intervalos de 100 ms ou mais. Houve um pico isolado de 63,88 ms aos 11,00 s da segunda viagem em 124243, fora da partida e sem causa identificada.
+
+- [x] Controle 152555 após 22 s de fábrica e 15 s de mapa. A primeira viagem desenhou no primeiro quadro, com pico de 27,99 ms. Somando o controle aos dois cenários, foram 21 entregas e 23 janelas sem intervalos de 100 ms ou mais. O pacote de testes foi removido e o aplicativo debug permaneceu instalado.
+
+#### Pico de 63,88 ms na segunda viagem
+
+- [x] Revisar 14 registros históricos com `peakAt`. Só o ensaio 124243 atingiu seu máximo perto de 11 s na segunda viagem. O primeiro quadro dessa viagem levou 18,43 ms. O registro antigo continha máximos separados de varredura e transição, sem identificar o que ocorreu no quadro de 63,88 ms.
+- [x] Repetir no ADB `192.168.4.8:5556` com `-Launch early -Cycles 1` e reinstalação. [StabilityFlight](../tests/adb/StabilityFlight.java) guarda o maior intervalo encerrado entre 10 e 12 s (`middle`) e o maior com desenho da cena após 1 s (`moving`). Cada amostra inclui tempo de CPU da thread, tempo de desenho e varredura no mesmo intervalo, fase e troca de fase. Os tempos se sobrepõem. A saída é formatada após a medição. O executor também preserva avisos de coleta de memória, quando disponíveis.
+- [x] As duas referências instrumentadas mostraram 2.927 e 2.987 formatações do status na segunda viagem. [FreightCountdown](../core/src/orbital/ui/dialogs/FreightCountdown.java) reutiliza o texto por segundo exibido na viagem e na lista de colônias, invalida ao mudar a chegada e volta a consultar bloqueios e espaço disponível a cada atualização após o prazo. A barra de progresso continua fluida e o cálculo do frete não mudou. O teste verifica também a contagem de formatações antes do prazo.
+
+**20/12/2026, BlueStacks Android 9 x86_64**. Cada execução começou em processo novo. Os intervalos abaixo são máximos da segunda viagem em milissegundos. A última coluna inclui as atualizações após o prazo, quando a situação do destino pode mudar.
+
+| Execução | Entre 10 e 12 s | Viagem completa | Formatações do status |
+|---|---:|---:|---:|
+| Referência 153706 | 10,30 | 24,73 | 2.927 |
+| Referência 153835 | 9,27 | 17,20 | 2.987 |
+| 154838 | 8,64 | 17,75 | 153 |
+| 155008 | 8,67 | 17,30 | 159 |
+| 155137 | 10,25 | 18,45 | 159 |
+| 155302 | 10,37 | 20,98 | 156 |
+| 155427 | 7,75 | 16,28 | 160 |
+
+- [x] 98 testes JVM em 22 suítes, sem falhas ou testes ignorados. O APK atualizado completou cinco execuções com 15 entregas, saldos corretos e 16 formatações da contagem regressiva em cada viagem de 16 s. Nenhuma das 15 janelas atingiu 100 ms. O executor removeu o pacote isolado.
+- [ ] A causa do intervalo original continua indeterminada. O pico não se repetiu nas duas referências nem nas cinco execuções após a otimização. A redução nas formatações é confirmada, mas as medições não permitem atribuir a pausa ao texto. Caso volte a ocorrer, correlacionar `middle` e `moving` com o log do Android e uma captura de escalonamento da thread e da GPU.
+
+- [ ] Medir o uso de memória gráfica em ARM64.
+
+#### Menu principal e troca de planetas
+
+- [x] Medir a abertura sem setor de campanha. Executar [Run-Stability.ps1](../tests/adb/stability/Run-Stability.ps1) com `-Serial 192.168.4.8:5556 -Adb D:/Android/Sdk/platform-tools/adb.exe -Cycles 1 -MenuMap`. O [ensaio](../tests/adb/StabilityMenuMap.java) chama a ação do menu `ui.planet.show()` após a tela inicial e usa `viewPlanet` como os botões laterais. Não simula os toques do jogador. Lúmen e Krios-0 são desbloqueados apenas no pacote isolado. Cada tela fica aberta por cinco segundos.
+- [x] Separar a leitura do modelo em [ModelGeometry](../core/src/orbital/graphics/g3d/ModelGeometry.java). [MenuPreparation](../core/src/orbital/graphics/g3d/MenuPreparation.java) antecipa a leitura dos vértices e a decodificação da imagem do portal em segundo plano. A thread gráfica publica os recursos em etapas. Isso antecipa uso de memória para o menu, mesmo que o jogador não abra o mapa. Se a preparação ainda não terminou, o carregamento direto do portal permanece disponível.
+- [x] Usar [MapGeometry](../core/src/orbital/graphics/g3d/MapGeometry.java) nas malhas de mundos e luas fora do planeta atual da campanha. A malha leve mantém a navegação enquanto a detalhada é calculada. Há no máximo um pedido pendente por vez durante a navegação. Uma malha diferente não consome o resultado anterior. Fechar o diálogo descarta a referência pendente. A campanha mantém a preparação conjunta de terreno e planeta.
+- [x] Investigar a primeira versão. O pico da visão geral caiu de 174,72 ms para 54,28 e 54,63 ms nas duas primeiras execuções. No ensaio 161618, um intervalo de 300,52 ms interrompeu o teste. O registro atribuiu 249,72 ms à passagem de efeitos e 8,89 ms ao portal. Não foi possível isolar a causa dentro dessa passagem. A revisão seguinte antecipou a criação do renderizador de partículas e do shader da coroa em atualizações separadas. O campo `menuPrepMaxMs` mede o maior custo síncrono de uma atualização da preparação até o pedido de abertura, sem incluir a execução da tarefa paralela.
+
+**20/12/2026 — Android 9 x86_64 no BlueStacks**. Maiores intervalos entre quadros em ms, por janela de cinco segundos. A preparação é o maior tempo síncrono medido por chamada no menu.
+
+| Ensaio | Preparação | Sistema | Quatia | Lúmen | Krios-0 | Volta a Quatia |
+|---|---:|---:|---:|---:|---:|---:|
+| Referência 160140 | — | 174,72 | 32,98 | 37,59 | 29,42 | 23,16 |
+| 162552 | 5,66 | 43,24 | 10,76 | 16,24 | 19,73 | 8,19 |
+| 162648 | 11,59 | 40,55 | 12,29 | 16,18 | 7,14 | 6,61 |
+| 162951 | 6,36 | 46,38 | 11,46 | 22,10 | 8,14 | 8,53 |
+| Mediana final | 6,36 | 43,24 | 11,46 | 16,24 | 8,14 | 8,19 |
+
+- [x] 99 testes JVM em 22 suítes sem falhas ou testes ignorados. Incluem leitura paralela do portal, escala das coordenadas de textura, troca rápida de malha e descarte antes da conclusão. O gerador de recursos e os testes usam pastas isoladas, atualmente `build-stability-p9-startup`.
+- [x] Três percursos finais completos, com 15 janelas sem intervalo de 100 ms ou mais. O custo do portal no primeiro desenho passou de 88,72 ms para 5,40–6,07 ms. Cada seleção de planeta usou de três a cinco desenhos leves antes do detalhe, selecionado entre 20,37 e 39,56 ms após o pedido. O indicador mede a seleção da malha antes do envio à GPU. Houve inspeção visual de Quatia e Lúmen na versão intermediária e de Krios-0 na final.
+- [x] Controle 163045 na campanha com `-Immediate`. Pico de 39,02 ms no mapa e de 22,79, 15,64 e 17,80 ms nas três viagens, todas com saldos corretos. O pacote de testes foi removido e a instalação debug permaneceu no dispositivo.
+- [x] Registrar a falha nativa de inicialização 162740. A thread RenderThread terminou com SIGABRT em `libhwui / EglManager::initialize` antes da abertura do mapa, com a mensagem `Assertion failed: !glInterface.get()`. Essa tentativa não gerou medidas e está fora da tabela. O diagnóstico ficou em `android/build/stability-p9/run-20261220-162740/native-crash.log`. O executor substituiu a espera de `am start -W` por uma consulta ao PID com limite de 20 s. Isso evita a espera indefinida observada no teste, sem resolver a causa da falha nativa.
+#### Inicialização nativa no BlueStacks
+
+- [x] Localizar a falha do ensaio 162740. O processo 19809 abortou na thread 19835, dentro de `libhwui.so`, em `EglManager::initialize`, chamado por `createSurface` e `SkiaOpenGLPipeline::setSurface`. A pilha não identifica a origem do estado EGL inválido. O ensaio terminou antes do evento de carregamento do jogo.
+- [x] Mitigar o caminho observado na janela de [AndroidLauncher](../android/src/orbital/android/AndroidLauncher.java). O [manifesto](../android/AndroidManifest.xml) inicia essa atividade com a aceleração da interface Android desabilitada. [LauncherWindow](../android/src/orbital/android/LauncherWindow.java) habilita a aceleração antes da criação da interface, exceto quando coincidem API 28, ABI principal `x86_64` e atividade HOME `com.bluestacks.launcher.activity.HomeActivity`. A [documentação Android](https://developer.android.com/develop/ui/views/graphics/hardware-accel) descreve a habilitação por janela. A configuração não altera as outras atividades nem a solicitação de OpenGL do jogo. Uma versão do emulador com outro launcher não ativa a exceção.
+- [x] Acrescentar [StabilityStartup](../tests/adb/StabilityStartup.java) ao APK isolado. O modo `-Startup compat` verifica a janela anexada sem HWUI acelerado e o contexto OpenGL ES ativo no carregamento. O modo `-Startup accelerated` espera a janela acelerada e serve para aparelhos x86_64 fora da exceção. O parâmetro apenas verifica o comportamento. Não força a seleção. O executor preserva o registro nativo do PID do teste quando detecta sua saída durante a execução.
+
+Para reproduzir uma instalação limpa, executar no PowerShell:
+
+```powershell
+./tests/adb/stability/Run-Stability.ps1 -Serial 192.168.4.8:5556 -Adb D:/Android/Sdk/platform-tools/adb.exe -Startup compat
+```
+
+**Resultados de 20/12/2026 no ADB `192.168.4.8:5556`**. APK debug isolado, Android 9 x86_64, instalação nova em cada execução.
+
+- [x] Dez ensaios `-Startup compat` entre 163851 e 164139 confirmaram `hwui=false`, política válida e OpenGL ES 3.2 ativo. A mediana entre a entrada de `AndroidLauncher.onCreate` e `ClientLoadEvent` foi de 5.546 ms, com mínimo de 4.063 e máximo de 6.715 ms. A medida exclui a criação do processo e não estima o custo da mudança sem uma série de controle.
+- [x] Ensaio 164152 com `-MenuMap`. As cinco telas passaram. Pico de 40,50 ms na visão geral e de até 17,05 ms nas seleções de planeta. A captura de Lúmen confirmou o desenho 3D e a interface.
+- [x] Ensaio 164241 com `-Immediate`. Mapa em campanha com pico de 46,54 ms, três viagens com picos de 23,27, 18,11 e 15,97 ms e saldos conferidos. Nenhum aborto nativo nas 12 inicializações. O executor removeu o pacote de teste e preservou o aplicativo debug.
+- [ ] A falha original foi intermitente. A mitigação evita o caminho acelerado da janela neste ambiente, sem demonstrar a eliminação da causa no sistema. Verificar a janela acelerada em outro Android e repetir em ARM64 físico. O APK de estabilidade atual exige x86_64. O teste isolado não valida o login normal do Google Play Games. Revisar os efeitos e o modelo de carga se os picos persistirem.
+
+#### Tempo total de inicialização no Android
+
+- [x] Ampliar `-Startup compat`. O executor lê `/proc/uptime` no aparelho imediatamente antes de `am start`. O APK usa `elapsedRealtime` para medir até o fim do primeiro desenho da interface (`Trigger.uiDrawEnd`). O campo `startupMs` inclui a criação do processo, a atividade, a carga do cliente e o primeiro desenho da tela de boas-vindas. A precisão do início é de cerca de 10 ms. Não inclui a instalação, o tempo até o toque do jogador, a apresentação física do quadro nem o login normal do Play Games. O marcador antigo `loadedMs` mede apenas de `onCreate` a `ClientLoadEvent`.
+- [x] Referências de 20/12/2026 em cinco instalações limpas no ADB `192.168.4.8:5556`. Ensaios 171351, 171412, 171427, 171442 e 171457. Mediana total de 6.699 ms. O processamento das prévias pendentes consumiu 1.387 ms na mediana.
+- [x] Empacotar sem alterações as 18 imagens e seus metadados de cache v2 da instalação limpa 171528 (195.788 bytes antes da compactação). [BundledPreview](../core/src/orbital/maps/BundledPreview.java) seleciona cada par pelo nome e CRC32 do mapa. Apenas mapas originais do Android sem prévia local válida usam esse caminho. Arquivos ausentes, mapa alterado, dados inválidos ou dimensões divergentes mantêm a geração normal. Mapas personalizados, de mods e da oficina ficam fora desse caminho.
+- Para renovar as prévias depois de mudanças nos mapas, cores ou regras de desenho, gerar o cache sem as prévias empacotadas em uma instalação de teste limpa da mesma revisão. Copiar a pasta `files/previews` do pacote de teste antes da desinstalação e executar `python tools/package_map_previews.py <pasta>`. Conferir os pares antigos que perderam referência. O CRC32 detecta mudanças no mapa, não no algoritmo de desenho.
+
+**Resultados em instalações limpas, Android 9 x86_64 no BlueStacks**. Mesmo comando `-Startup compat` e mesmo dispositivo nos dois grupos. Medianas independentes em milissegundos, que não devem ser somadas.
+
+| Medida | Referência | Com prévias empacotadas |
+|---|---:|---:|
+| Pedido de abertura até primeiro desenho da interface | 6.699 | 5.849 |
+| Pedido até entrada de onCreate, estimativa | 946 | 1.109 |
+| onCreate até ClientLoadEvent | 5.632 | 4.639 |
+| ClientLoadEvent até primeiro desenho da interface | 121 | 137 |
+| Processamento das prévias pendentes | 1.387 | 23 |
+
+- [x] Ensaios 172618, 172641, 172819, 172835 e 172850. Os cinco registros confirmaram `welcome=true`, `bundled=18` e `missing=18` (18 prévias ausentes no cache local antes da leitura do pacote). Ganho mediano total de 850 ms ou 12,7%. Intervalo total de 5.663 a 7.710 ms, incluindo o último ensaio com cerca de 2.937 ms antes de onCreate. A tentativa 172657 não produziu uma medida por erro de leitura do PID no PowerShell. O executor passou a tolerar a resposta vazia enquanto espera o processo.
+- [x] 100 testes JVM aprovados em 22 suítes. Conferidas as dimensões, equipes e pontos de surgimento dos mapas padrão e a rejeição de mapas personalizados e dimensões incompatíveis. Geração de 209 prévias sem erros. Os 36 arquivos empacotados coincidem byte a byte com a referência. O APK debug incremental passou de 126.132.084 para 128.426.337 bytes. As entradas de prévia ocupam 195.818 bytes no ZIP sem contar os cabeçalhos. Há lacunas de alinhamento e empacotamento no APK incremental, por isso essa diferença total não estima o tamanho de distribuição.
+- [x] Controle 172719 com `-MenuMap` passou pelas cinco telas, com pico de 43,10 ms na visão do sistema.
+- [x] Controle 172915 com `-Immediate` na campanha. Pico de 59,86 ms no mapa e de 27,51, 20,02 e 18,47 ms nas três viagens, com saldos conferidos. O pacote de testes foi removido e o aplicativo debug permaneceu instalado.
+- [ ] Repetir em ARM64 físico, medir reaberturas com cache e separar o tempo de criação do processo e dos serviços anteriores a onCreate.
+
+#### Atlas de sprites no Android · semana 13
+
+- [x] Medir as cinco páginas do atlas principal. Em RGBA, as duas páginas de 4096 × 4096 ocupam 64 MiB cada. As outras três somam 64 MiB.
+- [x] Antecipar a leitura e a decodificação de `sprites.png` durante a preparação inicial. Após enviar essa textura ao OpenGL, preparar `sprites4.png` enquanto o Arc carrega as menores. A fila mantém no máximo uma página antecipada. O Arc continua responsável pelas texturas, filtros e mipmaps.
+- [x] Restringir a antecipação a processos Android de 64 bits com pelo menos quatro núcleos, 3500 MiB totais, 768 MiB disponíveis e sem indicação de pouca memória. Preservar o atlas reduzido e recorrer ao carregador normal se a tarefa falhar.
+- [x] Executar 105 testes JVM em 23 suítes, sem falhas ou exclusões. Os cinco testes de `StartupAtlasTest` cobrem limites de recursos, ordenação, posse da imagem, descarte tardio e falha ou rejeição da tarefa.
+
+Para reproduzir, executar `tests/adb/stability/Run-Stability.ps1 -Startup compat -Serial 192.168.4.8:5556` e alternar com `-SerialAtlas` no mesmo APK de teste. O controle desliga a antecipação. O tempo do atlas vai da consulta das dependências à montagem e exclui trabalho antecipado antes dessa consulta. A espera inclui leitura, decodificação e espera pela fila. O envio mede o tempo na CPU dentro de `loadSync`. O pico residente vem de `VmHWM` até a primeira interface.
+
+**Medições em 20/12/2026 no BlueStacks x86_64, ADB 192.168.4.8:5556**
+
+Dez inicializações isoladas aprovadas, alternando cinco por modo no mesmo APK. A conexão caiu após a sétima. A primeira execução após reconectar demorou 10.540 ms até a interface e está incluída. Cada carga processou cinco páginas, com dois aproveitamentos na versão otimizada e zero no controle.
+
+| Mediana | Controle | Antecipação |
+| --- | ---: | ---: |
+| Atlas | 1.283 ms | 1.096 ms |
+| Espera pelas páginas | 261 ms | 91 ms |
+| Envio de texturas | 967 ms | 930 ms |
+| onCreate até ClientLoadEvent | 3.800 ms | 4.008 ms |
+| Comando de abertura até a primeira interface | 5.376 ms | 5.208 ms |
+| Pico residente | 423,5 MiB | 431,7 MiB |
+
+A etapa do atlas caiu 187 ms (14,6%). O aumento de 8,2 MiB no pico mediano justifica manter os limites de memória. O tempo total variou de 4.386 a 7.561 ms no controle e de 4.312 a 10.540 ms com antecipação. A amostra ainda é insuficiente para afirmar ganho consistente na abertura completa.
+
+- [x] Campanha com mapa aberto em 255 ms e três entregas em 78 s (`run-20261220-202700`). Inspeção visual do mapa no menu e na campanha.
+- [ ] Investigar o quadro de 111,95 ms na primeira abertura pelo menu (`run-20261220-202533`, limite de 100 ms). A repetição passou nas cinco aberturas, com máximo de 49,65 ms na primeira (`run-20261220-202610`). A relação com o atlas permanece incerta.
+- [ ] Repetir em ARM64 físico e validar o atlas reduzido em hardware compatível.
+
+#### Envio de texturas ao OpenGL · semana 13
+
+- [x] Instrumentar cada página em `StartupAtlas.Pages.loadSync`. Os campos `arc_sprites*` e `rows_sprites*` medem milissegundos na CPU, incluindo criação da textura e liberação da imagem. Não há sincronização forçada com a GPU.
+- [x] Descartar armazenamento imutável após cinco pares alternados no BlueStacks. A mediana do envio foi de 1.203 ms com `glTexStorage2D` contra 1.182 ms no Arc. As execuções coincidiram em parte com os testes JVM.
+- [x] Investigar a espera com amostragem do Android a cada 5 ms. Dentro de `loadSync`, cerca de 1.060 ms apareceram em `glTexParameteri` e 36 ms em `glTexImage2D`. Uma chamada posterior pode aguardar trabalho enfileirado. Esse perfil isolado não comprova custo de cálculo dos filtros.
+- [x] Testar alocação sem dados seguida de faixas contíguas de até 1 MiB com `glTexSubImage2D`, preservando pixels, filtros e mipmaps.
+- [x] Comparar com o envio original via `-ArcUpload`, mantendo a preparação antecipada nos dois modos. A versão final usa faixas no atlas principal quando o Android atende aos limites de preparação acima e o Arc oferece OpenGL ES 3. Os outros casos mantêm o carregador original.
+- [x] Compilação e 107 testes JVM aprovados em 23 suítes. Os testes novos verificam a sequência das faixas, o último bloco parcial, o compartilhamento do buffer sem alteração da posição original e o contrato de descarte do Pixmap.
+
+**BlueStacks x86_64 · 20/12/2026 · 192.168.4.8:5556**
+
+Cinco pares alternados no mesmo APK isolado, após a conclusão do Gradle. Todas as dez inicializações passaram com cinco páginas e duas imagens antecipadas. Logs em `android/build/stability-p9/run-20261220-210226` até `run-20261220-210456`. Usar `Run-Stability.ps1 -Startup compat -Serial 192.168.4.8:5556` com e sem `-ArcUpload`.
+
+| Mediana | Arc | Faixas de 1 MiB |
+| --- | ---: | ---: |
+| sprites.png | 1.174 ms | 37 ms |
+| sprites2.png | 10 ms | 6 ms |
+| sprites3.png | 12 ms | 13 ms |
+| sprites4.png | 24 ms | 29 ms |
+| sprites5.png | 6 ms | 17 ms |
+| Envio das cinco páginas | 1.226 ms | 108 ms |
+| Atlas completo | 1.439 ms | 264 ms |
+| Abertura até primeira interface | 5.734 ms | 4.280 ms |
+| Pico residente | 409,3 MiB | 372,9 MiB |
+
+O envio caiu 91,2% e o tempo até a interface caiu 25,4%. A primeira página explica o ganho. Três páginas ficaram mais lentas. A mediana do total é calculada por execução, independentemente das medianas individuais. Os ganhos se referem ao emulador avaliado.
+
+- [x] Cinco aberturas pelo menu aprovadas, com quadro máximo de 42,36 ms (`run-20261220-210514`). O pico anterior de 111,95 ms não se repetiu nessa série.
+- [x] Mapa solicitado após 252 ms na campanha, com três entregas em 78 s (`run-20261220-210604`). Inspeção visual por amostragem do menu, dos planetas e da fábrica.
+- [ ] Comparar em ARM64 físico, incluindo consumo de memória e integridade visual.
+
+#### Faixas apenas na primeira página do atlas · semana 13
+
+- [x] Selecionar `sprites/sprites.png` pelo caminho exato no teste. Preservar a preparação antecipada das duas páginas maiores e o envio normal do Arc nas páginas 2 a 5.
+- [x] Aprovar 109 testes JVM em 23 suítes e validar 12 inicializações no mesmo APK. Seis pares, invertendo a ordem a cada par, no BlueStacks x86_64 em 20/12/2026 (`192.168.4.8:5556`). Logs de `run-20261220-215044` até `run-20261220-215331`. Cada execução registrou cinco páginas e duas imagens antecipadas.
+
+| Mediana | Faixas em todas | Só na primeira |
+| --- | ---: | ---: |
+| sprites.png | 37 ms | 37 ms |
+| sprites4.png | 29,5 ms | 1.115,5 ms |
+| Envio total | 97,5 ms | 1.190 ms |
+| Atlas | 267,5 ms | 1.391 ms |
+| Até a primeira interface | 4.455,5 ms | 5.477,5 ms |
+
+**Decisão** — Descartar o uso exclusivo na primeira página. O envio de `sprites4.png` demorou de 953 a 1.152 ms nas seis tentativas. Ambas as páginas de 4096 × 4096 precisam de faixas neste emulador.
+
+- [x] Comparar duas e cinco páginas no APK final. Os 110 testes JVM passaram em 23 suítes, incluindo a seleção de ambas as páginas grandes. Quatro pares com ordem invertida a cada par, de `run-20261220-220517` até `run-20261220-220658`. A recompilação separa esta série da anterior.
+
+| Mediana | Faixas em todas | Apenas nas duas grandes |
+| --- | ---: | ---: |
+| Envio total | 99 ms | 94 ms |
+| Atlas | 251,5 ms | 253 ms |
+| Até a primeira interface | 4.314 ms | 4.547 ms |
+
+Manter faixas nas cinco páginas em aparelhos elegíveis. A redução de 5 ms no envio isolado não se traduziu em ganho no atlas ou na abertura. Uma execução adicional no APK final com faixas só na primeira página confirmou a pausa de 1.145 ms em `sprites4.png` (`run-20261220-220720`).
+
+Para reproduzir, usar `tests/adb/stability/Run-Stability.ps1 -Startup compat -Serial 192.168.4.8:5556`. O parâmetro `-AtlasRows` aceita `allPages` (padrão), `firstPage` ou `largePages` no APK isolado. Usar `-ArcUpload` separadamente para desligar as faixas. A compilação de estabilidade usa cache próprio do Gradle para evitar interferência de outros builds.
+
+- [x] Validar o padrão final com cinco aberturas do mapa pelo menu (máximo de 62,39 ms em `run-20261220-220740`) e campanha com mapa solicitado após 253 ms e três entregas em 78 s (`run-20261220-220825`). Inspeção visual de Quatia e da fábrica.
+- [ ] Repetir a comparação em ARM64 físico antes de generalizar o resultado do emulador.
+
+#### Pico de 62,39 ms na abertura pelo menu · semana 13
+
+- [x] Revisar `run-20261220-220740`. A janela de cinco segundos teve um quadro de 62,39 ms e p99 de 7,4 ms. Os tempos iniciais incluíram 7,92 ms na abertura, 16,32 ms nos corpos opacos, 9,57 ms na passagem transparente e 14,05 ms no portal. O registro antigo não identifica qual quadro atingiu o máximo.
+- [x] Repetir três vezes antes da intervenção em `192.168.4.8:5556`. Máximos de 55,34, 44,97 e 46,33 ms na visão geral. Os três percursos de cinco telas passaram.
+- [x] Adicionar `menuFrame` ao ensaio isolado. `firstMs` mede o primeiro intervalo após o pedido. `worstAtMs` indica o início do maior intervalo. `menuMapReady` indica a conclusão das passagens antecipadas.
+- [x] Distribuir os primeiros desenhos da estrela, de Quatia, da coroa e do portal em atualizações separadas no menu Android. Usar câmera própria e alvo temporário de 16 × 16, sem disparar eventos do mapa. Respeitar intervalo mínimo de 50 ms entre etapas e liberar o alvo ao concluir ou interromper. O jogador pode abrir o mapa durante a preparação.
+- [x] Compilar o APK isolado e conferir 111 testes JVM em 23 suítes, sem falhas nem exclusões. O teste novo cobre o intervalo e o término das etapas. O empacotamento passou a usar `android/build-stability-p9-menu-passes` após falha no ZIP incremental.
+- [x] Comparar no mesmo APK com `-MenuMap` e com `-MenuMap -ColdMenu`, que desliga somente as novas passagens. Quatro pares com ordem invertida a cada par. Oito percursos aprovados, totalizando 40 janelas de cinco segundos. Verificação visual por amostragem do menu e de Quatia.
+
+**20/12/2026 · BlueStacks Android 9 x86_64** — Logs em `android/build/stability-p9`, de `run-20261220-223342` até `run-20261220-223943`. O ensaio chama a ação do menu sem simular toques. Em todos os percursos o maior intervalo da visão geral foi o primeiro. A preparação terminou antes da abertura nas quatro execuções com a mudança.
+
+| Medida em ms | Controle | Com preparação |
+| --- | ---: | ---: |
+| Primeiro intervalo, mediana | 45,67 | 22,25 |
+| Maior intervalo na visão geral | 51,03 | 27,60 |
+| Corpos opacos, mediana | 15,57 | 4,41 |
+| Passagem transparente, mediana | 8,01 | 4,14 |
+| Portal, mediana | 6,11 | 0,53 |
+| Preparação por atualização, mediana dos máximos | 6,92 | 16,57 |
+| Preparação por atualização, máximo absoluto | 7,78 | 36,62 |
+
+A mediana do primeiro intervalo caiu 51,3%. O pico histórico de 62,39 ms não se repetiu, inclusive no controle. O ganho tem custo antes da abertura. A preparação síncrona mede apenas o trabalho de `MenuPreparation.update`, sem o restante do quadro ou a conclusão da GPU. O pior valor de 36,62 ms ocorreu na primeira execução. Nas outras três ficou entre 16,05 e 16,57 ms.
+
+- [x] Validar campanha com `-Immediate` em `run-20261220-224034`. Mapa solicitado após 251 ms e três entregas concluídas em 78 s. Esse teste não cobre a abertura antecipada pelo menu.
+- [ ] Repetir a abertura pelo menu durante a preparação e em ARM64 físico.
+
+#### Pico de 36,62 ms durante a preparação do mapa · semana 13
+
+- [x] Instrumentar os máximos síncronos por etapa em `MenuPrepTimes`. O APK isolado informa `menuPrepUs` em microssegundos e mantém `menuPrepMaxMs` em milissegundos. O registro histórico de 36,62 ms não discrimina a etapa responsável.
+- [x] Separar a criação do alvo, a construção das duas malhas distantes, os desenhos da estrela, de Quatia e da coroa, o anel, a energia do portal e a liberação do alvo. As nove etapas são espaçadas por pelo menos 50 ms. Isso amplia a duração mínima de 150 para 400 ms, sem impedir a abertura manual.
+- [x] Manter a sequência anterior de quatro etapas para comparação com `-MenuMap -GroupedMenu`. A opção `-ColdMenu` continua desativando as passagens fora da tela.
+- [x] Compilação e 113 testes JVM aprovados em 23 suítes, sem falhas ou exclusões. Cobertura da sequência agrupada, do intervalo entre etapas, da conclusão e da limpeza dos máximos.
+- [x] Comparar quatro pares no mesmo APK, invertendo a ordem a cada par. Oito percursos aprovados em 40 janelas de cinco segundos, com preparação concluída antes da abertura. Inspeção visual da estrela, de Quatia e do portal na visão geral.
+
+**20/12/2026 · BlueStacks Android 9 x86_64 · 192.168.4.8:5556**
+
+Executar `tests/adb/stability/Run-Stability.ps1 -MenuMap -Cycles 1 -Serial 192.168.4.8:5556` com e sem `-GroupedMenu`. Logs em `android/build/stability-p9`, de `run-20261220-225753` até `run-20261220-230339`.
+
+| Medida em ms | Quatro etapas | Nove etapas |
+| --- | ---: | ---: |
+| Mediana dos máximos por execução | 14,72 | 8,33 |
+| Maior atualização de preparação | 15,20 | 10,36 |
+| Primeiro intervalo do mapa, mediana | 23,33 | 21,79 |
+| Maior intervalo da visão geral | 24,98 | 23,41 |
+
+Nas quatro execuções de controle, a atualização que criava o alvo e construía e desenhava a estrela foi a mais cara (13,30 a 15,20 ms). Separadas, a malha da estrela e sua renderização tiveram medianas de 6,24 e 1,17 ms. O maior custo individual da nova sequência foi a energia do portal, com 10,36 ms. A mediana dos picos caiu 43,5%. A medição cobre o trabalho síncrono da preparação e exclui o restante do quadro e a conclusão da GPU. O pico histórico de 36,62 ms não reapareceu em nenhum grupo. Sua causa exata permanece indeterminada.
+
+- [x] Validar a campanha com `-Immediate` em `run-20261220-230433`. Solicitação do mapa após 257 ms e três entregas concluídas em 78 s.
+- [ ] Validar uma abertura pelo menu dentro dos primeiros 400 ms das passagens e repetir em ARM64 físico.
+
+
+
 
 **Como gerar a comparação local**
 

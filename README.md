@@ -295,6 +295,7 @@ Os documentos de design ficam em:
 - [Layout vertical dos menus do HUD compacto](docs/LAYOUT_VERTICAL_MENUS.md)
 - [Auditoria de licenças (novembro de 2026)](docs/auditoria-licencas-2026-11.md)
 - [Auditoria de refatoração (dezembro de 2026)](docs/RELATORIO_AUDITORIA_REFATORACAO_2026-12.md)
+- [Atributos por nível das construções e o menu de informação](docs/RELATORIO_ATRIBUTOS_NIVEL_CONSTRUCOES.md)
 - [Substituição de assets incompatíveis por MIT](docs/SUBSTITUICAO_ASSETS_MIT.md)
 - [Migração dos efeitos sonoros para MIT](docs/PROPOSTA_MIT_ASSETS.md)
 - [Instalador sem administrador](docs/INSTALADOR_SEM_ADMIN.md)

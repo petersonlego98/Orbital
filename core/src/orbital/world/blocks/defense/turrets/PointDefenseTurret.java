@@ -10,6 +10,7 @@ import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.world.meta.*;
@@ -63,7 +64,7 @@ public class PointDefenseTurret extends ReloadTurret{
 
             //retarget
             if(timer(timerTarget, retargetTime)){
-                target = Groups.bullet.intersect(x - range, y - range, range*2, range*2).min(b -> b.team != team && b.type().hittable, b -> b.dst2(this));
+                target = Groups.bullet.intersect(x - range(), y - range(), range()*2, range()*2).min(b -> b.team != team && b.type().hittable, b -> b.dst2(this));
             }
 
             //pooled bullets
@@ -76,14 +77,14 @@ public class PointDefenseTurret extends ReloadTurret{
             }
 
             //look at target
-            if(target != null && target.within(this, range) && target.team != team && target.type() != null && target.type().hittable){
+            if(target != null && target.within(this, range()) && target.team != team && target.type() != null && target.type().hittable){
                 float dest = angleTo(target);
                 rotation = Angles.moveToward(rotation, dest, rotateSpeed * edelta());
-                reloadCounter += edelta();
+                reloadCounter += edelta() * BuildingLevels.speedMultiplier(level);
 
                 //shoot when possible
                 if(Angles.within(rotation, dest, shootCone) && reloadCounter >= reload){
-                    float realDamage = bulletDamage * state.rules.blockDamage(team);
+                    float realDamage = bulletDamage * state.rules.blockDamage(team) * BuildingLevels.damageMultiplier(level);
                     if(target.damage() > realDamage){
                         target.damage(target.damage() - realDamage);
                     }else{

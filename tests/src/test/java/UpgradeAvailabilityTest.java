@@ -42,7 +42,7 @@ class UpgradeAvailabilityTest{
     }
 
     @Test
-    void aBuildingGroupIsListedOnlyWhenEveryCopyCanBePaid(){
+    void aBuildingGroupIsListedWhenTheSharedCostCanBePaid(){
         Groups.build.clear();
         Tiles tiles = new Tiles(20, 20);
         world.tiles = tiles;
@@ -59,13 +59,14 @@ class UpgradeAvailabilityTest{
         try{
             core.items.clear();
             ItemStack[] unit = BuildingLevels.upgradeCost(Blocks.duo, 2);
-            for(ItemStack stack : unit) core.items.add(stack.item, stack.amount * 2);
+            for(ItemStack stack : unit) core.items.add(stack.item, stack.amount - 1);
 
             //the duo is also a module type; only the placed-building entry matters here
             assertFalse(UpgradeAvailability.collect(Team.sharded).contains(o -> !o.module && o.name.equals(Blocks.duo.localizedName)),
-                "two copies' worth cannot evolve a group of three duos");
+                "just under the shared cost cannot evolve the group");
 
-            for(ItemStack stack : unit) core.items.add(stack.item, stack.amount);
+            //the group pays one shared cost, not one per copy: a single copy's worth lists it
+            for(ItemStack stack : unit) core.items.add(stack.item, 1);
             Seq<UpgradeAvailability.Option> options = UpgradeAvailability.collect(Team.sharded);
             assertEquals(1, options.count(o -> !o.module && o.name.equals(Blocks.duo.localizedName)),
                 "the whole group is affordable: one entry for the block type");

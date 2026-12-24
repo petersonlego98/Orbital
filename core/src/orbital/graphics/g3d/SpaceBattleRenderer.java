@@ -73,6 +73,7 @@ public class SpaceBattleRenderer{
     private SpaceBattle obstacleBattle;
 
     private Fx3D fx;
+    private final ArachnusRenderer arachnus = new ArachnusRenderer(cam);
     private FrameBuffer shadowMap;
     private Shader shieldShader;
     private boolean snapped, max = true;
@@ -107,10 +108,10 @@ public class SpaceBattleRenderer{
     /** Loads everything at once, so that no wave stutters when a new enemy shows up. */
     public void preload(SpaceBattle battle){
         Models3D.sprite("oct");
-        Models3D.variant("oct", "oct-brood");
+        for(String name : new String[]{"oct-brood", "flare-brood", "zenith-brood"}) Models3D.sprite(name);
         Models3D.portal();
         for(Turret turret : battle.turrets) Models3D.sprite(turret.gun.name());
-        for(String name : new String[]{"drone", "ruin", "shard", "sphere"}) Models3D.plain(name);
+        for(String name : new String[]{"ruin", "shard", "sphere"}) Models3D.plain(name);
         Models3D.plain("artifact", Surface.relic);
         for(String name : new String[]{"rock", "rock-low"}) Models3D.plain(name, Surface.rock);
         ice();
@@ -367,7 +368,8 @@ public class SpaceBattleRenderer{
     }
 
     private void shake(float amount){
-        shake = Math.min(1f, shake + amount);
+        // Simultaneous hits share one impulse instead of amplifying each other.
+        shake = Math.max(shake, amount);
     }
 
     private void shield(SpaceBattle battle, Vec3 pos, float power){
@@ -495,7 +497,7 @@ public class SpaceBattleRenderer{
         }else{
             focus.lerp(battle.player.pos, Mathf.clamp(real * 7f));
         }
-        shake = Math.max(0f, shake - delta * 1.5f);
+        shake = Math.max(0f, shake - real * 3f);
         fovKick = Mathf.lerp(fovKick, battle.boosting() && battle.state == State.fighting ? 1f : 0f, Mathf.clamp(delta * 4f));
         //coming out of the portal: the view stretches and settles
         float jump = Mathf.clamp(1f - battle.time / 1.3f);
@@ -506,7 +508,7 @@ public class SpaceBattleRenderer{
         cam.resize(width, height);
         //a portrait screen sees a narrow slice: step back so the fight still fits
         float dist = distance * (width < height ? 1.45f : 1f);
-        float force = shake * shake * 2.2f * Core.settings.getInt("screenshake", 4) / 4f;
+        float force = shake * shake * 0.65f * Core.settings.getInt("screenshake", 4) / 4f;
         float t = battle.time * 38f;
         float y = yaw + Mathf.sin(t * 1.1f) * force, p = Mathf.clamp(pitch + Mathf.sin(t * 1.37f + 2f) * force, -89f, 89f);
         cam.position.set(Mathf.sinDeg(y) * Mathf.cosDeg(p), Mathf.sinDeg(p), Mathf.cosDeg(y) * Mathf.cosDeg(p)).scl(dist).add(focus);
@@ -657,13 +659,13 @@ public class SpaceBattleRenderer{
     }
 
     private Vec3 tail(Ship target, Vec3 out){
-        return SpaceBattle.turn(out.set(0f, 0f, target.kind.size * 0.46f), target.yaw).add(target.pos);
+        return SpaceBattle.turn(out.set(0f, 0f, target.size() * 0.46f), target.yaw).add(target.pos);
     }
 
     private void exhaust(Ship target, Color color, float delta){
         float power = Mathf.clamp(target.vel.len() / 18f);
         if(target.age < 0.9f && target.kind != Kind.oct) return;
-        float size = target.kind.size;
+        float size = target.size();
         for(int i = count(26f * power + 4f, delta); i > 0; i--){
             Particle p = fx.add(Fx3D.glow, tail(target, point), color, Mathf.random(0.25f, 0.6f), size * 0.075f, size * 0.015f);
             SpaceBattle.turn(p.vel.set(Mathf.range(1.2f), Mathf.range(1.2f), size * (0.5f + power)), target.yaw).add(target.vel, 0.4f);
@@ -675,7 +677,7 @@ public class SpaceBattleRenderer{
     private void damage(Ship target, float delta){
         float left = target.health / target.kind.health;
         if(left > 0.4f) return;
-        float size = target.kind.size;
+        float size = target.size();
         for(int i = count(14f, delta); i > 0; i--){
             point.set(target.pos).add(Mathf.range(size * 0.25f), size * 0.1f, Mathf.range(size * 0.25f));
             Particle p = fx.add(Fx3D.smoke, point, soot, Mathf.random(0.9f, 1.8f), size * 0.06f, size * 0.22f);
@@ -840,18 +842,19 @@ public class SpaceBattleRenderer{
 
     private Model3D enemyTransform(Ship enemy){
         boolean boss = enemy.kind == Kind.brood;
-        float size = enemy.kind.size;
-        //the drone was sculpted facing +Z, the opposite of the hulls
-        ship.setToTranslation(enemy.pos).rotate(Vec3.Y, enemy.yaw + (boss ? 0f : 180f))
-            .rotate(Vec3.Z, boss ? enemy.roll : -enemy.roll).scale(size, size, size);
-        return boss ? Models3D.variant("oct", "oct-brood") : Models3D.plain("drone");
+        float size = enemy.size();
+        ship.setToTranslation(enemy.pos).rotate(Vec3.Y, enemy.yaw)
+            // The source Brood hull has a baked 16.9 degree bank. Level the boss deck.
+            .rotate(Vec3.Z, enemy.arachnus == null ? enemy.roll : -16.9f).scale(size, size, size);
+        return Models3D.sprite(boss ? "oct-brood" : enemy.zenith ? "zenith-brood" : "flare-brood");
     }
 
     private void drawEnemy(Ship enemy){
         boolean boss = enemy.kind == Kind.brood;
         //materialises out of embers on arrival
         float missing = Mathf.clamp(1f - enemy.age / (boss ? 1.6f : 0.9f));
-        enemyTransform(enemy).render(cam, ship, boss ? Color.white : droneTint, enemy.flash * 0.3f, enemyRim, boss ? 0.08f : 1f, missing);
+        enemyTransform(enemy).render(cam, ship, Color.white, enemy.flash * 0.3f, enemyRim, 0.08f, missing);
+        if(enemy.arachnus != null) arachnus.draw(enemy, missing);
     }
 
     private void drawShards(float delta){
@@ -893,6 +896,7 @@ public class SpaceBattleRenderer{
             engine(battle, battle.player, guide, battle.boosting() ? 1.8f : 1f);
         }
         for(Ship enemy : battle.enemies){
+            if(enemy.arachnus != null) arachnus.beams(fx, battle, enemy.arachnus);
             altitude(enemy, enemyRim, 0.4f);
             if(enemy.age > 0.9f) engine(battle, enemy, enemyRim, 1f);
         }
@@ -928,11 +932,11 @@ public class SpaceBattleRenderer{
     /** Stem down to the arena's middle plane, so height can be read at a glance. */
     private void altitude(Ship target, Color color, float alpha){
         fx.beam(base.set(target.pos.x, 0f, target.pos.z), target.pos, 0.1f, color, alpha, alpha * 0.3f);
-        fx.circle(target.pos.x, 0f, target.pos.z, target.kind.radius() * 0.5f, 20, 0.12f, color, alpha);
+        fx.circle(target.pos.x, 0f, target.pos.z, target.radius() * 0.5f, 20, 0.12f, color, alpha);
     }
 
     private void engine(SpaceBattle battle, Ship target, Color color, float boost){
-        float power = Mathf.clamp(target.vel.len() / 14f), size = target.kind.size;
+        float power = Mathf.clamp(target.vel.len() / 14f), size = target.size();
         float flicker = 0.88f + Mathf.absin(battle.time * 60f, 2.3f, 0.24f);
         tail(target, point);
         SpaceBattle.turn(base.set(0f, 0f, size * (0.18f + power * 0.42f) * boost * flicker), target.yaw).add(point);

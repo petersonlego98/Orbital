@@ -11,13 +11,22 @@ final class FreightStatus{
         return trip.amount + " × " + (item == null ? "?" : item.localizedName);
     }
 
-    static String describe(Sector from, FreightTrip trip){
+    static arc.func.Prov<CharSequence> label(Sector from, FreightTrip trip, String finished){
+        var countdown = new FreightCountdown(trip, now -> describe(from, trip, now));
+        return () -> from.info.freight == trip ? countdown.text(System.currentTimeMillis()) : finished;
+    }
+
+    private static String describe(Sector from, FreightTrip trip, long now){
+        var probe = orbital.diagnostics.StabilityProbe.active;
+        if(probe != null){
+            probe.statusFormats++;
+            if(!trip.due(now)) probe.countdownFormats++;
+        }
         Sector to = FreightNetwork.target(trip);
         String route = cargo(trip) + " → " + (to == null ? "?" : to.planet.localizedName) + " #" + trip.sector;
         if(trip.route != null) route += "\n" + Core.bundle.get("route." + trip.route, "?") + " · " +
             Core.bundle.format("route.spent", trip.distance, trip.fuel);
-        long now = System.currentTimeMillis();
-        if(!trip.due(now)) return route + "\n" + ((trip.arrival - now + 999) / 1000) + " s";
+        if(!trip.due(now)) return route + "\n" + FreightCountdown.seconds(trip.arrival, now) + " s";
         Item item = trip.item == null ? null : content.item(trip.item);
         FreightBlock block = FreightBlock.check(from, to, trip, item);
         if(block == FreightBlock.none) return route + "\n" + Core.bundle.get("colony.waiting");

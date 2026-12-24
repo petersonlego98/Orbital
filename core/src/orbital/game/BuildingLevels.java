@@ -1,6 +1,7 @@
 package orbital.game;
 
 import arc.*;
+import arc.func.*;
 import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
@@ -9,6 +10,12 @@ import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
 import orbital.world.blocks.ConstructBlock;
+import orbital.world.blocks.defense.*;
+import orbital.world.blocks.defense.turrets.*;
+import orbital.world.blocks.distribution.*;
+import orbital.world.blocks.payloads.*;
+import orbital.world.blocks.production.*;
+import orbital.world.meta.*;
 
 import static orbital.Vars.*;
 
@@ -134,6 +141,51 @@ public final class BuildingLevels{
     /** Item and liquid capacity. */
     public static float capacityMultiplier(int level){
         return 1f + (clamp(level) - 1) * 0.01f;
+    }
+
+    /** @return whether bullets and direct damage from this block are scaled by its level. */
+    private static boolean scalesDamage(Block block){
+        return block instanceof Turret || block instanceof ShockwaveTower || block instanceof PointDefenseTurret
+            || block instanceof TractorBeamTurret || block instanceof ShockMine;
+    }
+
+    /** @return whether this block's reload time is scaled by its level. */
+    private static boolean scalesReload(Block block){
+        return block instanceof Turret || block instanceof PointDefenseTurret || block instanceof ShockwaveTower
+            || block instanceof MassDriver || block instanceof PayloadMassDriver;
+    }
+
+    /** @return whether this block's mining speed is scaled by its level. */
+    private static boolean scalesDrillSpeed(Block block){
+        return block instanceof Drill || block instanceof BeamDrill || block instanceof WallCrafter;
+    }
+
+    /** @return whether this block's crafting speed is scaled by its level. */
+    private static boolean scalesCrafting(Block block){
+        return block instanceof GenericCrafter || block instanceof Separator;
+    }
+
+    /**
+     * @return the multiplier applied to a stat value displayed for {@code block} at {@code level},
+     * or 1 when that stat does not scale for this block. Shared by the evolution screen and the
+     * information menus so both show the same numbers.
+     */
+    public static Floatf<Stat> statScales(@Nullable Block block, int level){
+        return stat -> {
+            if(block == null) return 1f;
+            return switch(stat.name){
+                case "health" -> healthMultiplier(level);
+                case "shieldHealth" -> block instanceof ForceProjector || block instanceof ShieldWall ? healthMultiplier(level) : 1f;
+                case "itemCapacity", "liquidCapacity" -> capacityMultiplier(level);
+                case "ammoCapacity" -> block instanceof ItemTurret || block instanceof PayloadAmmoTurret ? capacityMultiplier(level) : 1f;
+                case "damage", "bulletDamage" -> scalesDamage(block) ? damageMultiplier(level) : 1f;
+                case "reload" -> scalesReload(block) ? speedMultiplier(level) : 1f;
+                case "range", "shootRange" -> block instanceof BaseTurret ? rangeMultiplier(level) : 1f;
+                case "drillSpeed" -> scalesDrillSpeed(block) ? speedMultiplier(level) : 1f;
+                case "productionTime" -> scalesCrafting(block) ? 1f / speedMultiplier(level) : 1f;
+                default -> 1f;
+            };
+        };
     }
 
     /** @return the resources needed to reach {@code nextLevel}, honoring the rules' build cost. */

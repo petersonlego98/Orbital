@@ -6,14 +6,19 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.scene.ui.layout.Table;
 import arc.math.*;
+import arc.struct.Seq;
 import arc.util.*;
 import arc.util.io.*;
 import orbital.annotations.Annotations.*;
+import orbital.core.NetClient;
 import orbital.content.*;
 import orbital.engine.world.OreReserves;
+import orbital.engine.world.SectorResources;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.Item;
+import orbital.type.ItemRarity;
+import orbital.world.blocks.environment.OreBlock;
 import orbital.ui.Bar;
 import orbital.world.Tile;
 import orbital.world.meta.*;
@@ -54,6 +59,19 @@ public class InterplanetaryDrill extends PlanetDrill{
 
     public int restoration(int level){
         return rechargeAmount * Math.max(1, level) + DrillMilestones.bonus(level);
+    }
+
+    /** @return the restoration shown in the info for the level being previewed. */
+    public int previewRestoration(){
+        return restoration(StatValues.statLevel);
+    }
+
+    @Override
+    public void setStats(){
+        super.setStats();
+
+        //the restoration curve is not a multiplier, so the value comes from the level being previewed
+        stats.add(Stat.recharge, previewRestoration(), StatUnit.items);
     }
 
     public class InterplanetaryDrillBuild extends PlanetDrillBuild{
@@ -154,20 +172,53 @@ public class InterplanetaryDrill extends PlanetDrill{
         }
 
         /**
-         * Tops up the finite reserves of every deposit near the drill, like a star harvester.
-         * The amount grows with the drill's level, up to each deposit's fresh reserve; deposits
-         * under buildings are never touched. @return how many items were actually restored
+         * Tops up the finite reserves of every deposit near the drill, like a star harvester,
+         * and seeds one new deposit on an open tile in range. The restored amount grows with
+         * the drill's level, up to each deposit's fresh reserve; deposits under buildings are
+         * never touched. @return items restored plus the fresh reserve of the seeded deposit
          */
         public int rechargeNearby(){
             int rad = rechargeRadius;
             int amount = restoration(level);
             int restored = 0;
+            Seq<Tile> openTiles = new Seq<>();
             for(int x = tileX() - rad; x <= tileX() + rad; x++){
                 for(int y = tileY() - rad; y <= tileY() + rad; y++){
                     if(!world.tiles.in(x, y)) continue;
                     Tile tile = world.tile(x, y);
                     if(tile.build != null) continue;
+                    if(tile.overlay().itemDrop == null) openTiles.add(tile);
                     restored += OreReserves.restore(tile, amount);
+                }
+            }
+
+            //seeding changes the world, so only the server (or singleplayer) may do it
+            if(openTiles.size > 0 && (net == null || !net.client())){
+                ItemRarity rarity = ItemRarity.common;
+                //Rarity chances are weights; the chosen tier then picks uniformly among its ores.
+                float totalWeight = 0f;
+                for(ItemRarity tier : ItemRarity.values()) totalWeight += tier.generationChance();
+                float roll = Mathf.random(totalWeight);
+                for(ItemRarity tier : ItemRarity.values()){
+                    roll -= tier.generationChance();
+                    if(roll <= 0f){
+                        rarity = tier;
+                        break;
+                    }
+                }
+
+                ItemRarity selectedRarity = rarity;
+                Seq<OreBlock> ores = content.blocks().select(block ->
+                    block instanceof OreBlock && block.itemDrop != null &&
+                    block.itemDrop.hardness > 0 && ItemRarity.of(block.itemDrop) == selectedRarity).map(block -> (OreBlock)block);
+                if(ores.size > 0){
+                    OreBlock ore = ores.random();
+                    Tile target = openTiles.random();
+                    OreReserves.setReserve(target, ore, rarity.reserve(), rarity.reserve());
+                    if(net != null && net.server()) target.setOverlayNet(ore);
+                    SectorResources.invalidate();
+                    NetClient.effect(Fx.placeBlock, target.worldx(), target.worldy(), 0f, ore.mapColor);
+                    restored += rarity.reserve();
                 }
             }
 

@@ -4,11 +4,13 @@ import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
+import arc.scene.ui.Label;
 import arc.util.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.bullet.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.world.*;
@@ -41,7 +43,9 @@ public class ShockMine extends Block{
     public void setStats(){
         super.setStats();
         stats.add(Stat.damage, table -> {
-            table.add((String)(Core.bundle.format("bullet.lightning", tendrils, Strings.autoFixed(damage, 2)).replace("[stat]", "[white]")));
+            //the damage is the last number in the sentence: scale that one, not the tendril count
+            Label label = table.add((String)(Core.bundle.format("bullet.lightning", tendrils, Strings.autoFixed(damage, 2)).replace("[stat]", "[white]"))).get();
+            label.name = "scale-last";
         });
     } 
 
@@ -75,7 +79,7 @@ public class ShockMine extends Block{
 
         public void triggered(){
             for(int i = 0; i < tendrils; i++){
-                Lightning.create(Bullets.damageLightningGround, team, lightningColor, damage, x, y, Mathf.random(360f), length);
+                Lightning.create(Bullets.damageLightningGround, team, lightningColor, damage * BuildingLevels.damageMultiplier(level), x, y, Mathf.random(360f), length);
             }
             if(bullet != null){
                 for(int i = 0; i < shots; i++){

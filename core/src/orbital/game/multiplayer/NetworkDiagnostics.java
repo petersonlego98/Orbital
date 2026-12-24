@@ -40,6 +40,13 @@ public final class NetworkDiagnostics{
         return octets != null && octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127;
     }
 
+    /** True for a routable public IPv4 address (not private, CGNAT, loopback, link-local, multicast or unspecified). */
+    public static boolean isPublicIpv4(String ip){
+        int[] octets = ipv4(ip);
+        if(octets == null || isPrivateIpv4(ip)) return false;
+        return octets[0] > 0 && octets[0] < 224;
+    }
+
     /** @return true for a globally routable unicast IPv6 address (not loopback, link-local, ULA or multicast). */
     public static boolean isGlobalIpv6(String ip){
         if(ip == null) return false;

@@ -44,7 +44,12 @@ class FriendCapacityTest{
         }
         assertEquals(6, Friends.slotsFor(FriendCapacity.highestLevel(team)));
         world.tile(10, 10).setBlock(Blocks.air, Team.derelict);
-        assertEquals(4, Friends.slotsFor(FriendCapacity.highestLevel(team)));
+        //levels are shared by block type: the remaining micro already carries level 3
+        assertEquals(6, Friends.slotsFor(FriendCapacity.highestLevel(team)));
+        world.tile(8, 8).setBlock(Blocks.air, Team.derelict);
+        assertEquals(2, Friends.slotsFor(FriendCapacity.highestLevel(team)));
+        world.tile(8, 8).setBlock(Blocks.microProcessor, team);
+        first = world.tile(8, 8).build;
         first.setLevel(100);
         assertEquals(200, Friends.slotsFor(FriendCapacity.highestLevel(team)));
     }

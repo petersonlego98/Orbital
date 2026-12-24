@@ -90,17 +90,21 @@ public final class WorldMesh implements GenericMesh{
         return () -> new LunarGeometry(snapshot, size, rows);
     }
 
+    void prepareFar(){
+        if(far == null) far = new LunarGeometry(surface, radius, 30).upload();
+    }
+
     @Override public void render(PlanetParams params, Mat3D projection, Mat3D transform){
         boolean inspect = params.inspects(body);
-        boolean close = inspect && (focus == this || !params.drawUi || !CampaignGeometry.defer(this));
+        boolean close = inspect && (focus == this || !params.drawUi || !MapGeometry.defer(this));
         if(inspect && params.drawUi) orbital.diagnostics.StabilityProbe.mapDetail(close);
         if(close && focus != this){
             if(focus != null) focus.release();
-            LunarGeometry ready = CampaignGeometry.take(this);
+            LunarGeometry ready = MapGeometry.take(this);
             near = (ready == null ? new LunarGeometry(surface, radius, detailRows()) : ready).upload();
             focus = this;
         }
-        if(!close && far == null) far = new LunarGeometry(surface, radius, 30).upload();
+        if(!close) prepareFar();
         Mesh mesh = close ? near : far;
         direction.set(body.solarSystem.position).sub(body.position).nor();
         float scale = viewScale(transform);

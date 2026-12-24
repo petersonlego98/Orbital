@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 import org.json.JSONObject;
 import static com.android.billingclient.api.BillingClient.BillingResponseCode.*;
 
-/** Only compiled into the isolated Android test APK. All state changes run on the UI thread. */
+/** Only compiled into the isolated Android test package. All state changes run on the UI thread. */
 public final class FounderBilling implements BillingClientStateListener{
     static final String product = "founder_test";
     private static FounderBilling current;
@@ -18,7 +18,10 @@ public final class FounderBilling implements BillingClientStateListener{
     private final BillingClient client;
     private final FounderServer server;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private int epoch;
+    private final FounderLogin login = new FounderLogin();
+    private String idToken;
+    private boolean signingIn;
+    private final FounderReconciliation sync = new FounderReconciliation();
     private boolean connecting, busy;
     private ProductDetails details;
     private String account, offer;
@@ -31,7 +34,7 @@ public final class FounderBilling implements BillingClientStateListener{
     }
 
     public static void resume(Activity app){
-        if(current != null && current.app == app){
+        if(current != null && current.app == app && !current.signingIn && !current.sync.verifyingReceipt()){
             current.reset();
             current.refresh();
         }
@@ -53,13 +56,40 @@ public final class FounderBilling implements BillingClientStateListener{
             .setNeutralButton("Restaurar", null).setPositiveButton("Testar compra", null).show();
         dialog.setOnDismissListener(d -> close());
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> purchase());
-        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> refresh());
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> authenticate());
+    }
+
+    private boolean needsLogin(){
+        return idToken == null && !server.configured();
+    }
+
+    private void authenticate(){
+        if(current != this || signingIn || busy || connecting) return;
+        if(!needsLogin()){
+            refresh();
+            return;
+        }
+        reset();
+        signingIn = true;
+        status("LOGIN", "Escolha a conta Google cadastrada para o teste.");
+        login.start(app, token -> {
+            if(current != this) return;
+            signingIn = false;
+            idToken = token;
+            refresh();
+        }, message -> {
+            if(current != this) return;
+            signingIn = false;
+            status("LOGIN_FAILED", message + " Toque em Entrar com Google para repetir.");
+        });
     }
 
     private void close(){
         if(current != this) return;
         current = null;
-        epoch++;
+        sync.reset();
+        login.close();
+        idToken = null;
         worker.shutdownNow();
         client.endConnection();
         dialog.dismiss();
@@ -70,11 +100,13 @@ public final class FounderBilling implements BillingClientStateListener{
         Log.i("FounderBilling", code);
         dialog.setMessage(message);
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(!busy && account != null && details != null);
-        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setEnabled(!busy && !connecting);
+        var action = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
+        action.setText(needsLogin() ? "Entrar com Google" : "Restaurar");
+        action.setEnabled(!busy && !connecting && !signingIn);
     }
 
     private void reset(){
-        epoch++;
+        sync.reset();
         details = null;
         account = offer = null;
         busy = false;
@@ -89,11 +121,11 @@ public final class FounderBilling implements BillingClientStateListener{
             client.startConnection(this);
             return;
         }
-        int request = epoch;
+        int request = sync.request();
         status("QUERY", "Consultando compras de teste…");
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
             (result, purchases) -> app.runOnUiThread(() -> {
-                if(current != this || epoch != request) return;
+                if(current != this || !sync.active(request)) return;
                 Log.i("FounderBilling", "inventory=" + result.getResponseCode());
                 if(result.getResponseCode() != OK){
                     status("INVENTORY_ERROR", "Não foi possível consultar compras. Tente restaurar.");
@@ -124,9 +156,9 @@ public final class FounderBilling implements BillingClientStateListener{
     }
 
     private void catalog(int request, int retry){
-        if(current != this || request != epoch) return;
+        if(current != this || !sync.active(request)) return;
         FounderCatalog.query(client, (result, response) -> app.runOnUiThread(() -> {
-                if(current != this || request != epoch) return;
+                if(current != this || !sync.active(request)) return;
                 Log.i("FounderBilling", "catalog=" + result.getResponseCode() + " found=" + response.getProductDetailsList().size());
                 int code = result.getResponseCode();
                 if((code == SERVICE_UNAVAILABLE || code == NETWORK_ERROR || code == ERROR) && retry < 2){
@@ -155,7 +187,9 @@ public final class FounderBilling implements BillingClientStateListener{
         for(Purchase p : purchases){
             if(!p.getProducts().contains(product) || !app.getPackageName().equals(p.getPackageName())) continue;
             reset();
-            if(p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) verify(p.getPurchaseToken());
+            boolean purchased = p.getPurchaseState() == Purchase.PurchaseState.PURCHASED;
+            sync.observeReceipt(purchased && !needsLogin());
+            if(purchased) verify(p.getPurchaseToken());
             else status("PENDING", "Compra em espera. Nenhum benefício liberado.");
             return true;
         }
@@ -164,30 +198,42 @@ public final class FounderBilling implements BillingClientStateListener{
 
     private void updated(BillingResult result, List<Purchase> purchases){
         if(current != this) return;
-        reset();
         int code = result.getResponseCode();
+        if(code == USER_CANCELED){
+            if(sync.shouldRequeryAfterCancel()){
+                reset();
+                refresh();
+            }
+            return;
+        }
+        if(sync.verifyingReceipt()) return;
         if(code == OK && handle(purchases)) return;
+        reset();
         if(code == ITEM_ALREADY_OWNED || code == OK) refresh();
-        else status("FLOW=" + code, code == USER_CANCELED ? "Compra cancelada." : "Falha no Google Play (" + code + ").");
+        else status("FLOW=" + code, "Falha no Google Play (" + code + ").");
     }
 
     private void verify(String token){
-        if(!server.configured()){
-            status("NO_SESSION", (details == null && token == null ? "Produto de teste indisponível. " : "") +
-                "Sessão de teste ausente. Compra e concessão bloqueadas.");
+        if(needsLogin()){
+            String catalog = details != null ? "Pacote Fundador · " + details.getOneTimePurchaseOfferDetails().getFormattedPrice() + "\n"
+                : token == null ? "Produto de teste indisponível. " : "";
+            status("NO_SESSION", catalog +
+                "Entre com a conta Google de teste para validar ou restaurar o pacote.");
             return;
         }
         busy = true;
         status("VERIFY", "Validando com o servidor de teste…");
-        int request = epoch;
+        int request = sync.request();
+        String identity = idToken;
         worker.execute(() -> {
             try{
-                JSONObject answer = server.check(token);
+                JSONObject answer = server.check(token, identity);
                 String id = answer.getString("account");
                 boolean owned = answer.getBoolean("owned");
                 if(!product.equals(answer.getString("product")) || !id.matches("[a-f0-9]{64}")) throw new IllegalArgumentException();
                 app.runOnUiThread(() -> {
-                    if(current != this || request != epoch) return;
+                    if(current != this || !sync.active(request)) return;
+                    sync.completed();
                     busy = false;
                     if(owned) status("VERIFIED", "Pacote de teste confirmado. Sem efeitos na campanha.");
                     else if(token != null || details == null) status("UNAVAILABLE", "Pacote de teste indisponível.");
@@ -195,13 +241,22 @@ public final class FounderBilling implements BillingClientStateListener{
                         account = id;
                         var price = details.getOneTimePurchaseOfferDetails();
                         offer = price.getOfferToken();
-                        status("READY", price.getFormattedPrice() + " · Use apenas o cartão de teste do Google Play. Cancele se aparecer um meio de pagamento real.");
+                        status("READY", sync.readyMessage() + price.getFormattedPrice() + " · Use apenas o cartão de teste do Google Play. Cancele se aparecer um meio de pagamento real.");
                     }
                 });
             }catch(Exception e){
                 app.runOnUiThread(() -> {
-                    if(current != this || request != epoch) return;
+                    if(current != this || !sync.active(request)) return;
                     reset();
+                    if(e instanceof FounderServer.Rejected rejection){
+                        if(rejection.code == 401 || rejection.code == 403){
+                            idToken = null;
+                            status("AUTH_" + rejection.code, rejection.code == 403
+                                ? "Conta fora da lista de testadores. Entre com outra conta."
+                                : "Login inválido ou expirado. Entre novamente.");
+                            return;
+                        }
+                    }
                     status("VERIFY_ERROR", "Falha na validação. Toque em Restaurar para repetir.");
                 });
             }
@@ -210,6 +265,7 @@ public final class FounderBilling implements BillingClientStateListener{
 
     private void purchase(){
         if(current != this || busy || account == null || details == null) return;
+        sync.checkout();
         var flow = FounderCatalog.flow(details, account, offer);
         busy = true;
         status("LAUNCH", "Aguardando o Google Play…");

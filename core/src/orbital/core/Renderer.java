@@ -153,6 +153,7 @@ public class Renderer implements ApplicationListener{
     @Override
     public void update(){
         PerfCounter.render.begin();
+        orbital.graphics.g3d.MenuPreparation.update(state.isMenu());
         ScenePreparation.update(!state.isMenu() && state.isCampaign() ? state.rules.sector.planet : null);
         Color.white.set(1f, 1f, 1f, 1f);
 

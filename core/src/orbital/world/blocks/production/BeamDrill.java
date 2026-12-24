@@ -247,14 +247,14 @@ public class BeamDrill extends Block{
             float multiplier = Mathf.lerp(1f, optionalBoostIntensity, optionalEfficiency);
             float drillTime = getDrillTime(lastItem);
             boostWarmup = Mathf.lerpDelta(boostWarmup, optionalEfficiency, 0.1f);
-            lastDrillSpeed = (facingAmount * multiplier * timeScale) / drillTime * efficiency;
+            lastDrillSpeed = (facingAmount * multiplier * timeScale) / drillTime * efficiency * BuildingLevels.speedMultiplier(level);
 
-            time += edelta() * multiplier;
+            time += edelta() * multiplier * BuildingLevels.speedMultiplier(level);
 
             if(time >= drillTime){
                 for(Tile tile : facing){
                     Item drop = tile == null ? null : tile.wallDrop();
-                    if(items.total() < itemCapacity && drop != null){
+                    if(items.total() < scaledItemCapacity() && drop != null){
                         items.add(drop, 1);
                         produced(drop);
                     }
@@ -269,7 +269,7 @@ public class BeamDrill extends Block{
 
         @Override
         public boolean shouldConsume(){
-            return items.total() < itemCapacity && facingAmount > 0 && enabled;
+            return items.total() < scaledItemCapacity() && facingAmount > 0 && enabled;
         }
 
         @Override

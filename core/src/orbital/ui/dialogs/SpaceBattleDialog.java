@@ -274,7 +274,7 @@ public class SpaceBattleDialog extends BaseDialog{
         t.table(Styles.black8, panel -> {
             panel.margin(18f);
             panel.label(() -> battle.state == State.won ? "@portal.won" : "@portal.lost").style(Styles.outlineLabel).fontScale(1.4f).row();
-            panel.label(() -> Core.bundle.format("portal.result", battle.wave, SpaceBattle.totalWaves, battle.kills, Core.settings.getInt(bestKey, 0))).pad(10f).row();
+            panel.label(() -> Core.bundle.format("portal.result", battle.wave, "∞", battle.kills, Core.settings.getInt(bestKey, 0))).pad(10f).row();
             panel.table(buttons -> {
                 buttons.defaults().size(170f, 56f).pad(4f);
                 if(match == null) buttons.button("@portal.again", Icon.refresh, this::restart);
@@ -285,9 +285,12 @@ public class SpaceBattleDialog extends BaseDialog{
     }
 
     private CharSequence status(){
-        if(battle.state != State.fighting) return Core.bundle.format("wave.cap", battle.wave, SpaceBattle.totalWaves);
+        if(battle.enemies.any() && battle.enemies.first().arachnus != null && battle.state == State.fighting){
+            return Core.bundle.format("wave.cap", battle.wave, "∞") + "   Arachnus ×" + battle.enemies.size;
+        }
+        if(battle.state != State.fighting) return Core.bundle.format("wave.cap", battle.wave, "∞");
         if(battle.enemies.isEmpty()) return Core.bundle.format("wave.waiting", Mathf.ceil(battle.waveCountdown()));
-        return Core.bundle.format("wave.cap", battle.wave, SpaceBattle.totalWaves) + "  " + Core.bundle.format(battle.enemies.size == 1 ? "wave.enemy" : "wave.enemies", battle.enemies.size);
+        return Core.bundle.format("wave.cap", battle.wave, "∞") + "  " + Core.bundle.format(battle.enemies.size == 1 ? "wave.enemy" : "wave.enemies", battle.enemies.size);
     }
 
     /** What the battlefield is doing to the player right now: storm first, then supply points. */
@@ -511,14 +514,29 @@ public class SpaceBattleDialog extends BaseDialog{
 
         private @Nullable Ship pick(float x, float y){
             Ray ray = scene3d.cam.getPickRay(x, y);
+            battle.focusLeg = -1;
             Ship result = null;
             float best = Float.MAX_VALUE;
             for(Ship enemy : battle.enemies){
+                if(enemy.arachnus != null){
+                    for(int i = 0; i < Arachnus.count; i++){
+                        Arachnus.Leg leg = enemy.arachnus.legs[i];
+                        if(!leg.alive()) continue;
+                        float depth = tmp.set(leg.foot).sub(ray.origin).dot(ray.direction);
+                        float error = tmp.set(ray.direction).scl(depth).add(ray.origin).dst(leg.foot);
+                        if(depth > 0 && error < enemy.size() * 0.11f && error < best){
+                            result = enemy;
+                            best = error;
+                            battle.focusLeg = i;
+                        }
+                    }
+                }
                 float along = tmp.set(enemy.pos).sub(ray.origin).dot(ray.direction);
                 //generous for fingers: small drones are hard to hit
                 float miss = tmp.set(ray.direction).scl(along).add(ray.origin).dst(enemy.pos);
-                if(along > 0f && miss < enemy.kind.size * 0.8f && miss < best){
+                if(along > 0f && miss < enemy.size() * (enemy.arachnus == null ? 0.8f : 0.42f) && miss < best){
                     best = miss;
+                    battle.focusLeg = -1;
                     result = enemy;
                 }
             }
@@ -678,6 +696,18 @@ public class SpaceBattleDialog extends BaseDialog{
         }
 
         private void drawMarker(Ship enemy){
+            if(enemy.arachnus != null){
+                for(int i = 0; i < Arachnus.count; i++){
+                    Arachnus.Leg leg = enemy.arachnus.legs[i];
+                    if(!leg.alive() || tmp.set(leg.foot).sub(scene3d.cam.position).dot(scene3d.cam.direction) <= 0) continue;
+                    scene3d.cam.project(tmp.set(leg.foot));
+                    float length = Scl.scl(26f);
+                    Draw.color(Color.black, 0.7f);
+                    Fill.crect(tmp.x - length/2f, tmp.y, length, Scl.scl(3f));
+                    Draw.color(battle.focus == enemy && battle.focusLeg == i ? Pal.accent : Pal.remove);
+                    Fill.crect(tmp.x - length/2f, tmp.y, length * leg.health / enemy.arachnus.legHealth, Scl.scl(3f));
+                }
+            }
             boolean ahead = tmp.set(enemy.pos).sub(scene3d.cam.position).dot(scene3d.cam.direction) > 0f;
             scene3d.cam.project(tmp.set(enemy.pos));
             float sx = tmp.x, sy = tmp.y, pad = Scl.scl(28f), width = Core.graphics.getWidth(), height = Core.graphics.getHeight();
@@ -693,7 +723,7 @@ public class SpaceBattleDialog extends BaseDialog{
                 Draw.color(Color.black, 0.6f);
                 Fill.crect(sx - w / 2f, top, w, h);
                 Draw.color(focused ? Pal.accent : Pal.remove);
-                Fill.crect(sx - w / 2f, top, w * Mathf.clamp(enemy.health / enemy.kind.health), h);
+                Fill.crect(sx - w / 2f, top, w * Mathf.clamp(enemy.health / enemy.maxHealth()), h);
                 return;
             }
 

@@ -49,7 +49,9 @@ public enum Gamemode{
         rules.waveTimer = false;
         rules.modeName = TestNewFeaturesMode.rulesName;
     }),
-    battleRoyale(true, rules -> BattleRoyaleMode.applyRules(rules));
+    battleRoyale(true, rules -> BattleRoyaleMode.applyRules(rules)),
+    //appended last so the ordinals of the existing modes (written to saves and the network) do not shift
+    moba(false, rules -> orbital.game.moba.MobaMode.applyRules(rules));
 
     private final Cons<Rules> rules;
     private final Boolf<Map> validator;

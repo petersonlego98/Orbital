@@ -1,6 +1,7 @@
 package orbital.world.blocks.defense.turrets;
 
 import arc.*;
+import arc.math.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
@@ -9,6 +10,7 @@ import orbital.*;
 import orbital.content.*;
 import orbital.ctype.*;
 import orbital.entities.bullet.*;
+import orbital.game.BuildingLevels;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -62,7 +64,7 @@ public class ItemTurret extends Turret{
             new Bar(
                 "stat.ammo",
                 Pal.ammo,
-                () -> (float)entity.totalAmmo / maxAmmo
+                () -> (float)entity.totalAmmo / entity.maxAmmo()
             )
         );
     }
@@ -124,9 +126,14 @@ public class ItemTurret extends Turret{
             return ammo.size > 0 ? ((ItemEntry)ammo.peek()).item : null;
         }
 
+        /** @return this turret's ammo capacity after its level bonus. */
+        public int maxAmmo(){
+            return Mathf.round(maxAmmo * BuildingLevels.capacityMultiplier(level));
+        }
+
         @Override
         public float getAmmoFraction(){
-            return (float)totalAmmo / maxAmmo;
+            return (float)totalAmmo / maxAmmo();
         }
 
         @Override
@@ -135,7 +142,7 @@ public class ItemTurret extends Turret{
 
             if(type == null) return 0;
 
-            return Math.min((int)((maxAmmo - totalAmmo) / ammoTypes.get(item).ammoMultiplier), amount);
+            return Math.min((int)((maxAmmo() - totalAmmo) / ammoTypes.get(item).ammoMultiplier), amount);
         }
 
         @Override
@@ -185,7 +192,7 @@ public class ItemTurret extends Turret{
 
         @Override
         public boolean acceptItem(Building source, Item item){
-            return ammoTypes.get(item) != null && totalAmmo + ammoTypes.get(item).ammoMultiplier <= maxAmmo;
+            return ammoTypes.get(item) != null && totalAmmo + ammoTypes.get(item).ammoMultiplier <= maxAmmo();
         }
 
         @Override
@@ -212,7 +219,7 @@ public class ItemTurret extends Turret{
             int amount = read.ub();
             for(int i = 0; i < amount; i++){
                 Item item = Vars.content.item(revision < 2 ? read.ub() : read.s());
-                int itemAmount = Math.min(read.s(), maxAmmo);
+                int itemAmount = Math.min(read.s(), maxAmmo());
 
                 //only add ammo if this is a valid ammo type
                 if(item != null && ammoTypes.containsKey(item)){

@@ -5,6 +5,8 @@ import orbital.gen.*;
 import orbital.io.*;
 import orbital.type.*;
 import orbital.world.*;
+import orbital.world.blocks.ConstructBlock;
+import orbital.world.blocks.ConstructBlock.ConstructBuild;
 import org.junit.jupiter.api.*;
 
 import static orbital.Vars.*;
@@ -243,6 +245,36 @@ public class BuildingLevelSystemTest{
         assertNotNull(conveyors);
         assertEquals(placed, conveyors.count(), "hundreds of conveyors make a single card");
         assertEquals(placed, conveyors.targetCount);
+    }
+
+    @Test
+    void finishedConstructionKeepsTheLevelScaledHealth(){
+        Groups.build.clear();
+        Building existing = place(Blocks.duo, 12, 10);
+        existing.setLevel(50);
+        float scaledBase = Blocks.duo.health * BuildingLevels.healthMultiplier(50);
+
+        Tile tile = world.tile(10, 10);
+        tile.setBlock(ConstructBlock.get(Blocks.duo.size), Team.sharded, 0);
+        ConstructBuild site = (ConstructBuild)tile.build;
+        site.setConstruct(Blocks.air, Blocks.duo);
+        ConstructBlock.constructed(tile, Blocks.duo, null, (byte)0, Team.sharded, null);
+
+        Building built = tile.build;
+        assertEquals(Blocks.duo, built.block);
+        assertEquals(50, built.level);
+        assertEquals(scaledBase, built.maxHealth, 0.5f);
+        assertEquals(built.maxHealth, built.health, 0.5f, "a finished building must start at full level-scaled health");
+
+        //damage taken by the construction site carries over as the same fraction of the scaled max
+        Tile damagedTile = world.tile(14, 10);
+        damagedTile.setBlock(ConstructBlock.get(Blocks.duo.size), Team.sharded, 0);
+        ConstructBuild damaged = (ConstructBuild)damagedTile.build;
+        damaged.setConstruct(Blocks.air, Blocks.duo);
+        damaged.health = damaged.maxHealth * 0.5f;
+        ConstructBlock.constructed(damagedTile, Blocks.duo, null, (byte)0, Team.sharded, null);
+
+        assertEquals(damagedTile.build.maxHealth * 0.5f, damagedTile.build.health, 0.5f);
     }
 
     private static Building place(Block block, int x, int y){

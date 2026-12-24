@@ -29,6 +29,10 @@ final class CampaignGeometry{
         return submitted && pending == null;
     }
 
+    static boolean owns(GenericMesh mesh){
+        return target != null && target.mesh == mesh;
+    }
+
     static boolean defer(GenericMesh mesh){
         if(target == null || target.mesh != mesh) return false;
         advance();

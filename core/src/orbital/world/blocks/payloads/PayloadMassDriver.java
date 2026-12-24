@@ -11,6 +11,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.logic.*;
@@ -193,7 +194,7 @@ public class PayloadMassDriver extends PayloadBlock{
             }
 
             //reload regardless of state
-            reloadCounter -= edelta() / reload;
+            reloadCounter -= edelta() * BuildingLevels.speedMultiplier(level) / reload;
             if(reloadCounter < 0) reloadCounter = 0f;
 
             var current = currentShooter();

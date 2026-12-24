@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.*;
 import android.net.*;
 import android.os.*;
+import android.os.Process;
 import android.media.audiofx.NoiseSuppressor;
 import android.media.audiofx.AudioEffect;
 import android.media.audiofx.AcousticEchoCanceler;
@@ -34,6 +35,7 @@ import orbital.audio.AudioFocus;
 import orbital.audio.SoundControl;
 import orbital.core.UiLayoutPreference;
 import orbital.game.BattleRoyaleMode;
+import orbital.game.multiplayer.MpConfig;
 import orbital.game.EventType.*;
 import orbital.net.*;
 import orbital.net.Net.*;
@@ -435,6 +437,7 @@ public class AndroidLauncher extends AndroidApplication{
             }
         });
 
+        LauncherWindow.configure(this);
         super.onCreate(savedInstanceState);
         LumenPreview.enabled = BuildConfig.DEBUG;
 
@@ -456,6 +459,8 @@ public class AndroidLauncher extends AndroidApplication{
         if(ServiceFlags.cloudflare()){
             Vars.cloudSync.primaryUrl = getString(R.string.cloudflare_api_url);
             Vars.cloudSync.remoteConfigUrl = getString(R.string.cloud_config_url);
+            //Portal 3D rooms are served by the same Worker at /rooms/{code}.
+            MpConfig.signalingUrl = MpConfig.signalingRoot(Vars.cloudSync.primaryUrl);
         }
         if(ServiceFlags.supabase()){
             Vars.cloudSync.fallbackUrl = getString(R.string.supabase_api_url);
@@ -555,6 +560,23 @@ public class AndroidLauncher extends AndroidApplication{
             (android.os.PowerManager)getSystemService(POWER_SERVICE));
         orbital.graphics.g3d.Fx3D.acceleration = particleRenderer;
         initialize(new ClientLauncher(){
+            @Override
+            protected orbital.graphics.StartupAtlas.Upload atlasStorage(){
+                if(arc.Core.gl30 == null) return orbital.graphics.StartupAtlas.Upload.arc;
+                // A full transfer of sprites4.png can stall even when sprites.png used rows.
+                return orbital.graphics.StartupAtlas.Upload.allPages;
+            }
+
+            @Override
+            protected boolean prepareAtlas(){
+                ActivityManager activity = (ActivityManager)getSystemService(ACTIVITY_SERVICE);
+                if(activity == null || !Process.is64Bit()) return false;
+                ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+                activity.getMemoryInfo(info);
+                return orbital.graphics.StartupAtlas.eligible(info.totalMem >> 20, info.availMem >> 20,
+                    Runtime.getRuntime().availableProcessors(), info.lowMemory || activity.isLowRamDevice());
+            }
+
             @Override
             public void pause(){
                 particleRenderer.close();

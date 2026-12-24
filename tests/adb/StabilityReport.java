@@ -23,6 +23,11 @@ final class StabilityReport{
 
     static void summary(String phase, StabilityProbe p){
         if(p.prepSteps > 0) Log.i(tag, "warm=" + phase + " steps=" + p.prepSteps + " maxMs=" + p.prepMax/1e6 + " stepsUs=" + java.util.Arrays.toString(p.prepTimes));
+        if(p.opened != 0){
+            Log.i(tag, String.format(Locale.ROOT,
+                "launch=%s send=%.2f dialog=%.2f draw=%.2f frame=%.2f peakAt=%.2f preparedFx=%b preparedGround=%b",
+                phase, p.sendTime/1e6, p.dialogTime/1e6, p.firstDraw/1e6, p.firstFrame/1e6, p.peakTime/1e6, p.preparedFx, p.preparedGround));
+        }
         if(p.mapEnd != 0){
             long other = p.mapAir - p.mapOpaque - p.mapClouds - p.mapGrid - p.mapAtmosphere - p.mapEffects;
             Log.i(tag, String.format(Locale.ROOT,

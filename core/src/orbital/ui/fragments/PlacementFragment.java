@@ -272,7 +272,7 @@ public class PlacementFragment{
                 Block hovering = build == null ? null : build instanceof ConstructBuild c ? c.current : build.block;
                 Block displayBlock = menuHoverBlock != null ? menuHoverBlock : lockedPreview != null ? lockedPreview : input.block != null ? input.block : hovering;
                 if(displayBlock != null && (displayBlock.unlockedNow() || CampaignConstruction.listed(displayBlock))){
-                    ui.content.show(displayBlock);
+                    ui.content.showBlock(displayBlock);
                     Events.fire(new BlockInfoEvent());
                 }
             }
@@ -433,7 +433,7 @@ public class PlacementFragment{
                                 header.add().growX();
                                 if(CampaignConstruction.listed(displayBlock)){
                                     header.button("?", Styles.flatBordert, () -> {
-                                        ui.content.show(displayBlock);
+                                        ui.content.showBlock(displayBlock);
                                         Events.fire(new BlockInfoEvent());
                                     }).size(8 * 5).padTop(-5).padRight(-5).right().grow().name("blockinfo");
                                 }

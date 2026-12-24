@@ -9,6 +9,7 @@ import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -89,7 +90,7 @@ public class TractorBeamTurret extends BaseTurret{
 
             //retarget
             if(timer(timerTarget, retargetTime)){
-                target = Units.closestEnemy(team, x, y, range, u -> u.checkTarget(targetAir, targetGround));
+                target = Units.closestEnemy(team, x, y, range(), u -> u.checkTarget(targetAir, targetGround));
             }
 
             //consume coolant
@@ -112,7 +113,7 @@ public class TractorBeamTurret extends BaseTurret{
             any = false;
 
             //look at target
-            if(target != null && target.within(this, range + target.hitSize/2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && efficiency > 0.02f){
+            if(target != null && target.within(this, range() + target.hitSize/2f) && target.team() != team && target.checkTarget(targetAir, targetGround) && efficiency > 0.02f){
                 if(!headless){
                     control.sound.loop(shootSound, this, shootSoundVolume);
                 }
@@ -126,7 +127,7 @@ public class TractorBeamTurret extends BaseTurret{
                 //shoot when possible
                 if(Angles.within(rotation, dest, shootCone)){
                     if(damage > 0){
-                        target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team));
+                        target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team) * BuildingLevels.damageMultiplier(level));
                     }
 
                     if(status != StatusEffects.none && Mathf.chance(statusChance)){
@@ -134,7 +135,7 @@ public class TractorBeamTurret extends BaseTurret{
                     }
 
                     any = true;
-                    target.impulseNet(Tmp.v1.set(this).sub(target).limit((force + (1f - target.dst(this) / range) * scaledForce) * edelta));
+                    target.impulseNet(Tmp.v1.set(this).sub(target).limit((force + (1f - target.dst(this) / range()) * scaledForce) * edelta));
                 }
             }else{
                 strength = Mathf.lerpDelta(strength, 0, 0.1f);
@@ -149,7 +150,7 @@ public class TractorBeamTurret extends BaseTurret{
         @Override
         public float estimateDps(){
             if(!any || damage <= 0) return 0f;
-            return damage * 60f * efficiency * coolantMultiplier;
+            return damage * 60f * efficiency * coolantMultiplier * BuildingLevels.damageMultiplier(level);
         }
 
         @Override

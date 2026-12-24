@@ -27,6 +27,15 @@ final class VoyageGeometry{
         return recent.vertices;
     }
 
+    boolean contains(VoyageTerrain terrain){
+        return (recent != null && recent.matches(terrain.seed, terrain.biome, terrain.air)) ||
+            (previous != null && previous.matches(terrain.seed, terrain.biome, terrain.air));
+    }
+
+    static boolean ready(VoyageTerrain terrain){
+        return cache.contains(terrain);
+    }
+
     static void remember(VoyageTerrain terrain, float[] vertices){
         cache.vertices(terrain.seed, terrain.biome, terrain.air, () -> vertices);
     }

@@ -19,6 +19,7 @@ import orbital.game.BattleRoyaleMode;
 import orbital.gen.*;
 import orbital.ui.*;
 import orbital.ui.dialogs.BattleRoyalePreSetupDialog;
+import orbital.ui.dialogs.MobaDialog;
 
 import static orbital.Vars.*;
 
@@ -245,6 +246,8 @@ public class MenuFragment{
                         new MenuButton("@mode.testfeatures.name", Icon.terrain, () -> checkPlay(TestNewFeaturesMode::start)),
                         new MenuButton("@mode.battleRoyale.name", Icon.units,
                             () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())).name(MenuTutorial.battleName),
+                        new MenuButton("@mode.moba.name", Icon.units,
+                            () -> checkPlay(() -> new MobaDialog().open())),
                         new MenuButton("@joingame", Icon.add, () -> checkPlay(ui.join::show)),
                         new MenuButton("@customgame", Icon.terrain, () -> checkPlay(ui.custom::show)),
                         new MenuButton("@loadgame", Icon.download, () -> checkPlay(ui.load::show))

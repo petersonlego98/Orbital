@@ -17,21 +17,30 @@ public final class StabilityCheckpoint implements Runnable{
     private final Activity app;
     private final StabilityWorld fixture = new StabilityWorld();
     private final int cycles;
-    private final boolean immediate;
+    private final boolean immediate, direct, partial;
     private int step = -1, cycle = 1, delivered;
-    private long previous, start, began;
+    private long previous, start, began, sceneAt;
     private boolean done;
     private FreightView view;
+    private StabilityFlight flight;
     private String phase;
 
     public static void run(Activity app, long created){
         if(!"com.orbital.peterson.stabilitytest".equals(app.getPackageName())) return;
         Log.i(tag, "loadedMs=" + (System.nanoTime() - created) / 1000000);
-        Events.run(EventType.Trigger.update, new StabilityCheckpoint(app));
+        if(app.getIntent().hasExtra("startup")){
+            orbital.android.StabilityStartup.check(app);
+            return;
+        }
+        Events.run(EventType.Trigger.update, app.getIntent().getBooleanExtra("menuMap", false)
+            ? new StabilityMenuMap() : new StabilityCheckpoint(app));
     }
 
     private StabilityCheckpoint(Activity app){
         this.app = app;
+        String launch = app.getIntent().getStringExtra("launch");
+        partial = "partial".equalsIgnoreCase(launch);
+        direct = partial || "early".equalsIgnoreCase(launch);
         immediate = app.getIntent().getBooleanExtra("immediate", false);
         cycles = Math.max(1, Math.min(30, app.getIntent().getIntExtra("cycles", 1)));
     }
@@ -40,6 +49,8 @@ public final class StabilityCheckpoint implements Runnable{
         step = next;
         phase = cycle + "-" + (step == 0 ? "factory" : step == 1 ? "map" : "trip" + (step - 1));
         StabilityProbe.active = new StabilityProbe();
+        if(step >= 2) flight = new StabilityFlight();
+        sceneAt = 0;
         previous = start = System.nanoTime();
         if(step == 0){
             state.set(GameState.State.playing);
@@ -55,8 +66,10 @@ public final class StabilityCheckpoint implements Runnable{
             if(!FreightNetwork.send(fixture.from, fixture.to, Items.copper, 10, 0)){
                 throw new IllegalStateException("Freight rejected " + phase);
             }
+            StabilityProbe.active.sendTime = System.nanoTime() - start;
             view = new FreightView(fixture.from, fixture.to, fixture.from.info.freight);
             view.show();
+            StabilityProbe.active.dialogTime = System.nanoTime() - start - StabilityProbe.active.sendTime;
         }
         Log.i(tag, "begin=" + phase);
     }
@@ -75,12 +88,25 @@ public final class StabilityCheckpoint implements Runnable{
             }
             long now = System.nanoTime();
             StabilityProbe p = StabilityProbe.active;
+            if(step >= 2 && now - previous > p.frames.max) p.peakTime = now - start;
+            if(step >= 2 && p.frames.count == 0) p.firstFrame = now - start;
+            if(step >= 2 && sceneAt == 0 && p.opened > 0) sceneAt = now - start;
+            if(step >= 2) flight.record(now - start, now - previous, p);
             p.frames.record(now - previous);
             previous = now;
             double seconds = (now - start) / 1e9;
             if(step == 1){
                 if(seconds < 14) ui.planet.state.camPos.rotate(Vec3.Y, Core.graphics.getDeltaTime() * 20f);
                 else if(ui.planet.isShown()) ui.planet.hide();
+            }
+            if(direct && cycle == 1 && step == 0){
+                if(partial ? p.prepSteps < 8 : seconds < 0.25) return;
+                if(partial ? p.prepSteps != 8 : p.prepSteps != 0 || seconds >= 0.75){
+                    throw new IllegalStateException("Missed launch window");
+                }
+                Log.i(tag, "directMs=" + (now - start) / 1000000 + " completed=" + p.prepSteps);
+                begin(2);
+                return;
             }
             boolean early = immediate && cycle == 1 && step == 0;
             if(seconds < (early ? 0.25 : step == 0 ? 22 : step == 1 ? 15 : 21)) return;
@@ -101,6 +127,15 @@ public final class StabilityCheckpoint implements Runnable{
                 if(belts == 0 || p.scan.count == 0) throw new IllegalStateException("Factory not active");
             }
             if(step >= 2){
+                flight.report(phase, p);
+                Log.i(tag, "scene=" + phase + " renderedByMs=" + sceneAt / 1e6);
+                if(direct && cycle == 1 && step == 2 && (sceneAt <= 0 || sceneAt > 500_000_000L ||
+                    p.prepSteps != (partial ? 1 : 9) || p.frames.stalls != 0)){
+                    throw new IllegalStateException("Direct launch missed budget " + phase);
+                }
+                if(cycle == 1 && (p.preparedFx != (step == 2) || p.preparedGround != (step == 2))){
+                    throw new IllegalStateException("Unexpected launch resource ownership " + phase);
+                }
                 delivered++;
                 if(fixture.from.info.freight != null || view.isShown() || p.opened != 1 || p.released != 1 ||
                     p.transition.count < 3 || fixture.to.info.items.get(Items.copper) != 100 + 10 * delivered ||

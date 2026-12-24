@@ -41,6 +41,7 @@ public class VoyageScene{
     private Planet from, target;
     private @Nullable Sector start, end;
     private Fx3D fx;
+    private DepartureWindow opening;
     private @Nullable VoyageGround ground;
     private @Nullable Phase lastPhase;
     private float last, clock, curtain, size, flight, thrust;
@@ -48,6 +49,7 @@ public class VoyageScene{
     /** @param start sector the ship leaves, or null when only the worlds matter */
     public void set(Planet from, @Nullable Sector start, Planet to, @Nullable Sector end){
         this.from = from;
+        opening = new DepartureWindow();
         target = to;
         this.start = start;
         this.end = end;
@@ -78,6 +80,12 @@ public class VoyageScene{
     /** Splits a trip of {@code total} seconds into its three acts and draws the one playing now. */
     public void renderAt(float seconds, float total, float delta){
         float up = Math.min(6f, total * 0.30f), down = Math.min(6.5f, total * 0.32f), cruise = total - up - down;
+        if(from != null && fx == null && opening.allows(seconds, up, System.nanoTime()) && ScenePreparation.requestDeparture(from)){
+            Draw.color(Color.black);
+            Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
+            Draw.color();
+            return;
+        }
         if(seconds < up) render(Phase.launch, Math.max(0f, seconds / up), delta);
         else if(seconds < up + cruise) render(Phase.space, (seconds - up) / cruise, delta);
         else render(Phase.landing, Math.min(1f, (seconds - up - cruise) / down), delta);
@@ -95,7 +103,7 @@ public class VoyageScene{
         long started = probe == null ? 0 : System.nanoTime();
         boolean transition = lastPhase != phase;
         if(fx == null){
-            fx = new Fx3D();
+            fx = VoyagePreparation.effects(from);
             if(probe != null){
                 probe.opened++;
                 probe.fx = System.nanoTime() - started;
@@ -133,6 +141,10 @@ public class VoyageScene{
         last = t;
         if(probe != null){
             long elapsed = System.nanoTime() - started;
+            if(probe.scene.count == 0) probe.firstDraw = elapsed;
+            probe.frameScene += elapsed;
+            probe.scenePhase = phase.name();
+            probe.changing = transition;
             probe.scene.record(elapsed);
             if(transition) probe.transition.record(elapsed);
         }
@@ -169,7 +181,7 @@ public class VoyageScene{
             if(ground != null) ground.dispose();
             var probe = orbital.diagnostics.StabilityProbe.active;
             long before = probe == null ? 0 : System.nanoTime();
-            ground = new VoyageGround(world);
+            ground = landing ? new VoyageGround(world) : VoyagePreparation.ground(world);
             if(probe != null && probe.ground == 0) probe.ground = System.nanoTime() - before;
         }
         float y = altitude(landing, t), high = y / ceiling;
@@ -227,7 +239,7 @@ public class VoyageScene{
 
         if(ground.air) cover.set(ground.horizon).lerp(Color.white, 0.35f);
         else cover.set(Color.black);
-        float closing = landing ? 1f - t / 0.07f : (t - 0.93f) / 0.07f, opening = landing ? 0f : 1f - t / 0.05f;
+        float closing = landing ? 1f - t / 0.07f : (t - 0.93f) / 0.07f, opening = landing ? 0f : 1f - t / DepartureWindow.fade;
         curtain = Mathf.clamp(Math.max(closing, opening));
         if(opening > closing) cover.set(Color.black);
     }

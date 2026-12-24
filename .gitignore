@@ -6,6 +6,7 @@ logs/
 /core/assets/.gifimages/
 /deploy/
 /out/
+/sprites_separados/
 ios/libs/
 /desktop/packr-out/
 /desktop/packr-export/
@@ -23,7 +24,9 @@ ios/libs/
 /tools/build/
 /tests/build/
 /*/build-stability-p9/
+/*/build-stability-p9*/
 /*/build-founder-p10/
+/*/build-founder-play/
 /server/build/
 ios/libs/
 changelog
@@ -209,6 +212,14 @@ docs/VISAO_LONGO_PRAZO.md
 
 # Modelos 3D de origem (centenas de MB; os .o3d convertidos ficam em core/assets/models)
 /3d/
+# Modelos de origem do Tripo (GLB/BLEND grandes; o jogo usa core/assets/models)
+/modelos_tripo/
+/.tripo/
+/build-output.txt
 # Temporarios do Google Drive e do Python
 .tmp.driveupload/
 __pycache__/
+/*/build-founder-auth/
+/*/build-founder-play-auth/
+/android/build-founder-play-203/
+/supabase/.temp/

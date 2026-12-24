@@ -314,14 +314,14 @@ public class StatValues{
     public static Table displayItem(Item item, int amount, float timePeriod, boolean showName){
         Table t = new Table();
         t.add(stack(item, amount, !showName));
-        t.add((showName ? item.localizedName + "\n" : "") + "[lightgray]" + Strings.autoFixed(amount / (timePeriod / 60f), 3) + StatUnit.perSecond.localized()).padLeft(2).padRight(5).style(Styles.outlineLabel);
+        t.add((showName ? item.localizedName + "\n" : "") + "[lightgray]" + Strings.autoFixed(amount / (timePeriod / 60f) * craftScale, 3) + StatUnit.perSecond.localized()).padLeft(2).padRight(5).style(Styles.outlineLabel);
         return t;
     }
 
     public static Table displayItem(Item item, float amount, float timePeriod, boolean showName){
         Table t = new Table();
         t.add(stack(item, amount, !showName));
-        t.add((showName ? item.localizedName + "\n" : "") + "[lightgray]" + Strings.autoFixed(amount / (timePeriod / 60f), 3) + StatUnit.perSecond.localized()).padLeft(8).padRight(5).style(Styles.outlineLabel);
+        t.add((showName ? item.localizedName + "\n" : "") + "[lightgray]" + Strings.autoFixed(amount / (timePeriod / 60f) * craftScale, 3) + StatUnit.perSecond.localized()).padLeft(8).padRight(5).style(Styles.outlineLabel);
         return t;
     }
 
@@ -519,6 +519,10 @@ public class StatValues{
     public static @Nullable arc.func.Floatf<Stat> statScale;
     /** Current/next-level multipliers for drill rates and bullet damage, set by the module preview. */
     public static float drillScale = 1f, bulletScale = 1f, bulletNextScale = 1f;
+    /** Rate multiplier for crafting time displays (level bonus), set by the info preview. */
+    public static float craftScale = 1f;
+    /** Building level being previewed, so stats with non-linear level curves can show their exact value. */
+    public static int statLevel = 1;
 
     public static StatValue drillables(float drillTime, float drillMultiplier, float size, ObjectFloatMap<Item> multipliers, Boolf<Block> filter){
         return table -> {

@@ -93,7 +93,9 @@ public final class FreightNetwork{
             }
         }
         if(probe != null){
-            probe.scan.record(System.nanoTime() - start);
+            long elapsed = System.nanoTime() - start;
+            probe.frameScan += elapsed;
+            probe.scan.record(elapsed);
             probe.sectors = sectors;
             probe.pending += pending;
         }

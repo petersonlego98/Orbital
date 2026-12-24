@@ -173,8 +173,39 @@ class EvolutionBatchTest{
         assertEquals(90, drill.revealValue(Items.copper));
         drill.setLevel(10);
         assertEquals(101, drill.revealValue(Items.copper));
+        //cover every open tile in range with a full deposit so no new deposit is seeded:
+        //this test is about restoration and its cap, seeding has its own test below
+        int rad = ((InterplanetaryDrill)drill.block).rechargeRadius;
+        for(int x = drill.tileX() - rad; x <= drill.tileX() + rad; x++){
+            for(int y = drill.tileY() - rad; y <= drill.tileY() + rad; y++){
+                if(!world.tiles.in(x, y)) continue;
+                var open = world.tile(x, y);
+                if(open.build == null && open.overlay().itemDrop == null) open.setOverlay(Blocks.oreCopper);
+            }
+        }
         assertEquals(101, drill.rechargeNearby());
         assertEquals(49, drill.rechargeNearby());
         assertEquals(full, OreReserves.remaining(tile));
+    }
+
+    @Test void drillSeedsOneNewDepositOnOpenTile(){
+        var drill = (InterplanetaryDrill.InterplanetaryDrillBuild)place(Blocks.interplanetaryAccelerator, 16);
+        int rad = ((InterplanetaryDrill)drill.block).rechargeRadius;
+        int restored = drill.rechargeNearby();
+        int deposits = 0, reserve = 0;
+        for(int x = drill.tileX() - rad; x <= drill.tileX() + rad; x++){
+            for(int y = drill.tileY() - rad; y <= drill.tileY() + rad; y++){
+                if(!world.tiles.in(x, y)) continue;
+                var tile = world.tile(x, y);
+                if(tile.overlay().itemDrop != null){
+                    deposits++;
+                    reserve += OreReserves.remaining(tile);
+                }
+            }
+        }
+        assertEquals(1, deposits, "one recharge seeds exactly one new deposit");
+        assertEquals(reserve, restored, "the seeded reserve counts toward the restored total");
+        assertTrue(restored == 100 || restored == 200 || restored == 400,
+            "seeded reserve is a rarity reserve: " + restored);
     }
 }

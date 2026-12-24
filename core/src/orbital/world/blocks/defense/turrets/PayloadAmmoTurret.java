@@ -1,11 +1,13 @@
 package orbital.world.blocks.defense.turrets;
 
+import arc.math.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.io.*;
 import orbital.ctype.*;
 import orbital.entities.bullet.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -105,7 +107,7 @@ public class PayloadAmmoTurret extends Turret{
 
         @Override
         public boolean acceptPayload(Building source, Payload payload){
-            return payloads.total() < maxAmmo && ammoTypes.containsKey(payload.content());
+            return payloads.total() < maxAmmo() && ammoTypes.containsKey(payload.content());
         }
 
         @Override
@@ -156,9 +158,14 @@ public class PayloadAmmoTurret extends Turret{
             return null;
         }
 
+        /** @return this turret's ammo capacity after its level bonus. */
+        public int maxAmmo(){
+            return Mathf.round(maxAmmo * BuildingLevels.capacityMultiplier(level));
+        }
+
         @Override
         public float getAmmoFraction(){
-            return (float)totalAmmo / maxAmmo;
+            return (float)totalAmmo / maxAmmo();
         }
 
         @Override
@@ -171,7 +178,7 @@ public class PayloadAmmoTurret extends Turret{
         public void displayBars(Table bars){
             super.displayBars(bars);
 
-            bars.add(new Bar("stat.ammo", Pal.ammo, () -> (float)totalAmmo / maxAmmo)).growX();
+            bars.add(new Bar("stat.ammo", Pal.ammo, () -> (float)totalAmmo / maxAmmo())).growX();
             bars.row();
         }
 

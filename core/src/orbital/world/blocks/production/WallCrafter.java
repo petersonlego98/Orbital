@@ -208,9 +208,9 @@ public class WallCrafter extends Block{
                 consume();
             }
 
-            lastEfficiency = eff * timeScale * efficiency;
+            lastEfficiency = eff * timeScale * efficiency * BuildingLevels.speedMultiplier(level);
 
-            if(cons && (time += edelta() * eff) >= drillTime){
+            if(cons && (time += edelta() * eff * BuildingLevels.speedMultiplier(level)) >= drillTime){
                 offload(output);
                 time %= drillTime;
             }
@@ -224,7 +224,7 @@ public class WallCrafter extends Block{
 
         @Override
         public boolean shouldConsume(){
-            return items.get(output) < itemCapacity;
+            return items.get(output) < scaledItemCapacity();
         }
 
         @Override

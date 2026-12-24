@@ -24,6 +24,10 @@ import orbital.world.*;
 import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.production.Drill;
+import orbital.world.blocks.production.GenericCrafter;
+import orbital.world.blocks.production.InterplanetaryDrill;
+import orbital.world.blocks.production.Separator;
+import orbital.world.blocks.units.UnitFactory;
 import orbital.world.meta.Stat;
 
 import static orbital.Vars.*;
@@ -403,7 +407,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
             mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
         }
         new ContentInfoDialog().buildInfo(infoBox, group.block, width - DesktopLayout.s(80f), false,
-            mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1));
+            mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1), level);
         return infoBox;
     }
 
@@ -501,9 +505,20 @@ public class BuildingEvolutionDialog extends BaseDialog{
         if(block instanceof Drill){
             factor = BuildingLevels.speedMultiplier(level + 1) / BuildingLevels.speedMultiplier(level);
             attribute = Core.bundle.get("research.modules.category.mining");
-        }else if(block instanceof Turret){
+        }else if(block instanceof Turret || block instanceof ShockwaveTower || block instanceof PointDefenseTurret
+            || block instanceof TractorBeamTurret || block instanceof ShockMine){
             factor = BuildingLevels.damageMultiplier(level + 1) / BuildingLevels.damageMultiplier(level);
             attribute = Core.bundle.get("stat.damage");
+        }else if(block instanceof ForceProjector || block instanceof ShieldWall){
+            factor = BuildingLevels.healthMultiplier(level + 1) / BuildingLevels.healthMultiplier(level);
+            attribute = Core.bundle.get("stat.shieldhealth");
+        }else if(block instanceof GenericCrafter || block instanceof Separator){
+            factor = BuildingLevels.speedMultiplier(level + 1) / BuildingLevels.speedMultiplier(level);
+            attribute = Core.bundle.get("stat.output");
+        }else if(block instanceof InterplanetaryDrill drill){
+            return "+" + (drill.restoration(level + 1) - drill.restoration(level)) + " " + Core.bundle.get("stat.recharge");
+        }else if(block instanceof UnitFactory factory && factory.unitCapPerLevel > 0){
+            return Core.bundle.format("factory.unitcap.perlevel", factory.unitCapPerLevel);
         }else if(block.itemCapacity > 0 || block.liquidCapacity > 0){
             factor = BuildingLevels.capacityMultiplier(level + 1) / BuildingLevels.capacityMultiplier(level);
             attribute = Core.bundle.get(block.itemCapacity > 0 ? "stat.itemcapacity" : "stat.liquidcapacity");
@@ -522,36 +537,41 @@ public class BuildingEvolutionDialog extends BaseDialog{
         float capacity = BuildingLevels.capacityMultiplier(level + 1) - BuildingLevels.capacityMultiplier(level);
         float damage = BuildingLevels.damageMultiplier(level + 1) - BuildingLevels.damageMultiplier(level);
         float tempo = BuildingLevels.speedMultiplier(level + 1) - BuildingLevels.speedMultiplier(level);
+        float range = BuildingLevels.rangeMultiplier(level + 1) - BuildingLevels.rangeMultiplier(level);
 
         final float weaponDamage;
         {
             float value = 0f;
             if(block instanceof Turret){
                 try{ value = TurretWeapon.of(block).bullet.damage; }catch(Exception ignored){}
+            }else if(block instanceof ShockwaveTower tower){
+                value = tower.bulletDamage;
+            }else if(block instanceof PointDefenseTurret turret){
+                value = turret.bulletDamage;
+            }else if(block instanceof TractorBeamTurret turret){
+                value = turret.damage * 60f;
             }
             weaponDamage = value;
         }
         return stat -> switch(stat.name){
             case "health" -> health;
             case "shieldHealth" -> block instanceof ForceProjector force ? force.shieldHealth
+                * (BuildingLevels.healthMultiplier(level + 1) - BuildingLevels.healthMultiplier(level))
+                : block instanceof ShieldWall wall ? wall.shieldHealth
                 * (BuildingLevels.healthMultiplier(level + 1) - BuildingLevels.healthMultiplier(level)) : 0f;
             case "itemCapacity" -> block.itemCapacity * capacity;
             case "liquidCapacity" -> block.liquidCapacity * capacity;
             case "damage", "bulletDamage" -> weaponDamage * damage;
-            case "reload" -> block instanceof ReloadTurret turret ? 60f / turret.reload * tempo : 0f;
+            case "reload" -> block instanceof ReloadTurret turret ? 60f / turret.reload * tempo
+                : block instanceof ShockwaveTower tower ? 60f / tower.reload * tempo : 0f;
+            case "recharge" -> block instanceof InterplanetaryDrill drill ? drill.restoration(level + 1) - drill.restoration(level) : 0f;
+            case "shootRange", "range" -> block instanceof BaseTurret turret ? turret.range * range / tilesize : 0f;
             default -> 0f;
         };
     }
 
     /** @return current-level multipliers applied to the displayed stat values. */
     private Floatf<Stat> statScales(){
-        int level = level();
-        return stat -> switch(stat.name){
-            case "health", "shieldHealth" -> BuildingLevels.healthMultiplier(level);
-            case "itemCapacity", "liquidCapacity", "ammoCapacity" -> BuildingLevels.capacityMultiplier(level);
-            case "damage", "bulletDamage" -> BuildingLevels.damageMultiplier(level);
-            case "reload", "drillSpeed" -> BuildingLevels.speedMultiplier(level);
-            default -> 1f;
-        };
+        return BuildingLevels.statScales(selected == null ? null : selected.block, level());
     }
 }

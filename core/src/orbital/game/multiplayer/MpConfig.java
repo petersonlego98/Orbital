@@ -4,6 +4,13 @@ package orbital.game.multiplayer;
 public final class MpConfig{
     /** Optional HTTP signaling endpoint. Empty means LAN discovery only. */
     public static String signalingUrl = System.getProperty("orbital.mp.signaling", "");
+    /** Derives the Worker root that serves /rooms/* from the CloudSync API base (…/api). */
+    public static String signalingRoot(String apiUrl){
+        String url = apiUrl == null ? "" : apiUrl.trim();
+        while(url.endsWith("/")) url = url.substring(0, url.length() - 1);
+        if(url.endsWith("/api")) url = url.substring(0, url.length() - 4);
+        return url;
+    }
     /** Optional lightweight UDP relay, used only as the last fallback for a client whose direct route failed. */
     public static String relayHost = System.getProperty("orbital.mp.relayHost", "");
     public static int relayPort = Integer.getInteger("orbital.mp.relayPort", 0);

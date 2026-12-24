@@ -10,6 +10,7 @@ import arc.util.*;
 import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
+import orbital.game.BuildingLevels;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.graphics.*;
@@ -70,7 +71,7 @@ public class ShockwaveTower extends Block{
 
         @Override
         public void updateTile(){
-            if(potentialEfficiency > 0 && (reloadCounter += edelta()) >= reload && timer(timerCheck, checkInterval)){
+            if(potentialEfficiency > 0 && (reloadCounter += edelta() * BuildingLevels.speedMultiplier(level)) >= reload && timer(timerCheck, checkInterval)){
                 targets.clear();
                 Groups.bullet.intersect(x - range, y - range, range * 2, range * 2, b -> {
                     if(b.team != team && b.type.hittable && b.within(x, y, range + 1f)){
@@ -84,7 +85,7 @@ public class ShockwaveTower extends Block{
                     waveEffect.at(x, y, range, waveColor);
                     shootSound.at(x, y, 1f + Mathf.range(0.15f), 1f);
                     Effect.shake(shake, shake, this);
-                    float waveDamage = Math.min(bulletDamage, bulletDamage * falloffCount / targets.size);
+                    float waveDamage = Math.min(bulletDamage, bulletDamage * falloffCount / targets.size) * BuildingLevels.damageMultiplier(level);
 
                     for(var target : targets){
                         if(target.damage > waveDamage){

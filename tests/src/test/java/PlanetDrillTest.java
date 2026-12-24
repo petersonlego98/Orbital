@@ -52,5 +52,20 @@ class PlanetDrillTest{
         PlanetDrill.PlanetDrillBuild b = (PlanetDrill.PlanetDrillBuild)drill;
         assertTrue(b.scanned, "scan must be marked complete");
         assertTrue(b.foundItems.contains(Items.petronio), "the Petrônio in the sector must be discovered");
+
+        int depositsBefore = 0;
+        for(Tile tile : tiles) if(tile.overlay().itemDrop != null) depositsBefore++;
+        ((InterplanetaryDrill.InterplanetaryDrillBuild)b).rechargeNearby();
+        int depositsAfter = 0;
+        for(Tile tile : tiles) if(tile.overlay().itemDrop != null) depositsAfter++;
+        assertEquals(depositsBefore + 1, depositsAfter, "one new mineable deposit must be generated per cycle");
+        boolean hasMineableReserve = false;
+        for(Tile tile : tiles){
+            if(tile.overlay().itemDrop != null && orbital.engine.world.OreReserves.remaining(tile) > 0){
+                hasMineableReserve = true;
+                break;
+            }
+        }
+        assertTrue(hasMineableReserve, "generated deposits must have a mineable reserve");
     }
 }

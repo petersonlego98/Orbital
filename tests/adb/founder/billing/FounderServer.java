@@ -7,16 +7,21 @@ import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** Debug-only private configuration. Never read credentials or URLs from an Intent. */
+/** Only debug builds accept a private test fixture. Release has a fixed HTTPS destination. */
 final class FounderServer{
+    static final class Rejected extends IOException{
+        final int code;
+        Rejected(int code){ this.code = code; }
+    }
     private final File config;
 
     FounderServer(Activity activity){
-        config = new File(activity.getFilesDir(), "founder-session.json");
+        config = (activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            ? new File(activity.getFilesDir(), "founder-session.json") : null;
     }
 
     boolean configured(){
-        return config.isFile();
+        return config != null && config.isFile();
     }
 
     private static JSONObject read(InputStream input) throws Exception{
@@ -31,9 +36,14 @@ final class FounderServer{
         }
     }
 
-    JSONObject check(String purchaseToken) throws Exception{
-        JSONObject session = read(new FileInputStream(config));
-        String project = session.getString("project");
+    JSONObject check(String purchaseToken, String idToken) throws Exception{
+        String project = "jxbfzjnaotnarjsdsrmv";
+        if(idToken == null && configured()){
+            JSONObject session = read(new FileInputStream(config));
+            project = session.getString("project");
+            idToken = session.getString("idToken");
+        }
+        if(idToken == null || idToken.trim().isEmpty()) throw new IOException();
         if(!project.matches("[a-z0-9]{20}")) throw new IOException();
         URL url = new URL("https://" + project + ".supabase.co/functions/v1/founder-test");
         HttpsURLConnection http = (HttpsURLConnection)url.openConnection();
@@ -42,7 +52,7 @@ final class FounderServer{
             http.setReadTimeout(12000);
             http.setInstanceFollowRedirects(false);
             http.setRequestMethod("POST");
-            http.setRequestProperty("Authorization", "Bearer " + session.getString("idToken"));
+            http.setRequestProperty("Authorization", "Bearer " + idToken);
             http.setRequestProperty("Content-Type", "application/json");
             http.setDoOutput(true);
             JSONObject body = new JSONObject();
@@ -50,7 +60,8 @@ final class FounderServer{
             try(OutputStream out = http.getOutputStream()){
                 out.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
-            if(http.getResponseCode() != 200) throw new IOException();
+            int code = http.getResponseCode();
+            if(code != 200) throw new Rejected(code);
             return read(http.getInputStream());
         }finally{
             http.disconnect();

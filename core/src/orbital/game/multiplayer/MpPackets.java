@@ -60,6 +60,9 @@ public final class MpPackets{
 
     public static class EnemyState{
         public byte kind;
+        public int arachnusIndex;
+        public float aimX, aimY, aimZ;
+        public final byte[] legs = new byte[8];
         public float x, y, z, vx, vy, vz, yaw, roll, health, flash, age;
     }
 
@@ -303,6 +306,11 @@ public final class MpPackets{
             out.writeFloat(e.vx); out.writeFloat(e.vy); out.writeFloat(e.vz);
             out.writeFloat(e.yaw); out.writeFloat(e.roll);
             out.writeFloat(e.health); out.writeFloat(e.flash); out.writeFloat(e.age);
+            if(e.kind == 3){
+                out.writeInt(e.arachnusIndex);
+                out.writeFloat(e.aimX); out.writeFloat(e.aimY); out.writeFloat(e.aimZ);
+                out.write(e.legs);
+            }
         }
         out.writeShort(s.shots.size());
         for(ShotState sh : s.shots){
@@ -347,6 +355,11 @@ public final class MpPackets{
             e.vx = in.readFloat(); e.vy = in.readFloat(); e.vz = in.readFloat();
             e.yaw = in.readFloat(); e.roll = in.readFloat();
             e.health = in.readFloat(); e.flash = in.readFloat(); e.age = in.readFloat();
+            if(e.kind == 3){
+                e.arachnusIndex = in.readInt();
+                e.aimX = in.readFloat(); e.aimY = in.readFloat(); e.aimZ = in.readFloat();
+                in.readFully(e.legs);
+            }
             s.enemies.add(e);
         }
         int sc = in.readUnsignedShort();

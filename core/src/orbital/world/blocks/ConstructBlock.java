@@ -87,7 +87,7 @@ public class ConstructBlock extends Block{
         }
 
         if(tile.build != null && tile.build.block == block){
-            tile.build.health = block.health * healthf;
+            tile.build.applyLevelStats(healthf);
 
             if(config != null){
                 tile.build.configured(builder, config);

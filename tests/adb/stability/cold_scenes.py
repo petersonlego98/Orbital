@@ -10,6 +10,7 @@ def read_run(path):
     warm = None
     passed = False
     immediate = detail = previews = None
+    direct = draw = frame = rendered = None
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if "OrbitalStability: " not in line:
             continue
@@ -17,6 +18,12 @@ def read_run(path):
         fields = dict(re.findall(r"(\w+)=([\w.-]+)", event))
         if event.startswith("phase="):
             rows[fields["phase"]] = float(fields["max"])
+        if "directMs" in fields:
+            direct = (int(fields["completed"]), float(fields["directMs"]))
+        if fields.get("launch") == "1-trip1":
+            draw, frame = float(fields["draw"]), float(fields["frame"])
+        if fields.get("scene") == "1-trip1":
+            rendered = float(fields["renderedByMs"])
         if "immediateMs" in fields:
             immediate = float(fields["immediateMs"])
         if "detailMs" in fields and detail is None:
@@ -28,6 +35,11 @@ def read_run(path):
             passed = int(fields["deliveries"]) >= 3
     if not passed:
         raise ValueError(f"Ensaio incompleto em {path}")
+    if direct is not None:
+        steps, request = direct
+        if steps not in (0, 8) or (steps == 0 and not 250 <= request < 750):
+            raise ValueError(f"Partida fora da janela em {path}")
+        return [steps, request, frame, draw, rendered, rows["1-trip1"], rows["1-trip2"], rows["1-trip3"]]
     if immediate is not None:
         if not 250 <= immediate < 750:
             raise ValueError(f"Abertura fora da janela em {path}")
@@ -46,7 +58,12 @@ def compare(paths):
         raise ValueError("Não misture aberturas imediatas e preparadas")
     if not runs or any(None in row for row in runs):
         raise ValueError("Informe a referência e pelo menos uma execução com preparação medida")
-    if len(baseline) == 6:
+    if len(baseline) == 8:
+        if any(row[0] != baseline[0] for row in runs):
+            raise ValueError("Não misture estágios de partida")
+        yield "| Execução | Etapas prontas | Pedido (ms) | Quadro inicial (ms) | Desenho 3D (ms) | Cena até (ms) | Pico 1 (ms) | Pico 2 (ms) | Pico 3 (ms) |"
+        yield "|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+    elif len(baseline) == 6:
         yield "| Execução | Entrada (ms) | Mapa (ms) | Primeira viagem (ms) | Detalhe (ms) | Quadros leves | Maior etapa (ms) |"
         yield "|---|---:|---:|---:|---:|---:|---:|"
     else:

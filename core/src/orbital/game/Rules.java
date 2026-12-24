@@ -277,6 +277,8 @@ public class Rules{
             return Gamemode.testFeatures;
         }else if(BattleRoyaleMode.rulesName.equals(modeName)){
             return Gamemode.battleRoyale;
+        }else if(orbital.game.moba.MobaMode.rulesName.equals(modeName)){
+            return Gamemode.moba;
         }else if(pvp){
             return Gamemode.pvp;
         }else if(editor){

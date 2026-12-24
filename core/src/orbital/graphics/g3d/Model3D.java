@@ -9,15 +9,14 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.util.*;
 
-import java.nio.*;
+import static orbital.graphics.g3d.ModelGeometry.*;
 
 /**
  * Textured triangle mesh baked by {@code tools/modelos_para_jogo.py} into {@code assets/models}.
  * Models are centred, their longest side is 1, +Y is up and ships face -Z.
  */
 public class Model3D implements Disposable{
-    private static final int magic = 0x4F334431, floatsPerVertex = 9, gridSize = 32;
-    private static @Nullable Shader shader, shadowShader;
+    private static @Nullable Shader shader, shadowShader, flatShader;
     private static @Nullable Texture rockDetail, metalDetail;
 
     /** What surrounds the models. The star map uses the defaults; the battle swaps in its own and restores it. */
@@ -55,6 +54,12 @@ public class Model3D implements Disposable{
 
     public Surface surface = Surface.hull;
 
+    /**
+     * Draws only the texture, without sun, shadow, rim, glow or surface relief. Used by the
+     * faithful unit models: their texture is the original 2D sprite and its colours must stay exact.
+     */
+    public boolean unlit;
+
     /** Direction of the light for every model, pointing at the star. */
     public static final Vec3 lightDir = new Vec3(0.55f, 0.5f, -0.67f).nor();
 
@@ -64,16 +69,14 @@ public class Model3D implements Disposable{
     private final Mesh mesh;
     private final Texture texture;
     /** Highest point of the surface on a coarse XZ grid; used to seat turrets on the hull. */
-    private final float[] top = new float[gridSize * gridSize];
+    private final float[] top;
 
     public Model3D(String name, @Nullable String textureName, boolean pixelated){
-        ByteBuffer data = ByteBuffer.wrap(Core.files.internal("models/" + name + ".o3d").readBytes());
-        if(data.getInt() != magic) throw new ArcRuntimeException("Not an .o3d model: " + name);
-        int count = data.getInt();
-        extent.set(data.getFloat(), data.getFloat(), data.getFloat());
-        java.util.Arrays.fill(top, -extent.y);
+        this(name, textureName, pixelated, null, null);
+    }
 
-        Pixmap pixels = null;
+    Model3D(String name, String textureName, boolean pixelated, ModelGeometry prepared, Pixmap decoded){
+        Pixmap pixels = decoded;
         float scaleU = 1f, scaleV = 1f;
         if(textureName != null && pixelated){
             //mipmaps need power-of-two sides on GLES 2: pad the sprite and shrink the coordinates
@@ -85,24 +88,11 @@ public class Model3D implements Disposable{
             source.dispose();
         }
 
-        float[] vertices = new float[count * floatsPerVertex];
-        for(int i = 0, o = 0; i < count; i++){
-            float x = data.getShort() / 32767f * extent.x, y = data.getShort() / 32767f * extent.y, z = data.getShort() / 32767f * extent.z;
-            int cell = cell(x, z);
-            top[cell] = Math.max(top[cell], y);
-            vertices[o++] = x;
-            vertices[o++] = y;
-            vertices[o++] = z;
-            float u = (data.getShort() & 0xffff) / 65535f, v = (data.getShort() & 0xffff) / 65535f;
-            vertices[o++] = data.get() / 127f;
-            vertices[o++] = data.get() / 127f;
-            vertices[o++] = data.get() / 127f;
-            float light = data.get() / 127f;
-            vertices[o++] = u * scaleU;
-            vertices[o++] = v * scaleV;
-            vertices[o++] = light;
-        }
-
+        ModelGeometry geometry = prepared == null ? new ModelGeometry(name, scaleU, scaleV) : prepared;
+        extent.set(geometry.extent);
+        top = geometry.top;
+        int count = geometry.count;
+        float[] vertices = geometry.vertices;
         //flat-shaded geometry shares no vertices, so an index buffer would only add the 65k limit
         mesh = new Mesh(true, count, 0, VertexAttribute.position3, VertexAttribute.normal, VertexAttribute.texCoords, new VertexAttribute(1, "a_ao"));
         mesh.setVertices(vertices);
@@ -114,7 +104,7 @@ public class Model3D implements Disposable{
             white.dispose();
         }else{
             texture = pixels != null ? new Texture(pixels, true) : new Texture(Core.files.internal("models/" + textureName + ".png"), true);
-            if(pixels != null) pixels.dispose();
+            if(pixels != null && decoded == null) pixels.dispose();
             //hard pixels up close, smooth from afar
             texture.setFilter(TextureFilter.mipMapLinearLinear, pixelated ? TextureFilter.nearest : TextureFilter.linear);
         }
@@ -152,14 +142,6 @@ public class Model3D implements Disposable{
         return result;
     }
 
-    private static int cell(int gx, int gz){
-        return Math.max(0, Math.min(gridSize - 1, gx)) + Math.max(0, Math.min(gridSize - 1, gz)) * gridSize;
-    }
-
-    private static int cell(float x, float z){
-        return cell((int)((x + 0.5f) * gridSize), (int)((z + 0.5f) * gridSize));
-    }
-
     /** @return the surface height around a point of the model, in model units. */
     public float topAt(float x, float z){
         int gx = (int)((x + 0.5f) * gridSize), gz = (int)((z + 0.5f) * gridSize);
@@ -185,6 +167,19 @@ public class Model3D implements Disposable{
     /** @param dissolve how much of the surface has burnt away, 0 to 1 */
     public void render(Camera3D cam, Mat3D transform, Color tint, float flash, Color rim, float glow, float dissolve){
         if(!inView(cam, transform)) return;
+
+        if(unlit){
+            if(flatShader == null) flatShader = new Shader(Core.files.internal("shaders/unit3d.vert"), Core.files.internal("shaders/unit3d.frag"));
+            flatShader.bind();
+            flatShader.setUniformMatrix4("u_proj", cam.combined.val);
+            flatShader.setUniformMatrix4("u_trans", transform.val);
+            flatShader.setUniformf("u_tint", tint.r, tint.g, tint.b);
+            flatShader.setUniformf("u_alpha", tint.a);
+            texture.bind(0);
+            flatShader.setUniformi("u_texture", 0);
+            mesh.render(flatShader, Gl.triangles);
+            return;
+        }
 
         prepareSurface();
         Scene scene = Model3D.scene == null ? defaultScene : Model3D.scene;

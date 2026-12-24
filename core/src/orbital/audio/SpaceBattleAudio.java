@@ -17,7 +17,9 @@ public class SpaceBattleAudio{
     private final Loop engine = new Loop(Sounds.loopThruster), afterburner = new Loop(Sounds.loopMissileTrail),
         storm = new Loop(Sounds.windHowl), hum = new Loop(Sounds.loopElectricHum), artifact = new Loop(Sounds.loopPulse),
         portal = new Loop(Sounds.loopFlux), ice = new Loop(Sounds.loopSteam), missile = new Loop(Sounds.loopMissileTrail);
-    private final Loop[] loops = {engine, afterburner, storm, hum, artifact, portal, ice, missile};
+    private final Loop plasma = new Loop(Sounds.beamPlasma);
+    private boolean charging, firing;
+    private final Loop[] loops = {plasma, engine, afterburner, storm, hum, artifact, portal, ice, missile};
     private final long[] last = new long[Cue.values().length];
     private final Vec3 right = new Vec3(), offset = new Vec3();
     private final Camera3D cam;
@@ -39,7 +41,7 @@ public class SpaceBattleAudio{
     public void reset(){
         stop();
         alarm = 0f;
-        boosting = bosses = false;
+        charging = firing = boosting = bosses = false;
     }
 
     public void stop(){
@@ -55,6 +57,19 @@ public class SpaceBattleAudio{
         boolean alive = battle.state != State.lost;
         float speed = Mathf.clamp(battle.player.vel.len() / 34f);
         bosses = battle.enemies.contains(e -> e.kind == Kind.brood);
+
+        boolean charge = false, beam = false;
+        for(Ship enemy : battle.enemies){
+            Arachnus a = enemy.arachnus;
+            if(!alive || a == null || (!a.active(a.pair) && !a.active(a.pair + 4))) continue;
+            if(a.phase < Arachnus.charge) charge = true;
+            else beam = true;
+        }
+        if(charge && !charging) play(Sounds.chargeVela, 0.55f, 1f, 0f);
+        if(beam && !firing) play(Sounds.shootBeamPlasma, 0.55f, 1f, 0f);
+        charging = charge;
+        firing = beam;
+        plasma.set(beam ? 0.5f : 0f, 1f, 0f);
 
         engine.set(alive ? 0.16f + speed * 0.3f : 0f, 0.65f + speed * 0.7f, 0f);
         boolean boost = alive && battle.boosting();
