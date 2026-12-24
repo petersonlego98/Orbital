@@ -95,7 +95,7 @@ jpackage --type app-image `
   --main-class "orbital.desktop.DesktopLauncher" `
   --icon "deploy\orbital.ico" `
   --dest "deploy\windows64" `
-  --java-options "-Djpackage.app-version=2.0.1" `
+  --java-options "-Djpackage.app-version=2.1.0" `
   --java-options "-Xmx1536m" `
   --java-options "-XX:+ShowCodeDetailsInExceptionMessages"
 ```
@@ -164,7 +164,7 @@ Remove-Item -Path "desktop\build\exe*", "desktop\build\jpackage", "deploy\window
 .\gradlew.bat :desktop:dist
 
 # 3. Empacotamento do .exe (o -Xmx1536m limita a heap do jogo, ver nota acima)
-jpackage --type app-image --name "Orbital" --input "desktop\build\libs" --main-jar "Orbital.jar" --main-class "orbital.desktop.DesktopLauncher" --icon "deploy\orbital.ico" --dest "deploy\windows64" --java-options "-Djpackage.app-version=2.0.1" --java-options "-Xmx1536m" --java-options "-XX:+ShowCodeDetailsInExceptionMessages"
+jpackage --type app-image --name "Orbital" --input "desktop\build\libs" --main-jar "Orbital.jar" --main-class "orbital.desktop.DesktopLauncher" --icon "deploy\orbital.ico" --dest "deploy\windows64" --java-options "-Djpackage.app-version=2.1.0" --java-options "-Xmx1536m" --java-options "-XX:+ShowCodeDetailsInExceptionMessages"
 
 # 4. Licenças e créditos
 $dest = "deploy\windows64\Orbital"

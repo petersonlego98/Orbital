@@ -96,9 +96,9 @@ android{
         minSdkVersion 24          // Android 7.0 Nougat (mínimo exigido pela Proteção Automática do Play)
         targetSdkVersion 36
         //Version code is the numeric encoding major*100 + minor*10 + patch
-        //so it keeps growing on every release (2.0.1 -> 201).
-        versionCode 201
-        versionName "2.0.1"
+        //so it keeps growing on every release (2.0.1 -> 201, 2.1.0 -> 210).
+        versionCode 210
+        versionName "2.1.0"
         multiDexEnabled = true
 
         //External services are opt-in from local.properties (gitignored). Empty values keep

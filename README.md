@@ -13,8 +13,8 @@ O projeto preserva a base de automação, construção, mapas, mods e multiplaye
 herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias.
 
 > **Estado atual:** protótipo jogável em desenvolvimento. A versão publicada
-> mais recente é a **v2.0.1** para Windows e Android (`versionCode` 201) — veja
-> [docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md). Mecânicas,
+> mais recente é a **v2.1.0** para Windows e Android (`versionCode` 210) — veja
+> [docs/RELEASE_NOTES_v2.1.0.md](docs/RELEASE_NOTES_v2.1.0.md). Mecânicas,
 > conteúdo e balanceamento podem mudar sem aviso, e a build **pode conter bugs**.
 
 ---
@@ -22,14 +22,14 @@ herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias
 ## Versões instaláveis
 
 Ambas as plataformas são geradas a partir do mesmo código-fonte e estão na
-**v2.0.1**: Windows (`Orbital-2.0.1-win64-usuario.zip`) e Android
-(`versionName` 2.0.1 / `versionCode` 201). Notas completas em
-[docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md).
+**v2.1.0**: Windows (`Orbital-2.1.0-win64-usuario.zip`) e Android
+(`versionName` 2.1.0 / `versionCode` 210). Notas completas em
+[docs/RELEASE_NOTES_v2.1.0.md](docs/RELEASE_NOTES_v2.1.0.md).
 
-### Windows — `Orbital-2.0.1-win64-usuario.zip`
+### Windows — `Orbital-2.1.0-win64-usuario.zip`
 
-O release **[v2.0.1](https://github.com/petersonlego98/Orbital/releases/tag/v2.0.1)**
-distribui `Orbital-2.0.1-win64-usuario.zip` com o instalador por usuário, que
+O release **[v2.1.0](https://github.com/petersonlego98/Orbital/releases/tag/v2.1.0)**
+distribui `Orbital-2.1.0-win64-usuario.zip` com o instalador por usuário, que
 **não exige permissão de administrador**, e o JRE 21 embutido.
 
 1. Baixe o zip e confira a integridade com o arquivo `.sha256`.
@@ -47,10 +47,10 @@ CloudSync autenticado, EOS/lobbies/chat/voz, notificações e compartilhamento d
 texto) continuam indisponíveis; veja
 [docs/PARIDADE_WINDOWS_ANDROID.md](docs/PARIDADE_WINDOWS_ANDROID.md).
 
-### Android — `com.orbital.peterson` (`versionName` 2.0.1, `versionCode` 201)
+### Android — `com.orbital.peterson` (`versionName` 2.1.0, `versionCode` 210)
 
 O APK é gerado pelo módulo `android`. Notas da release:
-[docs/RELEASE_NOTES_v2.0.1.md](docs/RELEASE_NOTES_v2.0.1.md).
+[docs/RELEASE_NOTES_v2.1.0.md](docs/RELEASE_NOTES_v2.1.0.md).
 
 ```powershell
 .\gradlew.bat :android:assembleDebug -PorbitalServicesOff=true
@@ -397,6 +397,7 @@ Créditos detalhados: [CREDITS.md](CREDITS.md).
 
 - **Repositório do Orbital:** https://github.com/petersonlego98/Orbital
 - **Releases e versão instalável:** https://github.com/petersonlego98/Orbital/releases
+- **Release v2.1.0 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.1.0
 - **Release v2.0.1 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.0.1
 - **Release v1.1.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.1.0
 - **Release v1.0.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.0.0
