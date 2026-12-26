@@ -9,6 +9,7 @@ import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.production.Drill;
 import orbital.world.blocks.production.InterplanetaryDrill;
+import orbital.world.blocks.units.UnitCargoLoader;
 import orbital.world.meta.Stat;
 import orbital.world.meta.StatValues;
 import org.junit.jupiter.api.*;
@@ -183,6 +184,42 @@ public class BuildingLevelFixesTest{
 
         String placement = read("core/src/orbital/ui/fragments/PlacementFragment.java");
         assertTrue(placement.contains("showBlock(displayBlock)"), "the in-game block info must use the scaled route");
+    }
+
+    @Test
+    void unitCargoCapacityAndDroneSpeedGrowWithLevel(){
+        Building point = place(Blocks.unitCargoUnloadPoint, 10, 10);
+        int basePoint = point.scaledItemCapacity();
+        assertEquals(100, basePoint, "the unload point base capacity");
+        point.setLevel(BuildingLevels.maxLevel);
+        assertEquals(Mathf.round(100 * BuildingLevels.capacityMultiplier(BuildingLevels.maxLevel)), point.scaledItemCapacity());
+        assertTrue(point.scaledItemCapacity() > basePoint, "a higher level unload point must hold more items");
+
+        Building loader = place(Blocks.unitCargoLoader, 16, 16);
+        UnitCargoLoader.UnitTransportSourceBuild cargo = (UnitCargoLoader.UnitTransportSourceBuild)loader;
+        int baseLoader = loader.scaledItemCapacity();
+
+        boolean oldCap = state.rules.disableUnitCap;
+        state.rules.disableUnitCap = true;
+        try{
+            Time.setDeltaProvider(() -> 1f);
+            cargo.efficiency = 1f; //the loader needs power, but the test has no grid
+            cargo.buildProgress = 0f;
+            cargo.updateTile();
+            float baseStep = cargo.buildProgress;
+            assertTrue(baseStep > 0f, "the loader must make drone construction progress");
+
+            loader.setLevel(BuildingLevels.maxLevel);
+            cargo.efficiency = 1f;
+            cargo.buildProgress = 0f;
+            cargo.updateTile();
+            assertEquals(baseStep * BuildingLevels.speedMultiplier(BuildingLevels.maxLevel), cargo.buildProgress, baseStep * 0.01f,
+                "a higher level loader must build its drones faster");
+        }finally{
+            state.rules.disableUnitCap = oldCap;
+        }
+
+        assertTrue(loader.scaledItemCapacity() > baseLoader, "a higher level loader must hold more items");
     }
 
     private static Building place(Block block, int x, int y){

@@ -238,7 +238,10 @@ public class UnitCommandTablet extends TechUI.Panel{
     private Seq<TechUI.Key> orderKeys(){
         Seq<TechUI.Key> keys = new Seq<>();
         keys.add(mapKey(Icon.move, MapOrder.move).enabledIf(this::orderable));
-        keys.add(mapKey(Icon.commandAttack, MapOrder.attack).enabledIf(() -> any(u -> u != player.unit() && u.type.canAttack)));
+        //attack is automatic: the group hunts the closest enemy of the sector as soon as it exists
+        keys.add(key(Icon.commandAttack, "tablet.order.attack", this::attackGroup)
+            .active(() -> UnitOrders.attacking(idsFor(group))).text(UnitOrders::attackLabel)
+            .enabledIf(() -> any(u -> u != player.unit() && UnitOrders.isDefender(u))).id("tablet-attack"));
         keys.add(mapKey(Icon.refresh, MapOrder.patrol).enabledIf(this::orderable));
         keys.add(key(Icon.players, "tablet.order.follow", this::toggleFollow).active(() -> UnitOrders.following(idsFor(group))).enabledIf(this::orderable).id("tablet-follow"));
 
@@ -261,7 +264,7 @@ public class UnitCommandTablet extends TechUI.Panel{
         //had no button for it, only Ctrl+click, which a touchscreen (BlueStacks) cannot do: in a
         //sector the first hull spawns uncontrolled, so without this the player had no unit and
         //every build plan was dropped (player.unit() is where plans go)
-        keys.add(key(Icon.play, "tablet.ship.take", this::takeControl).active(() -> group != null && controlling()).enabledIf(() -> controlCandidate(group) != null)
+        keys.add(key(Icon.play, "tablet.ship.take", this::takeControl).active(this::controlling).enabledIf(() -> controlCandidate(group) != null)
             .tip(Core.bundle.get("unit.control")).id("tablet-control"));
         keys.add(key(Icon.cancel, "tablet.order.cancel", this::cancelOrder).enabledIf(() -> pending != null || UnitOrders.following(idsFor(group))).id("tablet-cancel"));
         return keys;
@@ -386,7 +389,19 @@ public class UnitCommandTablet extends TechUI.Panel{
 
     /** Leaves the hull (it goes back to its AI) and respawns the player at the core. */
     static void releaseShip(){
-        if(canReleaseShip()) Call.unitClear(player);
+        if(!canReleaseShip()) return;
+        Unit own = player.unit();
+        boolean barFollowsOwn = TestFeaturesMoveControl.moduleBarOpen() && TestFeaturesMoveControl.moduleBarUnit() == own;
+        //the released hull must not keep a route or an armed order of the piloted ship
+        TestFeaturesMoveControl.cancelMove();
+        TestFeaturesMoveControl.cancelCommand();
+        Call.unitClear(player);
+        //the new controlled hull takes the place of the released one on the open unit bar
+        if(barFollowsOwn){
+            Unit next = player.unit();
+            if(next != null && next != own && next.isValid()) TestFeaturesMoveControl.openModuleBarFor(next);
+            else TestFeaturesMoveControl.closeModuleBar();
+        }
     }
 
     private static boolean fixedMoveOffered(){
@@ -547,7 +562,9 @@ public class UnitCommandTablet extends TechUI.Panel{
         //excluded from the tablet entirely. In the feature-test mode that is the hull the player
         //wants to command most often (e.g. the oct). Include it in the roster: map orders still go
         //only to the commandable group, but the local orders (mine, modules) work on it too.
-        if(self != null && self.isValid() && self.team == player.team() && self.type.allowCommand(self, UnitCommand.mineCommand)){
+        //Every piloted hull joins the roster, core-spawned ones included, so the tablet always
+        //shows the hull the player controls after a release.
+        if(self != null && self.isValid() && self.team == player.team()){
             units.add(self);
             present.add(self.type);
         }
@@ -675,6 +692,17 @@ public class UnitCommandTablet extends TechUI.Panel{
 
     private void defend(){
         UnitOrders.toggleAutoDefend();
+    }
+
+    private void attackGroup(){
+        cancelPendingOrder();
+        collect();
+        IntSeq ids = idsFor(group);
+        if(ids.isEmpty()){
+            ui.showInfoToast("@tablet.none", 2f);
+            return;
+        }
+        UnitOrders.attackOrder(ids);
     }
 
     private void toggleFollow(){

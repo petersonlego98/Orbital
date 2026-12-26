@@ -7,6 +7,7 @@ import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -99,7 +100,7 @@ public class DuctRouter extends Block{
 
         @Override
         public void updateTile(){
-            progress += edelta() / speed * 2f;
+            progress += edelta() * BuildingLevels.speedMultiplier(level) / speed * 2f;
 
             if(current != null){
                 if(progress >= (1f - 1f/speed)){

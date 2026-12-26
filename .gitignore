@@ -215,9 +215,12 @@ docs/VISAO_LONGO_PRAZO.md
 # Modelos de origem do Tripo (GLB/BLEND grandes; o jogo usa core/assets/models)
 /modelos_tripo/
 /.tripo/
+# artefatos de referência do MOBA (1,3 GB em GLBs crus; ficam só locais)
+/sprites_para_modelos_3d_moba/
 /build-output.txt
 # Temporarios do Google Drive e do Python
 .tmp.driveupload/
+.tmp.drivedownload/
 __pycache__/
 /*/build-founder-auth/
 /*/build-founder-play-auth/

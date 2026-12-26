@@ -231,6 +231,13 @@ public class Sector{
             items.each((item, amount) -> info.items.add(item, Math.min(info.storageCapacity - info.items.get(item), amount)));
             info.items.checkNegative();
             saveInfo();
+        }else{
+            //a sector still without a base keeps the cargo waiting in its info until the first landing
+            items.each((item, amount) -> {
+                int current = info.items.get(item);
+                info.items.set(item, Math.max(0, current + amount));
+            });
+            saveInfo();
         }
     }
 

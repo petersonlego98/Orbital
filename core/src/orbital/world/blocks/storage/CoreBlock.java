@@ -407,8 +407,10 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public void buildConfiguration(Table table){
+            //the unified popup also carries status, inventory and evolution for the core, so when
+            //the team rule is off only the team buttons are left out: closing the popup here
+            //(deselect) made it flash open and shut on every tap on the Núcleo
             if(!state.rules.coreBuildAndConfig || (team == state.rules.defaultTeam && team.cores().size == 1)){
-                deselect();
                 return;
             }
 

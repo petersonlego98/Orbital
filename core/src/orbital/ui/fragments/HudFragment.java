@@ -1289,11 +1289,17 @@ public class HudFragment{
             t.top().left().marginTop(12f).marginLeft(10f);
             t.touchable = Touchable.childrenOnly;
             t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !compactChatOpen);
-            addCompactStatus(t);
-            //build icon with the placement actions attached right under it
+            addCompactStatus(t, true);
+            //build icon with the placement actions attached right under it; the ship corner
+            //buttons (CENTRA, take) sit in the same row, aligned under the unit box
             t.table(actions -> {
                 actions.top().left();
-                addBuildButton(actions);
+                actions.table(row -> {
+                    row.top().left();
+                    addBuildButton(row);
+                    row.table(this::addShipCorner).top().left().padLeft(6f)
+                        .visible(() -> !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+                }).left();
                 actions.row();
 
                 actions.table(place -> {
@@ -1318,22 +1324,6 @@ public class HudFragment{
             t.table(Styles.black6, this::fillCoreLiquid).left().padTop(6f);
         });
 
-        //bottom-left: the ship corner buttons and research under them
-        parent.fill(t -> {
-            t.name = "compact-research";
-            t.bottom().left().marginBottom(18f).marginLeft(10f);
-            t.visible(() -> compactHudActive() && shown() && !state.isMenu() && !orbital.input.TestFeaturesMoveControl.moduleBarOpen() && !compactChatOpen);
-            //one column: keep the ship row and the research button on the left edge
-            t.defaults().left();
-            addShipCorner(t);
-            t.row();
-            t.table(this::addResearchButton).left();
-            //spacer row: the fill table's bottom margin alone left the label flush with (and
-            //clipped by) the screen edge on scaled Android UI
-            t.row();
-            t.add().height(14f);
-        });
-
         //bottom-center: chat button + friends button beside it, opening the collapsible bottom drawer
         buildCompactChatBar(parent);
     }
@@ -1351,7 +1341,7 @@ public class HudFragment{
             t.visible(() -> compactHudActive() && shown() && !state.isMenu());
             t.table(status -> {
                 status.top().left();
-                addCompactStatus(status);
+                addCompactStatus(status, false);
             }).top().left();
             //beside the status, not under it: the conversation opens downwards and the screen is short
             t.table(this::buildFriendsWidget).top().left().padLeft(6f);
@@ -1401,12 +1391,21 @@ public class HudFragment{
     }
 
     /** Status box with the menu button beside it, the unit's load and the expedition deadline. */
-    private void addCompactStatus(Table t){
+    private void addCompactStatus(Table t, boolean researchUnderMenu){
         t.table(row -> {
             row.add(makeStatusTable(false)).left();
-            //main menu / settings / exit, right next to the unit box instead of the far corner
-            addNamedButton(row, Icon.menu, "MENU", Styles.cleari, 56f, this::showCompactMenu)
-                .name("compact-menu").tooltip("@menu");
+            //main menu / settings / exit, right next to the unit box instead of the far corner;
+            //on the vertical ARM layout research hangs right below it, aligned in the same column
+            row.table(column -> {
+                column.defaults().left();
+                addNamedButton(column, Icon.menu, "MENU", Styles.cleari, 56f, this::showCompactMenu)
+                    .name("compact-menu").tooltip("@menu");
+                if(researchUnderMenu){
+                    column.row();
+                    column.table(this::addResearchButton).left()
+                        .visible(() -> !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+                }
+            }).top().left();
         }).left().row();
         //the load of the selected unit, right under the status box
         addCargoTable(t.table().left().get());

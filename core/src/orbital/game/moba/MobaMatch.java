@@ -96,6 +96,8 @@ public final class MobaMatch{
         public MinionDef def;
         public int wave;
         public float gold, xp;
+        /** Lateral slot of this minion once it stops to fight; travel stays on the lane centre line. */
+        public float formation;
     }
 
     public static final class Structure extends Entity{
@@ -237,9 +239,9 @@ public final class MobaMatch{
                 c.maxHp = c.hp = def.hp;
                 c.damage = def.damage;
                 c.armor = def.armor;
-                c.range = def.range;
+                c.range = MobaRanges.of(c.unit);
                 c.interval = def.interval;
-                c.speed = def.speed;
+                c.speed = MobaRanges.moveSpeed(c.unit);
                 c.radius = 1.2f;
                 c.lateral = c.preferredLateral = (slot - 2) * 0.5f;
                 float[] f = MobaMap.fountainSlot(team, slot);
@@ -270,7 +272,7 @@ public final class MobaMatch{
             s.maxHp = s.hp = def.hp;
             s.damage = def.damage;
             s.armor = def.armor;
-            s.range = def.range;
+            s.range = s.isTower ? MobaRanges.tower(s.tier) : 0f;
             s.interval = def.interval;
             s.gold = def.gold;
             s.xp = def.xp;
@@ -296,7 +298,7 @@ public final class MobaMatch{
                 camp.maxHp = camp.hp = def.hp;
                 camp.damage = def.damage;
                 camp.armor = def.armor;
-                camp.range = def.range;
+                camp.range = MobaRanges.of(camp.unit);
                 camp.interval = def.interval;
                 camp.speed = 0f;
                 camp.gold = def.gold;
@@ -321,9 +323,9 @@ public final class MobaMatch{
             monster.maxHp = monster.hp = def.hp;
             monster.damage = def.damage;
             monster.armor = def.armor;
-            monster.range = def.range;
+            monster.range = MobaRanges.of(monster.unit);
             monster.interval = def.interval;
-            monster.speed = def.speed;
+            monster.speed = MobaRanges.moveSpeed(monster.unit);
             monster.gold = def.gold;
             monster.xp = def.xp;
             monster.radius = 2.2f;
@@ -459,9 +461,9 @@ public final class MobaMatch{
         r.maxHp = r.hp = cap.def.hp;
         r.damage = cap.def.damage;
         r.armor = cap.def.armor;
-        r.range = cap.def.range;
+        r.range = MobaRanges.of(r.unit);
         r.interval = cap.def.interval;
-        r.speed = cap.def.speed;
+        r.speed = MobaRanges.moveSpeed(r.unit);
         r.gold = 150f;
         r.xp = 120f;
         placeOnLane(r);
@@ -641,6 +643,15 @@ public final class MobaMatch{
         return Math.max(0f, Math.min(L, cur));
     }
 
+    /**
+     * Lateral formation slot of a wave member: the three melee and the three ranged each walk
+     * abreast (slots 1.8 tiles apart, wider than a minion diameter), siege and super take the
+     * centre. The wave therefore fights as a line instead of a single file.
+     */
+    private static float formationLateral(int index){
+        return index < 6 ? (index % 3 - 1) * 1.8f : 0f;
+    }
+
     private Minion spawnMinion(int team, int lane, float p, MinionDef def, int index, int variant){
         Minion m = new Minion();
         m.id = nextId++;
@@ -650,15 +661,17 @@ public final class MobaMatch{
         m.def = def;
         m.lane = lane;
         m.p = p;
+        m.formation = formationLateral(index);
+        //travel in single file (the column only opens into the formation when it stops to fight)
         m.lateral = m.preferredLateral = 0f;
         m.wave = waveNumber;
         float scale = minionScale();
         m.maxHp = m.hp = def.hp * scale;
         m.damage = def.damage * scale;
         m.armor = def.armor;
-        m.range = def.range;
+        m.range = MobaRanges.of(m.unit);
         m.interval = def.interval;
-        m.speed = def.speed;
+        m.speed = MobaRanges.moveSpeed(m.unit);
         m.gold = def.gold;
         m.xp = def.xp;
         m.radius = 0.8f;
@@ -710,6 +723,7 @@ public final class MobaMatch{
      * @return whether the unit advanced
      */
     private boolean laneMove(Entity e, float np, float dt, boolean steerUnits){
+        if(e.avoidTime > 0f) e.avoidTime -= dt;
         int lane = (int)e.lane;
         float[] pos = map.walkerPos(lane, np, e.lateral);
         if(!blocked(e, pos[0], pos[1])){
@@ -718,7 +732,8 @@ public final class MobaMatch{
             e.y = pos[1];
             //drift back to the preferred line once the structures of the lane are behind
             float delta = e.preferredLateral - e.lateral;
-            if(Math.abs(delta) > 0.01f && !structureNear(e)){
+            float[] ahead = map.walkerPos(lane, np + (e.team == 0 ? 1.4f : -1.4f), e.preferredLateral);
+            if(Math.abs(delta) > 0.01f && !structureNear(e) && !blocked(e, ahead[0], ahead[1])){
                 float s = Math.min(Math.abs(delta), 2.2f * dt);
                 float nl = e.lateral + Math.signum(delta) * s;
                 float[] p2 = map.walkerPos(lane, e.p, nl);
@@ -733,14 +748,21 @@ public final class MobaMatch{
         Entity b = blocker(e, pos[0], pos[1]);
         if(b == null) return false;
         if(!steerUnits && !(b instanceof Structure) && !(b instanceof Champion)) return false;
+        //queue behind allied units: sidestepping around the own file is what shoved the whole
+        //wave sideways and back, in a loop. Champions still overtake their own troops.
+        if(!(e instanceof Champion) && !(b instanceof Structure) && b.team == e.team) return false;
         //lateral coordinate of the blocker on this lane, then aim for a free side of it
         float bl = map.lane(lane).lateralOf(b.x, b.y);
         float need = b.radius + e.radius + 0.25f;
         float limit = lateralLimit(e);
         float side;
-        if(e.lateral > bl + 0.01f) side = 1f;
+        if(e.avoidTime > 0f && e.avoidDir != 0) side = e.avoidDir; //committed side: no flip-flopping
+        else if(e.lateral > bl + 0.01f) side = 1f;
         else if(e.lateral < bl - 0.01f) side = -1f;
-        else side = (e.id & 1) == 0 ? 1f : -1f; //exact tie: spread left and right deterministically
+        //exact tie head-on: each team passes on its own left, so the two files separate
+        else side = e.team == 1 ? -1f : 1f;
+        e.avoidDir = (int)side;
+        e.avoidTime = 0.6f;
         for(int attempt = 0; attempt < 2; attempt++){
             float target = bl + side * need;
             if(target > limit) target = limit;
@@ -949,6 +971,10 @@ public final class MobaMatch{
         p.tier = attacker instanceof Structure s ? s.tier : 0;
         p.x = p.sx = attacker.x;
         p.y = p.sy = attacker.y;
+        //the renderer orients the shot (tail, muzzle, sparks) by sx,sy -> tx,ty, like the 2D
+        //bullet rotation; leaving these at 0,0 pointed every shot at the map origin
+        p.tx = target.x;
+        p.ty = target.y;
         p.speed = projectileSpeed(attacker);
         p.damage = dmg;
         p.total = dist(attacker, target) / Math.max(1f, p.speed);
@@ -964,15 +990,10 @@ public final class MobaMatch{
         attacker.cooldown = Math.max(0.15f, iv);
     }
 
-    /** Speed of a shot in tiles per second, by kind of attacker. */
+    /** Speed of a shot in tiles per second: the real 2D bullet speed of the attacker's weapon. */
     public static float projectileSpeed(Entity attacker){
-        if(attacker instanceof Structure) return 16f;
-        if(attacker instanceof Champion) return 14f;
-        if(attacker instanceof Minion) return 12f;
-        if(attacker instanceof Reinforcement) return 11f;
-        if(attacker instanceof Camp) return 11f;
-        if(attacker instanceof Monster) return 10f;
-        return 12f;
+        if(attacker instanceof Structure s) return MobaRanges.towerShotSpeed(s.tier);
+        return MobaRanges.shotSpeed(attacker.unit);
     }
 
     private void updateProjectiles(float dt){
@@ -988,6 +1009,8 @@ public final class MobaMatch{
                 it.remove();
                 continue;
             }
+            p.tx = p.target.x;
+            p.ty = p.target.y;
             float dx = p.target.x - p.x, dy = p.target.y - p.y;
             float d = (float)Math.hypot(dx, dy);
             float step = p.speed * dt;
@@ -1070,7 +1093,8 @@ public final class MobaMatch{
                 if(c == killer){
                     addXp(c, m.xp);
                     c.gold += m.gold;
-                }else if(dist(c, m.x, m.y) <= 12f){
+                }else if(dist(c, m.x, m.y) <= Math.max(12f, c.range + 6f)){
+                    //ranged champions share the wave XP from their real attack range
                     addXp(c, m.xp * 0.7f);
                 }
             }
@@ -1094,7 +1118,7 @@ public final class MobaMatch{
             }
             for(Champion c : champions){
                 if(!c.alive || c.team == s.team || c == killer) continue;
-                if(dist(c, s.x, s.y) <= 14f){
+                if(dist(c, s.x, s.y) <= Math.max(14f, c.range + 6f)){
                     c.gold += s.gold * 0.4f;
                     addXp(c, s.xp * 0.8f);
                 }
@@ -1284,7 +1308,8 @@ public final class MobaMatch{
             //jungle monsters are only hunted on purpose (the jungler), never picked as a lane target
             if(e instanceof Monster) continue;
             float d = dist(c, e);
-            if(d > 7f) continue;
+            //engage from the champion's real weapon range (the old 7-tile cap predates MobaRanges)
+            if(d > c.range + e.radius + 2f) continue;
             float score = d;
             if(e instanceof Champion) score -= 2.5f;
             else if(e instanceof Minion) score -= 0.5f;
@@ -1354,6 +1379,7 @@ public final class MobaMatch{
         if(fountain) shop(c);
 
         if(c.retreating){
+            c.aiming = false;
             if(fountain){
                 if(c.hp >= c.maxHp * 0.85f && !canBuySomething(c)) leaveFountain(c);
             }else{
@@ -1363,6 +1389,7 @@ public final class MobaMatch{
         }
         if(c.hp < c.maxHp * 0.22f){
             c.retreating = true;
+            c.aiming = false;
             c.campTarget = null;
             c.monsterTarget = null;
             return;
@@ -1563,7 +1590,7 @@ public final class MobaMatch{
             Minion o = minions.get(i);
             if(!o.alive || o.team == m.team || o.lane != m.lane) continue;
             float d = dist(m, o);
-            if(d <= 6f && d < best){
+            if(d <= m.range + o.radius && d < best){
                 best = d;
                 target = o;
             }
@@ -1572,7 +1599,7 @@ public final class MobaMatch{
             Reinforcement r = reinforcements.get(i);
             if(!r.alive || r.team == m.team) continue;
             float d = dist(m, r);
-            if(d <= 6f && d < best){
+            if(d <= m.range + r.radius && d < best){
                 best = d;
                 target = r;
             }
@@ -1581,7 +1608,7 @@ public final class MobaMatch{
             Champion c = champions.get(i);
             if(!c.alive || c.team == m.team) continue;
             float d = dist(m, c);
-            if(d <= 5.5f && d - 1.0f < best){
+            if(d <= m.range + c.radius && d - 1.0f < best){
                 best = d - 1.0f;
                 target = c;
             }
@@ -1593,7 +1620,7 @@ public final class MobaMatch{
                 if(s.isCore && !coreVulnerable(s.team)) continue;
                 if(!s.isCore && s.lane != m.lane) continue;
                 float d = dist(m, s);
-                if(d <= 6f && d < best){
+                if(d <= m.range + s.radius && d < best){
                     best = d;
                     target = s;
                 }
@@ -1603,11 +1630,25 @@ public final class MobaMatch{
             m.aiming = true;
             m.aimX = target.x;
             m.aimY = target.y;
+            //engaging opens the column into its fighting line (melee and ranged abreast)
+            m.preferredLateral = m.formation;
         }else{
             m.aiming = false;
+            //marching closes the file back to the lane centre so it can pass structures
+            m.preferredLateral = 0f;
         }
         if(target != null && edgeDist(m, target) <= m.range + 0.25f){
             attack(m, target);
+            float delta = m.preferredLateral - m.lateral;
+            if(Math.abs(delta) > 0.05f){
+                float nl = m.lateral + Math.signum(delta) * Math.min(Math.abs(delta), 2.2f * dt);
+                float[] pos = map.walkerPos((int)m.lane, m.p, nl);
+                if(!blocked(m, pos[0], pos[1])){
+                    m.lateral = nl;
+                    m.x = pos[0];
+                    m.y = pos[1];
+                }
+            }
             return;
         }
         int dir = m.team == 0 ? 1 : -1;
@@ -1715,12 +1756,14 @@ public final class MobaMatch{
             boolean near = false;
             for(int i = 0; i < champions.size(); i++){
                 Champion c = champions.get(i);
-                if(c.alive && dist(camp, c) <= 10f){
+                if(c.alive && dist(camp, c) <= camp.range + 2f){
                     near = true;
                     break;
                 }
             }
-            if(!near){
+            //a ranged attacker can keep shooting from beyond the pack's reach: do not heal while
+            //the pack is still being hit, only once the fight really stopped
+            if(!near && time - camp.lastDamageTime > 4f){
                 camp.aggro = false;
                 camp.hp = camp.maxHp;
             }
@@ -1741,7 +1784,7 @@ public final class MobaMatch{
             Minion o = minions.get(i);
             if(!o.alive || o.team == r.team || o.lane != r.lane) continue;
             float d = dist(r, o);
-            if(d <= 7f && d < best){
+            if(d <= r.range + o.radius && d < best){
                 best = d;
                 target = o;
             }
@@ -1750,7 +1793,7 @@ public final class MobaMatch{
             Reinforcement o = reinforcements.get(i);
             if(o == r || !o.alive || o.team == r.team) continue;
             float d = dist(r, o);
-            if(d <= 7f && d < best){
+            if(d <= r.range + o.radius && d < best){
                 best = d;
                 target = o;
             }
@@ -1771,7 +1814,7 @@ public final class MobaMatch{
                 if(s.isCore && !coreVulnerable(s.team)) continue;
                 if(!s.isCore && s.lane != r.lane) continue;
                 float d = dist(r, s);
-                if(d <= 7f && d < best){
+                if(d <= r.range + s.radius && d < best){
                     best = d;
                     target = s;
                 }
@@ -1834,12 +1877,12 @@ public final class MobaMatch{
             boolean near = false;
             for(int i = 0; i < champions.size(); i++){
                 Champion c = champions.get(i);
-                if(c.alive && dist(monster, c) <= 10f){
+                if(c.alive && dist(monster, c) <= monster.range + 2f){
                     near = true;
                     break;
                 }
             }
-            if(!near){
+            if(!near && time - monster.lastDamageTime > 4f){
                 monster.aggro = false;
                 monster.hp = monster.maxHp;
             }

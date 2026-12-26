@@ -14,21 +14,22 @@ import java.util.List;
  * Team 0 (azul) owns the bottom-left base, team 1 (vermelho) the top-right one.</p>
  */
 public final class MobaMap{
-    public static final int size = 72;
+    /** Doubled from 144 so the literal 2D attack ranges (tower T3: 62.5 tiles) fit the lanes. */
+    public static final int size = 288;
     public static final float tileSize = 8f;
     public static final int laneCount = 3;
     public static final String[] laneNames = {"top", "mid", "bottom"};
 
     /** Base centre of team 0; team 1's is the point reflection of this one. */
-    public static final float baseX = 10f, baseY = 10f;
-    public static final float baseRadius = 9.5f;
-    public static final float fountainRadius = 6.5f;
-    public static final float laneHalfWidth = 3.2f;
-    public static final float campRadius = 3.2f;
+    public static final float baseX = 14f, baseY = 14f;
+    public static final float baseRadius = 11.5f;
+    public static final float fountainRadius = 7.5f;
+    public static final float laneHalfWidth = 4.2f;
+    public static final float campRadius = 4.2f;
 
     /** Fraction of the lane (measured from the blue base) of each structure slot, own side. */
-    public static final float inhibitorFraction = 0.14f;
-    public static final float[] towerFractions = {0.40f, 0.31f, 0.22f}; // torre 1 (externa), 2, 3 (interna)
+    public static final float inhibitorFraction = 0.10f;
+    public static final float[] towerFractions = {0.42f, 0.30f, 0.18f}; // torre 1 (externa), 2, 3 (interna)
 
     public enum Tile{
         lane, jungle, wall, base
@@ -165,13 +166,14 @@ public final class MobaMap{
     public final List<Slot> slots = new ArrayList<>();
     public final List<CampSpot> camps = new ArrayList<>();
     public final List<MonsterSpot> monsters = new ArrayList<>();
-    private final float[][] wallBlobs = {{28f, 48f, 2.2f}, {20f, 30f, 2.0f}};
+    private final float[][] wallBlobs = {{108f, 192f, 3.8f}, {76f, 116f, 3.4f}};
 
     private MobaMap(){
         //lanes: all three start at the blue core and end at the red core
-        lanes[0] = new Lane(0, new float[][]{{baseX, baseY}, {baseX, 62f}, {62f, 62f}});
-        lanes[1] = new Lane(1, new float[][]{{baseX, baseY}, {62f, 62f}});
-        lanes[2] = new Lane(2, new float[][]{{baseX, baseY}, {62f, baseY}, {62f, 62f}});
+        float far = size - baseX;
+        lanes[0] = new Lane(0, new float[][]{{baseX, baseY}, {baseX, far}, {far, far}});
+        lanes[1] = new Lane(1, new float[][]{{baseX, baseY}, {far, far}});
+        lanes[2] = new Lane(2, new float[][]{{baseX, baseY}, {far, baseY}, {far, far}});
 
         //structure slots: mirror every blue slot around the map centre
         for(int team = 0; team < 2; team++){
@@ -187,19 +189,19 @@ public final class MobaMap{
         }
 
         //jungle camps: two per half, point-symmetric
-        camps.add(new CampSpot(0, 22f, 38f, true));
-        camps.add(new CampSpot(1, 38f, 22f, false));
-        camps.add(new CampSpot(2, size - 22f, size - 38f, true));
-        camps.add(new CampSpot(3, size - 38f, size - 22f, false));
+        camps.add(new CampSpot(0, 80f, 148f, true));
+        camps.add(new CampSpot(1, 148f, 80f, false));
+        camps.add(new CampSpot(2, size - 80f, size - 148f, true));
+        camps.add(new CampSpot(3, size - 148f, size - 80f, false));
 
         //T5 monster pits: three mirrored pairs in the jungle, kept off the lanes so the rigid
         //collision does not wall off a lane
-        monsters.add(new MonsterSpot(0, 22f, 46f));
-        monsters.add(new MonsterSpot(1, 31f, 18f));
-        monsters.add(new MonsterSpot(2, size - 22f, size - 46f));
-        monsters.add(new MonsterSpot(3, size - 31f, size - 18f));
-        monsters.add(new MonsterSpot(4, 32f, 41f));
-        monsters.add(new MonsterSpot(5, size - 32f, size - 41f));
+        monsters.add(new MonsterSpot(0, 84f, 192f));
+        monsters.add(new MonsterSpot(1, 120f, 68f));
+        monsters.add(new MonsterSpot(2, size - 84f, size - 192f));
+        monsters.add(new MonsterSpot(3, size - 120f, size - 68f));
+        monsters.add(new MonsterSpot(4, 124f, 168f));
+        monsters.add(new MonsterSpot(5, size - 124f, size - 168f));
 
         buildTiles();
     }
@@ -229,7 +231,7 @@ public final class MobaMap{
 
     /** Respawn and heal zone behind the core. */
     public static float[] fountainPos(int team){
-        return team == 0 ? new float[]{5.5f, 5.5f} : new float[]{size - 5.5f, size - 5.5f};
+        return team == 0 ? new float[]{7.0f, 7.0f} : new float[]{size - 7.0f, size - 7.0f};
     }
 
     /**
@@ -238,7 +240,7 @@ public final class MobaMap{
      */
     public static float[] fountainSlot(int team, int slot){
         float[][] spots = {
-            {3.7f, 3.7f}, {3.7f, 6.3f}, {3.7f, 8.9f}, {6.3f, 3.7f}, {8.9f, 3.7f}
+            {4.2f, 4.2f}, {4.2f, 7.2f}, {4.2f, 10.2f}, {7.2f, 4.2f}, {10.2f, 4.2f}
         };
         float[] s = spots[Math.floorMod(slot, spots.length)];
         return team == 0 ? new float[]{s[0], s[1]} : new float[]{size - s[0], size - s[1]};

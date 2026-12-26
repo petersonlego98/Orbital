@@ -7,6 +7,7 @@ import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -91,7 +92,7 @@ public class DirectionalUnloader extends Block{
 
         @Override
         public void updateTile(){
-            if((unloadTimer += edelta()) >= speed){
+            if((unloadTimer += edelta() * BuildingLevels.speedMultiplier(level)) >= speed){
                 Building front = front(), back = back();
 
                 if(front != null && back != null && back.items != null && front.team == team && back.team == team && back.canUnload() && (allowCoreUnload || !(back instanceof CoreBuild || (back instanceof StorageBuild sb && sb.linkedCore != null)))){

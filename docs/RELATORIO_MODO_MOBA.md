@@ -1,5 +1,10 @@
 # Relatorio — modo MOBA 5v5
 
+> **Atualização de 25/12/2026:** o mapa passou de 72×72 para **288×288 tiles** e os
+> alcances/velocidades deixaram de ser fixos por papel — agora vêm das armas reais do
+> jogo 2D (`MobaRanges`). Os números das seções 1–5 são os da primeira versão; o que
+> mudou está resumido na [seção 7](#7-atualização-de-25122026).
+
 Modo de jogo 5v5 com a identidade do Orbital: times azul e vermelho, mapa simetrico de
 tres rotas com selva neutra, ondas de tropas, torres, inibidor, Núcleo, ouro, experiencia,
 niveis, habilidades, loja, monstros da selva e reforcos de rota. Nenhum nome, mapa ou
@@ -333,3 +338,35 @@ Requisitos visuais pedidos pelo Péterson depois da validacao no aparelho (22/12
     para essa camada;
   - HUD de loja, habilidades e niveis dentro do dialogo (o motor ja tem as regras);
   - botao do MOBA no menu mobile e sincronizacao em rede.
+
+## 7. Atualização de 25/12/2026
+
+- **Mapa 288×288 tiles** (2.304×2.304 unidades de mundo), o dobro do 72×72 original:
+  base azul em (14, 14) e vermelha em (274, 274); torres em 42% / 30% / 18% da rota e
+  inibidor em 10%; acampamentos em (80, 148) / (148, 80) e espelhos; covis em (84, 192),
+  (120, 68), (124, 168) e espelhos; paredes em blobs de (108, 192) e (76, 116). O
+  tamanho maior foi necessário para caber os alcances reais das armas 2D (torre T3 =
+  62,5 tiles).
+- **Alcances, velocidades e tiros reais:** novo `game/moba/MobaRanges.java` com o
+  alcance da arma principal de cada unidade (valor 2D / 8, em tiles), o alcance das
+  torres (240/260/500 → 30 / 32,5 / 62,5 tiles), a velocidade de movimento e a
+  velocidade dos projéteis. `MobaMatch`, `MobaRoster` e `MobaShots` passaram a ler
+  `MobaRanges.of(unit)`, `tower(tier)`, `shotSpeed` e `moveSpeed` no lugar de valores
+  fixos por papel (os alcances por papel das seções 3 e 4 não valem mais).
+- **Formação e desvio:** as ondas viajam em fila única pela linha central da rota e só
+  abrem em linha ao parar para lutar — 3 melee e 3 ranged lado a lado (slots de 1,8
+  tile), cerco e super no centro; aliados enfileiram atrás em vez de se empurrar; o
+  desvio lateral tem lado comprometido por 0,6 s (sem flip-flop) e, no encontro
+  frontal, cada time passa pela sua esquerda.
+- **Selva com alcance real:** acampamentos e monstros não curam nem resetam enquanto
+  continuam levando dano (4 s sem dano). Antes, um tiro dado de fora do alcance do
+  bando era anulado pelo reset de aggro e o jungler ficava parado atirando num alvo
+  que voltava a 100% de vida.
+- **Projéteis:** `MobaShots` preenche `tx`/`ty` do projétil (antes ficavam em 0,0 e
+  todo tiro apontava para a origem do mapa) e usa a velocidade real do projétil 2D.
+- **Animação:** pose de passada por tipo em `MobaSceneRenderer.animate` (mech, legs,
+  tank, crawl, hover), inclinação na curva, respiro parado e poeira nos pés — detalhes
+  em [REQUISITOS_CENA_MOBA_3D.md](REQUISITOS_CENA_MOBA_3D.md) (R4).
+- **Testes:** `MobaRenderMathTest` ganhou os testes de pose/curva; `MobaMatchTest`,
+  `MobaLaneGeometryTest` e `MobaRuntimeTest` seguem cobrindo regras e geometria com o
+  mapa novo.

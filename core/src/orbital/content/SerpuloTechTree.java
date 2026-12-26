@@ -18,6 +18,7 @@ public class SerpuloTechTree{
                 node(junction, () -> {
                     node(router, () -> {
                         node(advancedLaunchPad, Seq.with(new SectorComplete(extractionOutpost)), () -> {
+                            node(exportMatrix);
                             node(landingPad, () -> {
                                 node(interplanetaryAccelerator, Seq.with(new SectorComplete(planetaryTerminal)), () -> {
 
@@ -212,7 +213,7 @@ public class SerpuloTechTree{
                                 node(differentialGenerator, () -> {
                                     node(thoriumReactor, Seq.with(new Research(Liquids.cryofluid), new OnSector(nuclearComplex)), () -> {
                                         node(impactReactor, () -> {
-
+                                            node(petronioRefinery);
                                         });
 
                                         node(rtgGenerator, () -> {

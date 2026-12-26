@@ -35,6 +35,8 @@ public class DesktopInput extends InputHandler{
     public Cursor cursorType = SystemCursor.arrow;
     /** Position where the player started dragging a line. */
     public int selectX = -1, selectY = -1, schemX = -1, schemY = -1;
+    /** Preview anchored by a click/tap: it (and the floating menu) must not follow the mouse until confirmed or cancelled. */
+    public boolean previewAnchored;
     /** Last known line positions.*/
     public int lastLineX, lastLineY, schematicX, schematicY;
     /** Whether selecting mode is active. */
@@ -97,11 +99,6 @@ public class DesktopInput extends InputHandler{
         return Core.app != null && Core.app.isMobile();
     }
 
-    boolean showHint(){
-        return ui.hudfrag.shown() && Core.settings.getBool("hints") && selectPlans.isEmpty() && !player.dead()
-            && (player.unit().isBuilding() || (!isBuilding && !Core.settings.getBool("buildautopause")));
-    }
-
     @Override
     public void reset(){
         super.reset();
@@ -110,29 +107,93 @@ public class DesktopInput extends InputHandler{
     }
 
     @Override
-    public void buildUI(Group group){
-        //building hints
-        group.fill(t -> {
-            t.color.a = 0f;
-            t.visible(() -> (t.color.a = Mathf.lerpDelta(t.color.a, Mathf.num(showHint()), 0.15f)) > 0.001f);
-            t.bottom();
-            t.table(Styles.black6, b -> {
-                StringBuilder str = new StringBuilder();
-                b.defaults().left();
-                b.label(() -> {
-                    if(!showHint()) return str;
-                    str.setLength(0);
-                    if(!isBuilding && !Core.settings.getBool("buildautopause") && !player.unit().isBuilding()){
-                        str.append(Core.bundle.format("enablebuilding", Binding.pauseBuilding.value.key.toString()));
-                    }else if(player.unit().isBuilding()){
-                        str.append(Core.bundle.format(isBuilding ? "pausebuilding" : "resumebuilding", Binding.pauseBuilding.value.key.toString()))
-                            .append("\n").append(Core.bundle.format("cancelbuilding", Binding.clearBuilding.value.key.toString()));
-                    }
-                    return str;
-                }).style(Styles.outlineLabel);
-            }).margin(10f);
-        });
+    public BuildPlan placementAnchorPlan(){
+        //a previewed construction (touchscreen tap on the ground) anchors the floating menu first
+        if(!linePlans.isEmpty() && !linePlans.peek().breaking) return linePlans.peek();
+        return splan;
+    }
 
+    /** Unmarks the preview: clears the armed block, the selected plans and the plan grabbed by the mouse. */
+    @Override
+    public void cancelPlacement(){
+        placementMoveArmed = false;
+        block = null;
+        mode = none;
+        selectPlans.clear();
+        linePlans.clear();
+        splan = null;
+        previewAnchored = false;
+        selectX = selectY = -1;
+    }
+
+    /** Shifts the previewed construction by whole tiles; the grabbed plan and schematics already follow the mouse. */
+    @Override
+    public void shiftPlacement(int dx, int dy){
+        if(linePlans.isEmpty()) return;
+        for(BuildPlan plan : linePlans){
+            plan.x += dx;
+            plan.y += dy;
+        }
+        if(selectX != -1){
+            selectX += dx;
+            selectY += dy;
+            lastLineX = selectX;
+            lastLineY = selectY;
+        }
+    }
+
+    /** @return whether there is a previewed construction the floating menu's CONSTRUIR button can send. */
+    @Override
+    public boolean canConfirmPlacement(){
+        return block != null && !linePlans.isEmpty();
+    }
+
+    /**
+     * Sends the previewed construction (left by a tap on the ground) to the unit. On the desktop
+     * mouse this is what releasing the button does; on a touchscreen the floating menu's
+     * CONSTRUIR button calls it, so a tap on the map never builds straight away.
+     */
+    @Override
+    public void confirmPlacement(){
+        if(block == null || linePlans.isEmpty()) return;
+
+        if(linePlans.size == 1 && isTransportLineBlock(block) && !player.dead()){
+            //single transport tile: offer destinations before building; a drag keeps vanilla line placement
+            BuildPlan start = linePlans.first().copy();
+            boolean[] chosen = {false};
+            var dialog = new TransportDestinationDialog(start.x, start.y, block, dest -> {
+                chosen[0] = true;
+                if(dest == null){
+                    pendingTransportStart = start;
+                }else{
+                    flushPlans(transportLinePlans(start, dest.tileX(), dest.tileY(), dest.block.size));
+                }
+            });
+            dialog.hidden(() -> {
+                if(!chosen[0]) flushPlans(Seq.with(start));
+            });
+            dialog.show();
+        }else{
+            flushPlans(linePlans);
+        }
+
+        linePlans.clear();
+        previewAnchored = false;
+        selectX = selectY = -1;
+        mode = none;
+        Events.fire(new LineConfirmEvent());
+    }
+
+    @Override
+    public void rotatePlacement(){
+        rotation = Mathf.mod(rotation + 1, 4);
+        if(splan != null && splan.block != null){
+            splan.rotation = splan.block.planRotation(Mathf.mod(splan.rotation + 1, 4));
+        }else if(mode == placing && block != null){
+            updateLine(selectX, selectY);
+        }else if(!selectPlans.isEmpty()){
+            rotatePlans(selectPlans, 1);
+        }
     }
 
     @Override
@@ -652,7 +713,9 @@ public class DesktopInput extends InputHandler{
             }
         }
 
-        if(isPlacing() && mode == placing && (cursorX != lastLineX || cursorY != lastLineY || Core.input.keyTap(Binding.diagonalPlacement) || Core.input.keyRelease(Binding.diagonalPlacement))){
+        //while the pointer rests over the floating menu the preview must not stretch toward the button
+        if(isPlacing() && mode == placing && !previewAnchored && !(touchscreen() && Core.scene.hasMouse(Core.input.mouseX(), Core.input.mouseY()))
+            && (cursorX != lastLineX || cursorY != lastLineY || Core.input.keyTap(Binding.diagonalPlacement) || Core.input.keyRelease(Binding.diagonalPlacement))){
             updateLine(selectX, selectY);
             lastLineX = cursorX;
             lastLineY = cursorY;
@@ -671,7 +734,8 @@ public class DesktopInput extends InputHandler{
             }
         }
 
-        if(Core.input.keyTap(Binding.select) && !Core.scene.hasMouse()){
+        //on a touchscreen there is no hover, so hasMouse() alone misses presses on UI (the floating menu included)
+        if(Core.input.keyTap(Binding.select) && !Core.scene.hasMouse() && !(touchscreen() && Core.scene.hasMouse(Core.input.mouseX(), Core.input.mouseY()))){
             tappedOne = false;
             //8x8: clicking a dropped module installs it and consumes the click, so the unit
             //never shoots or mines underneath the pickup.
@@ -694,6 +758,7 @@ public class DesktopInput extends InputHandler{
                 mode = none;
                 movedPlan = true;
             }else if(isPlacing()){
+                previewAnchored = false;
                 selectX = cursorX;
                 selectY = cursorY;
                 lastLineX = cursorX;
@@ -762,36 +827,33 @@ public class DesktopInput extends InputHandler{
 
         if(Core.input.keyRelease(Binding.breakBlock) || Core.input.keyRelease(Binding.select)){
 
-            if(mode == placing && block != null){ //touch up while placing, place everything in selection
+            boolean overUi = Core.scene.hasMouse() || (touchscreen() && Core.scene.hasMouse(Core.input.mouseX(), Core.input.mouseY()));
+            //a construction previewed on a touchscreen tap survives taps on the floating menu
+            boolean keepPending = touchscreen() && mode == placing && block != null && !linePlans.isEmpty();
+            if(keepPending) previewAnchored = true;
+
+            //a release over a UI button (the floating placement menu included) must not place underneath it
+            if(mode == placing && block != null && !overUi){ //touch up while placing
                 if(input.keyDown(Binding.boost)){
                     flushPlansReverse(linePlans);
-                }else if(linePlans.size == 1 && isTransportLineBlock(block) && !player.dead()){
-                    //single transport tile: offer destinations before building; a drag keeps vanilla line placement
-                    BuildPlan start = linePlans.first().copy();
-                    boolean[] chosen = {false};
-                    var dialog = new TransportDestinationDialog(start.x, start.y, block, dest -> {
-                        chosen[0] = true;
-                        if(dest == null){
-                            pendingTransportStart = start;
-                        }else{
-                            flushPlans(transportLinePlans(start, dest.tileX(), dest.tileY(), dest.block.size));
-                        }
-                    });
-                    dialog.hidden(() -> {
-                        if(!chosen[0]) flushPlans(Seq.with(start));
-                    });
-                    dialog.show();
+                    linePlans.clear();
+                    Events.fire(new LineConfirmEvent());
+                    keepPending = false;
+                }else if(touchscreen()){
+                    //on touch the tap only previews the construction beside the floating menu; its
+                    //CONSTRUIR button sends the plans to the unit (see confirmPlacement)
                 }else{
-                    flushPlans(linePlans);
+                    confirmPlacement();
+                    keepPending = false;
                 }
-
-                linePlans.clear();
-                Events.fire(new LineConfirmEvent());
-            }else if(mode == breaking){ //touch up while breaking, break everything in selection
+            }else if(mode == breaking && !overUi){ //touch up while breaking, break everything in selection
                 removeSelection(selectX, selectY, cursorX, cursorY, maxLength);
             }
-            selectX = -1;
-            selectY = -1;
+
+            if(!keepPending){
+                selectX = -1;
+                selectY = -1;
+            }
 
             tryDropItems(selected == null ? null : selected.build, Core.input.mouseWorld().x, Core.input.mouseWorld().y);
 
@@ -811,7 +873,9 @@ public class DesktopInput extends InputHandler{
                 splan = null;
             }
 
-            mode = none;
+            if(!keepPending){
+                mode = none;
+            }
         }
 
 

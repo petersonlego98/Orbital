@@ -3,6 +3,7 @@ package orbital.world.blocks.distribution;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import orbital.annotations.Annotations.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -32,7 +33,7 @@ public class StackRouter extends DuctRouter{
             if(!unloading && current != null && items.total() >= itemCapacity){
                 if(progress < cap){
                     //when items are full, begin offload timer
-                    progress += eff;
+                    progress += eff * BuildingLevels.speedMultiplier(level);
                 }
 
                 if(progress >= cap){

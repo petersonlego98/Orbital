@@ -1120,3 +1120,37 @@ projeto foi mantida e os testes do outro lado ajustados com comentário:
   pilotada (`liquidJetWaitsForThePilotWhileTheSupportHalfRuns`,
   `supportModulesDefaultToAutoTargetLikeTheirBlocks`,
   `turretModulesAimLikeTheirBlock`), mantendo a verificação da máquina de rotação/mira.
+
+---
+
+## 9. Atualização de 25/12/2026
+
+- **Catálogo de construções com botão CONSTRUIR** (`BuildCatalogDialog`): tocar num
+  card só seleciona (moldura accent) e mostra a barra de prévia com custo + botão
+  **CONSTRUIR**; só o botão arma o bloco e fecha o catálogo. O botão de info do
+  cabeçalho saiu: o info da construção abre pelo card (`ConstructionInfoDialog.showBlock`)
+  e Voltar retorna ao catálogo.
+- **Menu flutuante de posicionamento** (`InputHandler` / `DesktopInput` / `MobileInput`):
+  CANC / MOVER / GIRAR / CONSTRUIR junto à prévia. No toque (touchscreen) tocar o chão
+  deixa os planos pendentes e CONSTRUIR confirma; segurar MOVER arrasta os planos no
+  mapa. No mouse o release continua confirmando. O painel de dicas de construção do
+  desktop (`DesktopInput.showHint`) foi removido.
+- **Pesquisa e evolução:** `ResearchDialog` alterna entre **Módulos** e **Evolução** no
+  topo; a lista/detalhe de evolução (`BuildingEvolutionDialog.embed`) e as
+  **Informações das construções** (`ConstructionInfoDialog`) são hospedadas na tela de
+  pesquisa, com faixa das evoluções em andamento (`building.level.evolving.none` quando
+  vazia).
+- **Ordens automáticas** (`UnitOrders`): **ataque automático** (a unidade persegue o
+  inimigo mais próximo; sem inimigo, fica armada esperando), **defesa automática**
+  ampliada para cascos de cura ou com arma montada (`isDefender`) e **alerta de dano**
+  (`reportAllyDamage` em `UnitDamageEvent` / `BuildDamageEvent`) para os defensores
+  irem atrás de quem atacou. Ataque e defesa se excluem.
+- **Novos blocos e logística:** Duto de Surge (50 itens/s, criofluido, aceita qualquer
+  lado, sobre escória), Refinaria de Petrônio (10 petrônio → minérios; escória + todos
+  os líquidos/gases; sobre lago de escória e gás da estrela), carga de unidade
+  (`UnitCargoLoader` / `UnitCargoUnloadPoint`) de volta ao catálogo, Terminal
+  intersetorial e Matriz de exportação; carga escolhida nas launch pads
+  (`LaunchCargoDialog`).
+- **Testes:** `PlacementMenuTest` (5), `BuildCatalogConfirmTest` (2),
+  `DesktopHintsRemovedTest` (2), `UnitOrdersAutomationTest`, `BuildingPopupPlacementTest`
+  (4), `LaunchPadCargoTest` (5).

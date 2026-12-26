@@ -343,9 +343,11 @@ public class MobileInput extends InputHandler implements GestureListener{
 
                         if(other == null){
                             player.unit().addBuild(copy);
+                            sharePlanWithBuilders(copy);
                         }else if(!other.breaking && other.x == plan.x && other.y == plan.y && other.block.size == plan.block.size){
                             player.unit().plans().remove(other);
                             player.unit().addBuild(copy);
+                            sharePlanWithBuilders(copy);
                         }
                     }
 
@@ -360,6 +362,8 @@ public class MobileInput extends InputHandler implements GestureListener{
         removals.addAll(selectPlans.select(r -> !r.breaking));
         selectPlans.clear();
         selecting = false;
+        placementMoveArmed = false;
+        lastPlaced = null;
         pendingTransportStart = null;
     }
 
@@ -399,6 +403,8 @@ public class MobileInput extends InputHandler implements GestureListener{
             player.unit().clearBuilding();
         }
         selectPlans.clear();
+        placementMoveArmed = false;
+        lastPlaced = null;
         pendingTransportStart = null;
         mode = none;
         block = null;
@@ -410,10 +416,39 @@ public class MobileInput extends InputHandler implements GestureListener{
     }
 
     @Override
+    public void rotatePlacement(){
+        if(block != null && block.rotate) rotation = Mathf.mod(rotation + 1, 4);
+        if(!selectPlans.isEmpty()){
+            rotatePlans(selectPlans, 1);
+            if(placementAnchorPlan() != null) rotation = placementAnchorPlan().rotation;
+        }
+    }
+
+    @Override
+    public BuildPlan placementAnchorPlan(){
+        return lastPlaced != null && !lastPlaced.breaking && selectPlans.contains(lastPlaced) ? lastPlaced : null;
+    }
+
+    /** @return whether there are queued plans the floating menu's CONSTRUIR button can send to the unit. */
+    @Override
+    public boolean canConfirmPlacement(){
+        return !player.dead() && !selectPlans.isEmpty();
+    }
+
+    /** Confirms the queued plans (same as the check button of the placement UI). */
+    @Override
+    public void confirmPlacement(){
+        if(!player.dead() && !selectPlans.isEmpty()){
+            confirmSelectedPlans();
+        }
+    }
+
+    @Override
     public void deselectAndBuild(){
         if(player.dead()) return;
 
         //drop the armed block without cancelling the queued plans, then go build the nearest one
+        placementMoveArmed = false;
         block = null;
         mode = none;
         buildNearestPlan();
@@ -928,6 +963,8 @@ public class MobileInput extends InputHandler implements GestureListener{
 
         if(state.isMenu()){
             selectPlans.clear();
+            placementMoveArmed = false;
+            lastPlaced = null;
             removals.clear();
             mode = none;
             manualShooting = false;
@@ -938,6 +975,8 @@ public class MobileInput extends InputHandler implements GestureListener{
     @Override
     public void reset(){
         super.reset();
+        placementMoveArmed = false;
+        lastPlaced = null;
         manualShooting = down = false;
         analogActive = false;
         analogVector.setZero();
@@ -1151,7 +1190,7 @@ public class MobileInput extends InputHandler implements GestureListener{
 
         //8x8: dragging is a camera gesture only - no plans to shift, and no change to the
         //unit's position. In the other modes a plan under the finger is dragged instead.
-        if(selecting && !BattleRoyaleMode.active()){ //pan all plans
+        if((selecting || (placementMoveArmed && placementMovable())) && !placementMoveDragged && !BattleRoyaleMode.active()){ //pan all plans
             shiftDeltaX += deltaX;
             shiftDeltaY += deltaY;
 

@@ -136,6 +136,22 @@ public class SectorInfo{
         return item == null ? 0 : oreValues.get(item, 0);
     }
 
+    /**
+     * Moves the cargo that was waiting in this sector (sent before it had a base) into {@code core},
+     * capped by the core capacity. Used when a sector is played for the first time.
+     */
+    public void deliverWaitingCargo(CoreBuild core){
+        if(core == null || items.total <= 0) return;
+
+        for(Item item : content.items()){
+            int amount = items.get(item);
+            if(amount <= 0) continue;
+            int added = Math.min(amount, core.storageCapacity - core.items.get(item.id));
+            if(added > 0) core.items.add(item, added);
+        }
+        items.clear();
+    }
+
     /** Updates export statistics. */
     public void handleItemExport(ItemStack stack){
         handleItemExport(stack.item, stack.amount);

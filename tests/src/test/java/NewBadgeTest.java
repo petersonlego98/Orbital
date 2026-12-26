@@ -74,11 +74,19 @@ public class NewBadgeTest{
     @Test
     void constructionInfoMenuOpensFromTheCatalogHeader() throws Exception{
         String catalog = read(source("core/src/orbital/ui/dialogs/BuildCatalogDialog.java"));
-        assertTrue(catalog.contains(".name(\"construction-info\")"), "the catalogue header needs the info button");
-        assertTrue(catalog.contains("openConstructionInfo"), "the info button must open the construction info menu");
+        assertTrue(!catalog.contains(".name(\"construction-info\")"),
+            "the construction info menu button moved out of the catalogue header");
 
         assertTrue(catalog.contains("openConstructionInfo(block)"), "each card needs its own info button");
         assertTrue(catalog.contains("mobile ? 132f : 124f"), "cards grew so the info button fits");
+
+        String research = read(source("core/src/orbital/ui/dialogs/ResearchDialog.java"));
+        assertTrue(!research.contains("research.constructions.title"), "the Construções menu must leave the research screen");
+        assertTrue(research.contains("research.modules.title"), "the Módulos title is a toggle button in the same menu");
+        assertTrue(research.contains("building.level.evolution"), "the research menu hosts the Evolução das construções button");
+        assertTrue(research.contains("setEvolutionMode"), "tapping the title buttons alternates the shown menu");
+        assertTrue(research.contains("evo.renderList("), "the evolution toggle shows the construction evolution list");
+        assertTrue(research.contains("evo.renderDetail("), "clicking a construction opens its evolution detail inside the research menu");
 
         String info = read(source("core/src/orbital/ui/dialogs/ConstructionInfoDialog.java"));
         assertTrue(info.contains("showBlock(Block block)"), "a card's info button must open the detail directly");
@@ -86,6 +94,7 @@ public class NewBadgeTest{
         assertTrue(info.contains("buildDetail()"), "clicking a construction must open its detail");
         assertTrue(info.contains("buildInfo(infoBox, selected"), "the detail must reuse the in-game block info panel");
         assertTrue(info.contains("control.input.block = selected"), "placing from the detail must arm the block");
+        assertTrue(info.contains("onBack.run()"), "Voltar from a card's detail returns to the build menu");
     }
 
     @Test

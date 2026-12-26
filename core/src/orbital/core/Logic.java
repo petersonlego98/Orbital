@@ -298,6 +298,12 @@ public class Logic implements ApplicationListener{
             }
         }
 
+        //cargo sent ahead to a sector without a base waits in its info until the first landing
+        if(state.isCampaign() && state.rules.sector != null && state.rules.sector.info.items.total > 0){
+            state.rules.sector.info.deliverWaitingCargo(state.rules.defaultTeam.core());
+            state.rules.sector.saveInfo();
+        }
+
         //heal all cores on game start
         for(TeamData team : state.teams.getActive()){
             for(var entity : team.cores){

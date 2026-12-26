@@ -247,7 +247,12 @@ class UnitCommandPanel extends TechUI.Panel{
     private void allyKeys(Seq<TechUI.Key> keys){
         if(canTake()) keys.add(key(Icon.play, "tablet.ship.take", UnitCommandTablet::takeShip).id("unit-take"));
         keys.add(mapKey(Icon.move, MapOrder.move).id("testfeatures-move-compact"));
-        if(unit.type.canAttack) keys.add(mapKey(Icon.commandAttack, MapOrder.attack).id("unit-attack"));
+        if(UnitOrders.isDefender(unit)){
+            keys.add(key(Icon.commandAttack, "tablet.order.attack", () -> {
+                TestFeaturesMoveControl.cancelCommand();
+                UnitOrders.attackOrder(ids);
+            }).active(() -> UnitOrders.attacking(ids)).text(UnitOrders::attackLabel).id("unit-attack"));
+        }
         keys.add(mapKey(Icon.refresh, MapOrder.patrol).id("unit-patrol"));
         keys.add(key(Icon.players, "tablet.order.follow", () -> {
             TestFeaturesMoveControl.cancelCommand();

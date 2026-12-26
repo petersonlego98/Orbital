@@ -32,7 +32,7 @@ class ExpeditionAtlasTest{
         }
     }
 
-    @Test void everyVisibleBodyHasASectorWithCoreAndOre(){
+    @Test void everyStarHasAStationSectorWithCore(){
         var previous = state.rules;
         try{
             for(Planet body : content.planets()){
@@ -44,9 +44,16 @@ class ExpeditionAtlasTest{
                 int size = body.generator.getSectorSize(s);
                 world.loadGenerator(size, size, tiles -> body.generator.generate(tiles, s, new WorldParams()));
                 assertNotNull(world.tile(size / 2, size / 2).build, body.name);
+                //a star is a station deck over a plasma sea: no ore islands, only the deck floor
                 Set<Block> ores = new HashSet<>();
-                for(Tile tile : world.tiles) if(tile.overlay().itemDrop != null) ores.add(tile.overlay());
-                assertEquals(5, ores.size(), body.name);
+                boolean deck = false;
+                for(Tile tile : world.tiles){
+                    if(tile.overlay().itemDrop != null) ores.add(tile.overlay());
+                    if(tile.floor() == Blocks.metalFloor || tile.floor() == Blocks.metalFloor2 || tile.floor() == Blocks.metalFloor3
+                        || tile.floor() == Blocks.metalFloor4 || tile.floor() == Blocks.metalFloor5) deck = true;
+                }
+                assertTrue(ores.isEmpty(), "estrela nao tem ilhas de minerio: " + body.name);
+                assertTrue(deck, "deck da estacao: " + body.name);
             }
         }finally{
             state.rules = previous;

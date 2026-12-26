@@ -1,5 +1,6 @@
 package orbital.world.blocks.distribution;
 
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -32,7 +33,7 @@ public class DuctBridge extends DirectionBridge{
             if(link != null){
                 link.occupied[rotation % 4] = this;
                 if(items.any() && link.items.total() < link.block.itemCapacity){
-                    progress += edelta();
+                    progress += edelta() * BuildingLevels.speedMultiplier(level);
                     while(progress > speed){
                         Item next = items.take();
                         if(next != null && link.items.total() < link.block.itemCapacity){

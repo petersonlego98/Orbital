@@ -60,7 +60,8 @@ public class UnitCargoUnloadPoint extends Block{
         public void updateTile(){
             super.updateTile();
 
-            if(items.total() < itemCapacity){
+            //capacity follows the building level, so a higher level point holds more items
+            if(items.total() < scaledItemCapacity()){
                 staleTimer = 0f;
                 stale = false;
             }
@@ -68,14 +69,14 @@ public class UnitCargoUnloadPoint extends Block{
             if(dumpAccumulate()){
                 staleTimer = 0f;
                 stale = false;
-            }else if(items.total() >= itemCapacity && (staleTimer += Time.delta) >= staleTimeDuration){
+            }else if(items.total() >= scaledItemCapacity() && (staleTimer += Time.delta) >= staleTimeDuration){
                 stale = true;
             }
         }
 
         @Override
         public int acceptStack(Item item, int amount, Teamc source){
-            return Math.min(itemCapacity - items.total(), amount);
+            return Math.min(scaledItemCapacity() - items.total(), amount);
         }
 
         @Override

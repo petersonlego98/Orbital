@@ -183,6 +183,7 @@ public final class BuildingLevels{
                 case "range", "shootRange" -> block instanceof BaseTurret ? rangeMultiplier(level) : 1f;
                 case "drillSpeed" -> scalesDrillSpeed(block) ? speedMultiplier(level) : 1f;
                 case "productionTime" -> scalesCrafting(block) ? 1f / speedMultiplier(level) : 1f;
+                case "itemsMoved", "speed" -> block.category == Category.distribution ? speedMultiplier(level) : 1f;
                 default -> 1f;
             };
         };

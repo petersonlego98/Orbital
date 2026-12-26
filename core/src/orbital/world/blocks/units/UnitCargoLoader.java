@@ -106,7 +106,8 @@ public class UnitCargoLoader extends Block{
             readyness = Mathf.approachDelta(readyness, unit != null ? 1f : 0f, 1f / 60f);
 
             if(unit == null && Units.canCreate(team, unitType)){
-                buildProgress += edelta() / unitBuildTime;
+                //the building level speeds up the drone construction, like every other production block
+                buildProgress += edelta() * BuildingLevels.speedMultiplier(level) / unitBuildTime;
                 totalProgress += edelta();
 
                 if(buildProgress >= 1f){
@@ -134,7 +135,8 @@ public class UnitCargoLoader extends Block{
 
         @Override
         public boolean acceptItem(Building source, Item item){
-            return items.total() < itemCapacity;
+            //item capacity grows with the building level
+            return items.total() < scaledItemCapacity();
         }
 
         @Override

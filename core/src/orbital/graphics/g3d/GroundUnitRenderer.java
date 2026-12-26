@@ -23,6 +23,7 @@ import orbital.graphics.g3d.GroundUnits3D.*;
 public class GroundUnitRenderer{
     private static final int maxLegs = 8;
     private static final Color white = new Color(1f, 1f, 1f, 1f), black = new Color(0f, 0f, 0f, 1f);
+    private final Color tint = new Color(1f, 1f, 1f, 1f);
 
     private final Mat3D part = new Mat3D();
     private final Vec3 start = new Vec3(), end = new Vec3(), axis = new Vec3();
@@ -83,46 +84,80 @@ public class GroundUnitRenderer{
      * @param recoil backward kick, in sprite pixels, applied along each weapon's aim
      */
     public void draw(Camera3D cam, Unit unit, Mat3D transform, float aimYaw, float aimBlend, float recoil){
+        draw(cam, unit, transform, aimYaw, aimBlend, recoil, 0f, 0f);
+    }
+
+    /**
+     * Draws an articulated ground unit following the 2D procedural architecture of {@code UnitType.draw}:
+     * mirrored sine-driven mech legs, rolling treads with independent aiming turret on tanks, and
+     * alternating stepping/IK legs on spider walkers.
+     *
+     * @param walkPhase accumulated step phase in radians (proportional to distance walked)
+     * @param moving 0 stopped, 1 walking (smoothed)
+     */
+    public void draw(Camera3D cam, Unit unit, Mat3D transform, float aimYaw, float aimBlend, float recoil, float walkPhase, float moving){
         switch(unit.kind){
-            case "mech" -> drawMech(cam, unit, transform, aimYaw, aimBlend, recoil);
-            case "legs" -> drawLegs(cam, unit, transform, aimYaw, aimBlend, recoil);
-            case "tank" -> drawTank(cam, unit, transform, aimYaw, aimBlend, recoil);
+            case "mech" -> drawMech(cam, unit, transform, aimYaw, aimBlend, recoil, walkPhase, moving);
+            case "legs" -> drawLegs(cam, unit, transform, aimYaw, aimBlend, recoil, walkPhase, moving);
+            case "tank" -> drawTank(cam, unit, transform, aimYaw, aimBlend, recoil, walkPhase, moving);
             case "hover" -> drawHover(cam, unit, transform, aimYaw, aimBlend, recoil);
-            case "crawl" -> drawCrawl(cam, unit, transform);
+            case "crawl" -> drawCrawl(cam, unit, transform, walkPhase, moving);
             default -> drawHover(cam, unit, transform, aimYaw, aimBlend, recoil);
         }
     }
 
     // ---- kinds -------------------------------------------------------------------------------
 
-    private void drawMech(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil){
+    private void drawMech(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil, float walkPhase, float moving){
         float y = 0f;
+        float sin = Mathf.sin(walkPhase) * moving;
+        float absSin = Math.abs(sin);
         if(u.leg != null){
-            // drawMech: two mirrored legs under the base, both centred while standing
-            drawPart(cam, u.leg, transform, 0f, y, 0f, 0f, false);
-            drawPart(cam, u.leg, transform, 0f, y + height(u.leg) * 0.02f, 0f, 0f, true);
-            y += height(u.leg);
+            float legSize = u.leg.size();
+            float strideZ = legSize * 0.24f;
+            float liftY = height(u.leg) * 0.45f;
+            float sideX = u.base != null ? u.base.w * 0.16f : legSize * 0.14f;
+            //left leg (front when sin > 0) and right leg (opposite phase, mirrored)
+            drawMechLeg(cam, u.leg, transform, -sideX, y, -sin * strideZ, Math.max(0f, sin) * liftY, 1f + sin * 0.22f, sin < 0f ? 1f + sin * 0.28f : 1f, false);
+            drawMechLeg(cam, u.leg, transform, sideX, y + height(u.leg) * 0.02f, sin * strideZ, Math.max(0f, -sin) * liftY, 1f - sin * 0.22f, sin > 0f ? 1f - sin * 0.28f : 1f, true);
+            y += height(u.leg) + absSin * liftY * 0.25f;
         }
+        float bodySwayX = sin * (u.body != null ? u.body.w * 0.03f : 0f);
         if(u.base != null){
-            drawPart(cam, u.base, transform, 0f, y, 0f, 0f, false);
+            drawPart(cam, u.base, transform, bodySwayX * 0.5f, y, 0f, 0f, false);
             y += height(u.base);
         }
         if(u.body != null){
-            drawPart(cam, u.body, transform, 0f, y, 0f, 0f, false);
+            drawPart(cam, u.body, transform, bodySwayX, y, 0f, sin * 2.4f, false);
             y += height(u.body);
         }
         drawWeapons(cam, u, transform, y, aimYaw, aimBlend, recoil);
     }
 
-    private void drawTank(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil){
+    private void drawMechLeg(Camera3D cam, Part leg, Mat3D transform, float x, float y, float z, float lift, float zStretch, float shade, boolean flip){
+        float s = leg.size();
+        part.set(transform).translate(x, y + lift, z).scale(s * (flip ? -1f : 1f), s, s * zStretch);
+        tint.set(shade, shade, shade, 1f);
+        Models3D.unit(leg.model).render(cam, part, tint, 0f, white, 0f);
+    }
+
+    private void drawTank(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil, float walkPhase, float moving){
         float y = 0f;
         if(u.treads != null){
-            drawPart(cam, u.treads, transform, 0f, y, 0f, 0f, false);
+            //emulates the 18-frame rolling tread cycle with distance-linked vibration and subtle shading
+            int frame = (int)(Math.abs(walkPhase) * 2.86f) % 18;
+            float pulse = 0.90f + 0.10f * Mathf.sin(frame * (Mathf.pi * 2f / 18f)) * moving;
+            float jitterZ = Mathf.sin(walkPhase * 4f) * 0.35f * moving;
+            float s = u.treads.size();
+            part.set(transform).translate(0f, y, jitterZ).scale(s, s, s);
+            tint.set(pulse, pulse, pulse, 1f);
+            Models3D.unit(u.treads.model).render(cam, part, tint, 0f, white, 0f);
             y += height(u.treads);
         }
         if(u.body != null){
-            drawPart(cam, u.body, transform, 0f, y, 0f, 0f, false);
-            y += height(u.body);
+            float rumbleY = Math.abs(Mathf.sin(walkPhase * 3f)) * 0.2f * moving;
+            drawPart(cam, u.body, transform, 0f, y + rumbleY, 0f, 0f, false);
+            y += height(u.body) + rumbleY;
         }
         drawWeapons(cam, u, transform, y, aimYaw, aimBlend, recoil);
     }
@@ -136,17 +171,18 @@ public class GroundUnitRenderer{
         drawWeapons(cam, u, transform, y, aimYaw, aimBlend, recoil);
     }
 
-    private void drawCrawl(Camera3D cam, Unit u, Mat3D transform){
+    private void drawCrawl(Camera3D cam, Unit u, Mat3D transform, float walkPhase, float moving){
         int n = u.segments.size;
         float spacing = u.segmentSpacing * GroundUnits3D.spriteScale;
         for(int i = 0; i < n; i++){
-            // head (index 0) forward, the rest trailing behind; the chain is centred on the origin
+            // head (index 0) forward, the rest trailing behind with a travelling sine wave
             float z = (i - (n - 1) / 2f) * spacing;
-            drawPart(cam, u.segments.get(i), transform, 0f, 0f, z, 0f, false);
+            float wave = Mathf.sin(walkPhase - i * 0.85f) * moving;
+            drawPart(cam, u.segments.get(i), transform, wave * spacing * 0.16f, 0f, z, wave * 8f, false);
         }
     }
 
-    private void drawLegs(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil){
+    private void drawLegs(Camera3D cam, Unit u, Mat3D transform, float aimYaw, float aimBlend, float recoil, float walkPhase, float moving){
         poseLegs(u);
         float hFoot = u.foot != null ? height(u.foot) : 0f;
         float hLeg = u.leg != null ? height(u.leg) : 0f;
@@ -164,20 +200,23 @@ public class GroundUnitRenderer{
         float yWeapons = yBody + (u.body != null ? height(u.body) : 0f);
 
         int n = Math.min(u.legCount, maxLegs);
-        // drawLegs order: feet first, then legs/joints, then base joints and the base
+        float stride = Math.max(4f, u.legLength * GroundUnits3D.spriteScale * 0.34f);
+        float liftAmp = Math.max(2f, u.legLength * GroundUnits3D.spriteScale * 0.18f);
+
+        //apply alternating tripod/diagonal step cycle to each foot and knee joint
         for(int i = 0; i < n; i++){
-            if(u.foot != null) drawPart(cam, u.foot, transform, footX[i], yFoot, footZ[i], footYaw[i], false);
-        }
-        for(int i = 0; i < n; i++){
-            if(u.leg != null) drawBone(cam, u.leg, transform, anchorX[i], yLeg, anchorZ[i], jointX[i], jointZ[i]);
-        }
-        for(int i = 0; i < n; i++){
-            if(u.legBase != null) drawBone(cam, u.legBase, transform, baseStartX[i], yLegBase, baseStartZ[i], footX[i], footZ[i]);
-        }
-        for(int i = 0; i < n; i++){
-            if(u.joint != null) drawPart(cam, u.joint, transform, jointX[i], yJoint, jointZ[i], 0f, false);
-        }
-        for(int i = 0; i < n; i++){
+            float group = (i & 1) == 0 ? 0f : Mathf.pi;
+            float lp = walkPhase + group + (i / 2) * 0.35f;
+            float stepZ = Mathf.sin(lp) * stride * moving;
+            float lift = Math.max(0f, Mathf.cos(lp)) * liftAmp * moving;
+            footZ[i] += stepZ;
+            jointZ[i] += stepZ * 0.52f;
+            baseStartZ[i] += stepZ * 0.52f;
+
+            if(u.foot != null) drawPart(cam, u.foot, transform, footX[i], yFoot + lift, footZ[i], footYaw[i] + Mathf.sin(lp) * 8f * moving, false);
+            if(u.leg != null) drawBone(cam, u.leg, transform, anchorX[i], yLeg + lift * 0.45f, anchorZ[i], jointX[i], jointZ[i]);
+            if(u.legBase != null) drawBone(cam, u.legBase, transform, jointX[i], yLegBase + lift * 0.65f, jointZ[i], footX[i], footZ[i]);
+            if(u.joint != null) drawPart(cam, u.joint, transform, jointX[i], yJoint + lift * 0.65f, jointZ[i], 0f, false);
             if(u.jointBase != null) drawPart(cam, u.jointBase, transform, anchorX[i], yJointBase, anchorZ[i], 0f, false);
         }
         if(u.base != null) drawPart(cam, u.base, transform, 0f, yBase, 0f, 0f, false);

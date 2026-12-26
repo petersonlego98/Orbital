@@ -29,22 +29,37 @@ import static orbital.gen.Tex.*;
 /**
  * Construction information screen, built like the module menu: a category grid of cards first,
  * and clicking a card opens its detail (the in-game info panel plus its build cost).
- * Opened from the build catalogue header; placing from here arms the block and closes everything.
+ * Opened from a build card's info button; placing from here arms the block and closes everything.
  */
 public class ConstructionInfoDialog extends BaseDialog{
     private final @Nullable Runnable afterPick;
+    /** Runs when a direct detail view closes without placing, to return to the menu that opened it. */
+    private final @Nullable Runnable onBack;
     private float contentWidth;
     private ScrollPane.ScrollPaneStyle paneStyle;
     private @Nullable Block selected;
+    /** True after showBlock(): the detail was opened straight from a build card, with no list behind it. */
+    private boolean direct;
+    /** True while placing from the detail, so closing it must not return to the previous menu. */
+    private boolean suppressBack;
 
     public ConstructionInfoDialog(){
-        this(null);
+        this(null, null);
     }
 
     /** @param afterPick run after a construction is armed from the detail, e.g. to close the catalogue behind this dialog. */
     public ConstructionInfoDialog(@Nullable Runnable afterPick){
+        this(afterPick, null);
+    }
+
+    /**
+     * @param afterPick run after a construction is armed from the detail, e.g. to close the catalogue behind this dialog.
+     * @param onBack run when a detail opened by showBlock() is left with Voltar or closed without placing.
+     */
+    public ConstructionInfoDialog(@Nullable Runnable afterPick, @Nullable Runnable onBack){
         super("@building.info.title");
         this.afterPick = afterPick;
+        this.onBack = onBack;
         //reading the data does not pause the game, like the evolution screen
         shouldPause = false;
 
@@ -56,11 +71,36 @@ public class ConstructionInfoDialog extends BaseDialog{
 
         addCloseListener();
         onResize(this::rebuild);
+        //closing the dialog (X or hardware back) after a card's detail returns to the menu that opened it
+        hidden(() -> {
+            if(direct && !suppressBack && onBack != null){
+                direct = false;
+                onBack.run();
+            }
+        });
+    }
+
+    /** Returns to the construction list, dropping any open detail. */
+    public void reset(){
+        selected = null;
+        direct = false;
+        suppressBack = false;
+    }
+
+    /** Voltar: drops the detail, or returns to the opening menu when there is no list behind it. */
+    public void back(){
+        if(direct){
+            //the hidden listener runs onBack
+            hide();
+            return;
+        }
+        selected = null;
+        rebuild();
     }
 
     @Override
     public Dialog show(){
-        selected = null;
+        reset();
         rebuild();
         return super.show();
     }
@@ -68,6 +108,8 @@ public class ConstructionInfoDialog extends BaseDialog{
     /** Opens the detail view directly for one construction, as if its card had been clicked. */
     public void showBlock(Block block){
         selected = block;
+        direct = true;
+        suppressBack = false;
         rebuild();
         super.show();
     }
@@ -87,7 +129,6 @@ public class ConstructionInfoDialog extends BaseDialog{
     private void buildList(){
         cont.pane(paneStyle, pane -> {
             pane.top().left();
-            float u = DesktopLayout.scale();
             Table header = new Table();
             header.left();
             header.add("@building.info.title").style(Styles.outlineLabel).color(ResearchDialog.cyan).left();
@@ -97,35 +138,42 @@ public class ConstructionInfoDialog extends BaseDialog{
                 .get().resizeImage(closeSize * 0.62f);
             pane.add(header).width(contentWidth).padBottom(DesktopLayout.s(8f)).row();
 
-            int columns = gridColumns();
-            float pad = DesktopLayout.s(5f);
-            float cardWidth = contentWidth / columns - pad * 2f;
-            float cardHeight = DesktopLayout.active() ? DesktopLayout.s(154f) : 162f;
-
-            for(Category cat : Category.all){
-                Seq<Block> blocks = content.blocks().select(b -> b.category == cat && BuildCatalogDialog.isBuildable(b));
-                if(blocks.isEmpty()) continue;
-
-                Table catHeader = new Table(ResearchDialog.framed(
-                    TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cyan), ResearchDialog.cyan));
-                catHeader.margin(DesktopLayout.s(6f));
-                catHeader.add(Core.bundle.get("category." + cat.name(), cat.name()))
-                    .style(Styles.outlineLabel).color(ResearchDialog.cyan).center();
-                pane.add(catHeader).width(contentWidth).height(DesktopLayout.s(42f))
-                    .padTop(DesktopLayout.s(10f)).padBottom(DesktopLayout.s(6f)).row();
-
-                Table grid = new Table();
-                grid.left();
-                int index = 0;
-                for(Block block : blocks){
-                    grid.add(blockCard(block)).size(cardWidth, cardHeight).pad(pad).left();
-                    if(++index % columns == 0) grid.row();
-                }
-                if(index % columns != 0) grid.row();
-                pane.add(grid).width(contentWidth).left().row();
-            }
-            DesktopLayout.scaleLabels(pane, u);
+            renderList(pane, contentWidth);
         }).grow().with(pane -> pane.setScrollingDisabled(true, false));
+    }
+
+    /** Adds the category cards to the list pane. */
+    private void renderList(Table pane, float width){
+        contentWidth = width;
+        float u = DesktopLayout.scale();
+        int columns = gridColumns();
+        float pad = DesktopLayout.s(5f);
+        float cardWidth = contentWidth / columns - pad * 2f;
+        float cardHeight = DesktopLayout.active() ? DesktopLayout.s(154f) : 162f;
+
+        for(Category cat : Category.all){
+            Seq<Block> blocks = content.blocks().select(b -> b.category == cat && BuildCatalogDialog.isBuildable(b));
+            if(blocks.isEmpty()) continue;
+
+            Table catHeader = new Table(ResearchDialog.framed(
+                TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.cyan), ResearchDialog.cyan));
+            catHeader.margin(DesktopLayout.s(6f));
+            catHeader.add(Core.bundle.get("category." + cat.name(), cat.name()))
+                .style(Styles.outlineLabel).color(ResearchDialog.cyan).center();
+            pane.add(catHeader).width(contentWidth).height(DesktopLayout.s(42f))
+                .padTop(DesktopLayout.s(10f)).padBottom(DesktopLayout.s(6f)).row();
+
+            Table grid = new Table();
+            grid.left();
+            int index = 0;
+            for(Block block : blocks){
+                grid.add(blockCard(block)).size(cardWidth, cardHeight).pad(pad).left();
+                if(++index % columns == 0) grid.row();
+            }
+            if(index % columns != 0) grid.row();
+            pane.add(grid).width(contentWidth).left().row();
+        }
+        DesktopLayout.scaleLabels(pane, u);
     }
 
     private int gridColumns(){
@@ -216,25 +264,28 @@ public class ConstructionInfoDialog extends BaseDialog{
 
     /** Replaces the list with the construction detail view. */
     private void buildDetail(){
+        renderDetail(cont);
+    }
+
+    /** Adds the detail view (bar, information and build action) to the container. */
+    private void renderDetail(Table target){
+        contentWidth = ResearchLayout.contentWidth();
         float u = DesktopLayout.scale();
         float barPad = DesktopLayout.s(6f);
         float barButtonWidth = DesktopLayout.active() ? DesktopLayout.s(170f) : 0f;
         Table bar = new Table();
         bar.left();
-        bar.button("@research.detail.back", Icon.left, () -> {
-            selected = null;
-            rebuild();
-        }).left().pad(barPad).height(DesktopLayout.s(48f)).minWidth(barButtonWidth);
+        bar.button("@research.detail.back", Icon.left, this::back).left().pad(barPad).height(DesktopLayout.s(48f)).minWidth(barButtonWidth);
         bar.add().growX();
         bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(barPad).height(DesktopLayout.s(48f))
             .minWidth(barButtonWidth);
         DesktopLayout.scaleLabels(bar, u);
-        cont.add(bar).growX().row();
+        target.add(bar).growX().row();
 
         if(DesktopLayout.active()){
             float sideWidth = Mathf.clamp(contentWidth * 0.33f, 430f, 560f);
             float infoWidth = contentWidth - sideWidth - DesktopLayout.s(26f);
-            cont.table(body -> {
+            target.table(body -> {
                 body.top().left();
                 body.pane(paneStyle, pane -> {
                     pane.top().left();
@@ -251,7 +302,7 @@ public class ConstructionInfoDialog extends BaseDialog{
                 }).width(sideWidth).growY().with(pane -> pane.setScrollingDisabled(true, false));
             }).grow().pad(DesktopLayout.s(4f)).row();
         }else{
-            cont.pane(paneStyle, pane -> {
+            target.pane(paneStyle, pane -> {
                 pane.top().left();
                 pane.margin(DesktopLayout.s(8f));
                 pane.add(headCard()).width(contentWidth).row();
@@ -261,7 +312,7 @@ public class ConstructionInfoDialog extends BaseDialog{
             Table footer = new Table();
             footer.margin(DesktopLayout.s(4f));
             footer.add(actionCard(contentWidth)).growX();
-            cont.add(footer).growX();
+            target.add(footer).growX();
         }
     }
 
@@ -326,6 +377,7 @@ public class ConstructionInfoDialog extends BaseDialog{
             if(!CampaignConstruction.selectable(selected)) return;
             control.input.block = selected;
             ConstructionCost.warnAttempt(selected);
+            suppressBack = true;
             hide();
             if(afterPick != null) afterPick.run();
         }).disabled(b -> !CampaignConstruction.selectable(selected)).growX().height(DesktopLayout.s(56f))

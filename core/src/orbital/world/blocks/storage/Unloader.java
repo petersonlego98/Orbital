@@ -10,6 +10,7 @@ import arc.util.pooling.*;
 import arc.util.pooling.Pool.*;
 import orbital.annotations.Annotations.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -163,7 +164,7 @@ public class Unloader extends Block{
 
         @Override
         public void updateTile(){
-            if(((unloadTimer += delta()) < speed) || (possibleBlocks.size < 2)) return;
+            if(((unloadTimer += delta() * BuildingLevels.speedMultiplier(level)) < speed) || (possibleBlocks.size < 2)) return;
             Item item = null;
 
             if(sortItem != null){

@@ -2,6 +2,7 @@ package orbital.world.blocks.distribution;
 
 import arc.util.*;
 import arc.util.io.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -59,7 +60,7 @@ public class Junction extends Block{
                     long l = buffer.buffers[i][0];
                     float time = BufferItem.time(l);
 
-                    if(Time.time >= time + speed / timeScale || Time.time < time){
+                    if(Time.time >= time + speed / timeScale / BuildingLevels.speedMultiplier(level) || Time.time < time){
 
                         Item item = content.item(BufferItem.item(l));
                         Building dest = nearby(i);

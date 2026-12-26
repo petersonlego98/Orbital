@@ -8,6 +8,7 @@ import arc.struct.*;
 import arc.util.*;
 import orbital.ai.*;
 import orbital.ai.types.*;
+import orbital.entities.*;
 import orbital.entities.units.*;
 import orbital.game.EventType.*;
 import orbital.game.BuildingLevels;
@@ -60,6 +61,16 @@ public final class UnitOrders{
     /** Global automatic defend mode: keeps allied combat hulls on the defend command. */
     private static boolean autoDefend;
     private static float autoDefendTimer;
+    /** Units told to attack automatically: they pick the closest enemy of the sector on their own. */
+    private static final IntSet attackUnits = new IntSet();
+    private static float attackTimer;
+    /** Damage alert for defending hulls: where an ally was hurt, the attacker when known, and its expiry. */
+    private static final float defendAlertTime = 60f * 8f;
+    private static @Nullable Vec2 defendAlertPos;
+    private static @Nullable Teamc defendAlertThreat;
+    private static @Nullable Team defendAlertTeam;
+    private static float defendAlertUntil = -1f;
+    private static long defendAlertVersion;
     /** Last attack target picked from the map, highlighted and named on the HUD. */
     private static @Nullable Position attackFocus;
     private static @Nullable String attackFocusName;
@@ -73,20 +84,38 @@ public final class UnitOrders{
         registered = true;
         Events.run(Trigger.update, UnitOrders::updateEscort);
         Events.run(Trigger.update, UnitOrders::updateAutoDefend);
+        Events.run(Trigger.update, UnitOrders::updateAutoAttack);
+        //any hit on an allied unit or building alerts the defenders to the attacker
+        Events.on(UnitDamageEvent.class, e -> {
+            if(e.unit != null) reportAllyDamage(e.unit, e.bullet != null && e.bullet.owner instanceof Teamc t ? t : null);
+        });
+        Events.on(BuildDamageEvent.class, e -> {
+            if(e.build != null) reportAllyDamage(e.build, e.source != null && e.source.owner instanceof Teamc t ? t : null);
+        });
         Events.on(ResetEvent.class, e -> {
             escort.clear();
+            attackUnits.clear();
+            attackTimer = 0f;
             autoDefend = false;
             autoDefendTimer = 0f;
+            defendAlertPos = null;
+            defendAlertThreat = null;
+            defendAlertTeam = null;
+            defendAlertUntil = -1f;
             clearAttackFocus();
         });
     }
 
-    /** Toggles automatic defend mode for every allied combat hull. */
+    /** Toggles automatic defend mode for every allied combat or healing hull. */
     public static void toggleAutoDefend(){
         init();
         autoDefend = !autoDefend;
         autoDefendTimer = 0f;
-        if(autoDefend) applyAutoDefend();
+        if(autoDefend){
+            //defend and attack never run together: turning defend on turns attack off
+            cancelAutoAttack();
+            applyAutoDefend();
+        }else clearAutoDefend();
         if(ui != null){
             ui.showInfoToast("Auto-Defender: " + Core.bundle.get(autoDefend ? "support.hud.active" : "support.hud.inactive"), 2f);
         }
@@ -94,6 +123,21 @@ public final class UnitOrders{
 
     public static boolean autoDefendEnabled(){
         return autoDefend;
+    }
+
+    /** Turns the automatic attack mode off without touching the hull orders. */
+    private static void cancelAutoAttack(){
+        attackUnits.clear();
+        attackTimer = 0f;
+        clearAttackFocus();
+    }
+
+    /** Turns the automatic defend mode off, so the attack mode can take over. */
+    private static void cancelAutoDefend(){
+        if(!autoDefend) return;
+        autoDefend = false;
+        autoDefendTimer = 0f;
+        clearAutoDefend();
     }
 
     /** @return the defend button label showing whether automatic mode is active. */
@@ -118,7 +162,8 @@ public final class UnitOrders{
         Team team = player.team();
         for(Unit unit : Groups.unit){
             if(unit == null || unit == self || unit.dead || !unit.isValid() || unit.team != team) continue;
-            if(!unit.type.canAttack || !unit.type.allowCommand(unit, UnitCommand.defendCommand)) continue;
+            //hulls with healing weapons defend too, so support ships answer the same alert
+            if(!isDefender(unit) || !unit.type.allowCommand(unit, UnitCommand.defendCommand)) continue;
             if(!(unit.controller() instanceof CommandAI)){
                 if(unit.controller() instanceof Player || unit.controller() instanceof LogicAI) continue;
                 unit.controller(new CommandAI());
@@ -128,6 +173,70 @@ public final class UnitOrders{
             }
         }
         if(ids.size > 0) InputHandler.setUnitCommandChunked(ids, UnitCommand.defendCommand);
+    }
+
+    /** @return whether this hull takes part in automatic defence (gun, heal weapon or mounted gun). */
+    public static boolean isDefender(Unit unit){
+        return unit != null && (unit.type.canAttack || unit.type.canHeal || unit.hasMountedGun());
+    }
+
+    /** Drops the automatic defend mode from the hulls that were only following it. */
+    private static void clearAutoDefend(){
+        if(player == null || Groups.unit == null) return;
+        IntSeq ids = new IntSeq();
+        Unit self = player.unit();
+        for(Unit unit : Groups.unit){
+            if(unit == null || unit == self || unit.dead || !unit.isValid() || unit.team != player.team()) continue;
+            if(unit.controller() instanceof CommandAI ai && ai.currentCommand() == UnitCommand.defendCommand
+                && unit.type.allowCommand(unit, UnitCommand.moveCommand)) ids.add(unit.id);
+        }
+        if(ids.size > 0) InputHandler.setUnitCommandChunked(ids, UnitCommand.moveCommand);
+    }
+
+    /** Notes that an allied unit or building took damage, so defending hulls go after the attacker. */
+    public static void reportAllyDamage(@Nullable Teamc victim, @Nullable Teamc rawAttacker){
+        if(victim == null || player == null || state == null || !state.isGame()) return;
+        Team team = player.team();
+        if(victim.team() != team) return;
+
+        Teamc attacker = rawAttacker;
+        if(attacker != null && (attacker == victim || attacker.team() == team || attacker.team() == Team.derelict
+            || (attacker instanceof Healthc h && !h.isValid()))) attacker = null;
+
+        boolean samePlaceActive = defendAlertActive() && defendAlertTeam == team && defendAlertPos != null
+            && defendAlertPos.within(victim.getX(), victim.getY(), 8f);
+        //a source-less hit on the same spot (fire, crush) keeps the attacker already known
+        if(attacker == null && samePlaceActive) attacker = defendAlertThreat;
+
+        boolean fresh = !samePlaceActive || defendAlertThreat != attacker;
+        defendAlertTeam = team;
+        if(defendAlertPos == null) defendAlertPos = new Vec2();
+        defendAlertPos.set(victim.getX(), victim.getY());
+        defendAlertThreat = attacker;
+        defendAlertUntil = Time.time + defendAlertTime;
+        if(fresh) defendAlertVersion++;
+    }
+
+    /** @return the enemy behind recent damage to this team, or null. */
+    public static @Nullable Teamc defendThreat(Team team){
+        if(!defendAlertActive() || defendAlertTeam != team || defendAlertThreat == null) return null;
+        if(defendAlertThreat.team() == team || defendAlertThreat.team() == Team.derelict) return null;
+        if(defendAlertThreat instanceof Healthc h && !h.isValid()) return null;
+        return defendAlertThreat;
+    }
+
+    /** @return where this team was recently hurt, or null. */
+    public static @Nullable Vec2 defendAlertPosition(Team team){
+        return defendAlertActive() && defendAlertTeam == team ? defendAlertPos : null;
+    }
+
+    private static boolean defendAlertActive(){
+        return defendAlertUntil >= Time.time && defendAlertPos != null && defendAlertTeam != null;
+    }
+
+    /** @return a counter that changes on every new damage alert. */
+    public static long defendAlertVersion(){
+        return defendAlertVersion;
     }
 
     public static void clearAttackFocus(){
@@ -217,8 +326,9 @@ public final class UnitOrders{
                 ui.showInfoToast("@tablet.sent.patrol", 2f);
             }
             case attack -> {
-                if(attack(ids, pos)) ui.showInfoToast("@tablet.sent.attack", 2f);
-                else refuse("tablet.noTarget");
+                if(attack(ids, pos)){
+                    if(ui != null) ui.showInfoToast("@tablet.sent.attack", 2f);
+                }else attackOrder(ids);
             }
         }
     }
@@ -227,7 +337,7 @@ public final class UnitOrders{
     private static void refuse(String key){
         refusal = key;
         refusedAt = Time.millis();
-        ui.showInfoToast("@" + key, 2f);
+        if(ui != null) ui.showInfoToast("@" + key, 2f);
     }
 
     /** @return the bundle key of a refusal from the last seconds, or null. */
@@ -237,6 +347,7 @@ public final class UnitOrders{
 
     public static void move(IntSeq ids, Vec2 pos){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         clearStances(ids);
         sendTo(ids, pos, false);
@@ -249,17 +360,133 @@ public final class UnitOrders{
         Unit target = build != null ? null : control.input.selectedEnemyUnit(pos.x, pos.y);
         if(build == null && target == null) return false;
 
+        cancelAutoDefend();
         release(ids);
         clearStances(ids);
+        addAttack(ids);
         Call.commandUnits(player, ids.toArray(), build, target, pos, false, true);
         attackFocus = build != null ? build : target;
         attackFocusName = build != null ? build.block.localizedName : target.type.localizedName;
         return true;
     }
 
+    /**
+     * Automatic attack: every unit of the group hunts the closest enemy of the sector on its own
+     * and keeps engaging while an enemy exists. With no enemy yet, the group waits in this mode
+     * and attacks as soon as one appears.
+     */
+    public static void attackOrder(IntSeq ids){
+        init();
+        if(ids.isEmpty()){
+            refuse("tablet.none");
+            return;
+        }
+        //defend and attack never run together: turning attack on turns defend off
+        cancelAutoDefend();
+        release(ids);
+        clearStances(ids);
+        addAttack(ids);
+        attackTimer = 0f;
+        int count = autoAttack();
+        if(ui != null) ui.showInfoToast(count > 0 ? "@tablet.sent.attack" : "@tablet.noTarget", 2f);
+    }
+
+    /** Turns the automatic attack mode off for every hull. */
+    public static void clearAttackMode(){
+        cancelAutoAttack();
+    }
+
+    /** @return whether any of these units is in automatic attack mode. */
+    public static boolean attacking(IntSeq ids){
+        if(ids.isEmpty()) return false;
+        for(int i = 0; i < ids.size; i++){
+            if(attackUnits.contains(ids.get(i))) return true;
+        }
+        return false;
+    }
+
+    private static void addAttack(IntSeq ids){
+        for(int i = 0; i < ids.size; i++) attackUnits.add(ids.get(i));
+    }
+
+    private static void unattack(IntSeq ids){
+        for(int i = 0; i < ids.size; i++) attackUnits.remove(ids.get(i));
+    }
+
+    private static void updateAutoAttack(){
+        if(attackUnits.isEmpty() || state == null || !state.isGame() || state.isPaused() || net.client() || player == null) return;
+        out.clear();
+        attackUnits.each(out::add);
+        for(int i = out.size - 1; i >= 0; i--){
+            Unit unit = Groups.unit.getByID(out.get(i));
+            if(unit == null || unit.dead || !unit.isValid() || unit.team != player.team() || !(unit.controller() instanceof CommandAI)){
+                attackUnits.remove(out.get(i));
+            }
+        }
+        if(attackUnits.isEmpty()) return;
+        attackTimer -= Time.delta;
+        if(attackTimer > 0f) return;
+        attackTimer = 15f;
+        autoAttack();
+    }
+
+    /** Sends each idle unit of the attack mode after the closest enemy of the sector. */
+    private static int autoAttack(){
+        if(attackUnits.isEmpty() || player == null || Groups.unit == null) return 0;
+        out.clear();
+        attackUnits.each(out::add);
+        int count = 0;
+        for(int i = 0; i < out.size; i++){
+            Unit unit = Groups.unit.getByID(out.get(i));
+            if(unit == null || unit.dead || !unit.isValid() || unit.team != player.team() || !(unit.controller() instanceof CommandAI ai)) continue;
+            //keep a living target already being pursued
+            if(ai.attackTarget != null && !Units.invalidateTarget(ai.attackTarget, unit.team, unit.x, unit.y)) continue;
+            Teamc target = nearestEnemy(unit);
+            if(target == null) continue;
+            Call.commandUnits(player, new int[]{unit.id}, target instanceof Building build ? build : null,
+                target instanceof Unit u ? u : null, new Vec2(target.getX(), target.getY()), false, true);
+            attackFocus = target;
+            attackFocusName = target instanceof Unit u ? u.type.localizedName : target instanceof Building b ? b.block.localizedName : null;
+            count++;
+        }
+        return count;
+    }
+
+    /** @return the closest enemy unit in the sector, or an enemy building when no enemy unit exists. */
+    private static @Nullable Teamc nearestEnemy(Unit unit){
+        Unit bestUnit = null;
+        float bestDst = Float.MAX_VALUE;
+        for(Unit other : Groups.unit){
+            if(other == null || other == unit || other.dead || !other.isValid()) continue;
+            if(other.team == unit.team || other.team == Team.derelict) continue;
+            if(!other.targetable(unit.team) || !unit.canTarget(other) || other.inFogTo(unit.team)) continue;
+            float dst = other.dst2(unit);
+            if(dst < bestDst){
+                bestDst = dst;
+                bestUnit = other;
+            }
+        }
+        if(bestUnit != null) return bestUnit;
+        if(!unit.type.targetGround || Groups.build == null) return null;
+
+        Building bestBuild = null;
+        bestDst = Float.MAX_VALUE;
+        for(Building build : Groups.build){
+            if(build == null || !build.isValid() || build.team == unit.team || build.team == Team.derelict) continue;
+            if(!build.block.targetable) continue;
+            float dst = build.dst2(unit);
+            if(dst < bestDst){
+                bestDst = dst;
+                bestBuild = build;
+            }
+        }
+        return bestBuild;
+    }
+
     /** Goes back and forth between where the group is now and the point, chasing what it meets. */
     public static void patrol(IntSeq ids, Vec2 pos){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         clearStances(ids);
 
@@ -280,6 +507,7 @@ public final class UnitOrders{
     /** Drops everything: route, target, stances, and a running job such as mining. */
     public static void stop(IntSeq ids){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         clearStances(ids);
         InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
@@ -290,6 +518,7 @@ public final class UnitOrders{
 
     public static void hold(IntSeq ids){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         clearStances(ids);
         InputHandler.setUnitStanceChunked(ids, UnitStance.stop, false);
@@ -298,6 +527,7 @@ public final class UnitOrders{
 
     public static void defend(IntSeq ids){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         IntSeq able = only(ids, u -> u.type.allowCommand(u, UnitCommand.defendCommand));
         if(able.size > 0) InputHandler.setUnitCommandChunked(able, UnitCommand.defendCommand);
@@ -306,6 +536,7 @@ public final class UnitOrders{
     /** Rebuild command on or off, for the units that can build. */
     public static void construct(IntSeq ids, boolean on){
         release(ids);
+        unattack(ids);
         clearAttackFocus();
         IntSeq able = only(ids, u -> u.type.allowCommand(u, UnitCommand.rebuildCommand));
         if(able.size > 0){
@@ -334,6 +565,7 @@ public final class UnitOrders{
             stop(ids);
             return;
         }
+        unattack(ids);
         clearAttackFocus();
         clearStances(ids);
         escort.addAll(ids);

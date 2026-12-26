@@ -6,6 +6,7 @@ import arc.scene.ui.layout.*;
 import arc.util.*;
 import arc.util.io.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -90,7 +91,7 @@ public class ItemSource extends Block{
         public void updateTile(){
             if(outputItem == null) return;
 
-            counter += edelta();
+            counter += edelta() * BuildingLevels.speedMultiplier(level);
             float limit = 60f / itemsPerSecond;
 
             while(counter >= limit){

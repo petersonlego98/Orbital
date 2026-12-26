@@ -12,6 +12,7 @@ import orbital.content.*;
 import orbital.ctype.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.input.*;
@@ -263,7 +264,7 @@ public class Conveyor extends Block implements Autotiler{
             }
 
             float nextMax = aligned ? 1f - Math.max(itemSpace - nextc.minitem, 0) : 1f;
-            float moved = speed * edelta();
+            float moved = speed * edelta() * BuildingLevels.speedMultiplier(level);
 
             for(int i = len - 1; i >= 0; i--){
                 float nextpos = (i == len - 1 ? 100f : ys[i + 1]) - itemSpace;

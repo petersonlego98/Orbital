@@ -82,6 +82,9 @@ public class ResearchDialog extends BaseDialog{
     private @Nullable Entry selected;
     private boolean detailWasUpgrading;
     private ScrollPane.ScrollPaneStyle paneStyle;
+    /** True when the top toggle shows the construction evolution menu instead of the module research. */
+    private boolean evolutionMode;
+    private @Nullable BuildingEvolutionDialog evolution;
 
     public ResearchDialog(){
         super("@research");
@@ -100,17 +103,29 @@ public class ResearchDialog extends BaseDialog{
         //the top bar already has Back and Close; the generic bottom "Voltar" is redundant
         keyDown(key -> {
             if(key == Binding.research.value.key || key == KeyCode.back || key == KeyCode.escape){
+                if(evolutionMode && evolution != null && evolution.hasDetail()){
+                    evolution.back();
+                    return;
+                }
                 if(selected != null) buildList();
                 else hide();
             }
         });
         shown(this::buildList);
         onResize(() -> {
+            if(evolutionMode){
+                buildEvolution();
+                return;
+            }
             if(selected == null) buildList();
             else buildDetail(selected);
         });
         update(() -> {
             if(!isShown()) return;
+            if(evolutionMode){
+                if(evolution != null) evolution.tick(Time.delta);
+                return;
+            }
             if(selected != null){
                 boolean upgrading = ModuleLevels.upgrading(selected.key);
                 if(detailWasUpgrading && !upgrading) buildDetail(selected);
@@ -131,6 +146,11 @@ public class ResearchDialog extends BaseDialog{
 
     /** Rebuilds the category list; called when the dialog opens or the detail screen goes back. */
     private void buildList(){
+        if(evolutionMode){
+            if(evolution != null) evolution.reset();
+            buildEvolution();
+            return;
+        }
         contentWidth = ResearchLayout.contentWidth();
         selected = null;
         cont.clear();
@@ -139,16 +159,7 @@ public class ResearchDialog extends BaseDialog{
 
         cont.pane(paneStyle, pane -> {
             pane.top().left();
-            float u = DesktopLayout.scale();
-            Table title = new Table();
-            title.left();
-            title.add("@research.modules.title").style(Styles.outlineLabel).color(cyan).left();
-            title.add().growX();
-            float closeSize = DesktopLayout.s(44f);
-            title.button(Icon.cancel, Styles.defaulti, this::hide).size(closeSize).tooltip("@research.detail.close")
-                .get().resizeImage(closeSize * 0.6f);
-            DesktopLayout.scaleLabels(title, u);
-            pane.add(title).growX().padBottom(DesktopLayout.s(8f)).row();
+            addModeHeader(pane);
 
             upgrades = new Table();
             pane.add(upgrades).width(contentWidth).padBottom(DesktopLayout.s(10f)).row();
@@ -158,6 +169,69 @@ public class ResearchDialog extends BaseDialog{
         }).grow().with(pane -> pane.setScrollingDisabled(true, false));
 
         rebuild();
+    }
+
+    /** Top row shared by both menus: the Modules/Evolution buttons and the close button. */
+    private void addModeHeader(Table pane){
+        float u = DesktopLayout.scale();
+        Table title = new Table();
+        title.left();
+        modeButton(title, "@research.modules.title", false);
+        modeButton(title, "@building.level.evolution", true);
+        title.add().growX();
+        float closeSize = DesktopLayout.s(44f);
+        title.button(Icon.cancel, Styles.defaulti, this::hide).size(closeSize).tooltip("@research.detail.close")
+            .get().resizeImage(closeSize * 0.6f);
+        DesktopLayout.scaleLabels(title, u);
+        pane.add(title).growX().padBottom(DesktopLayout.s(8f)).row();
+    }
+
+    /** Adds one top button; the active menu is drawn in the cyan accent colour. */
+    private void modeButton(Table table, String text, boolean showEvolution){
+        TextButton button = table.button(text, Styles.clearTogglet, () -> setEvolutionMode(showEvolution))
+            .padRight(DesktopLayout.s(12f)).height(DesktopLayout.s(44f)).minWidth(DesktopLayout.s(210f))
+            .name(showEvolution ? "research-evolution" : "research-modules").get();
+        button.getLabel().setStyle(Styles.outlineLabel);
+        button.getLabel().setWrap(false);
+        button.setChecked(evolutionMode == showEvolution);
+        button.getLabel().setColor(evolutionMode == showEvolution ? cyan : Color.lightGray);
+    }
+
+    /** Switches the whole menu between module research and the construction evolution list. */
+    private void setEvolutionMode(boolean value){
+        if(evolutionMode == value) return;
+        evolutionMode = value;
+        selected = null;
+        if(evolution != null) evolution.reset();
+        buildList();
+    }
+
+    /** Rebuilds the evolution side of this menu: the list or one construction's detail. */
+    private void buildEvolution(){
+        contentWidth = ResearchLayout.contentWidth();
+        selected = null;
+        cont.clear();
+        cont.background(TurretLoadoutDialog.tinted(Tex.pane, panel));
+        cont.top().left();
+
+        BuildingEvolutionDialog evo = evolution();
+        if(evo.hasDetail()){
+            evo.renderDetail(cont);
+            return;
+        }
+        cont.pane(paneStyle, pane -> {
+            pane.top().left();
+            addModeHeader(pane);
+            evo.renderList(pane, contentWidth);
+        }).grow().with(pane -> pane.setScrollingDisabled(true, false));
+    }
+
+    private BuildingEvolutionDialog evolution(){
+        if(evolution == null){
+            evolution = new BuildingEvolutionDialog();
+            evolution.embed(this::buildEvolution, this::hide);
+        }
+        return evolution;
     }
 
     private void collectEntries(){

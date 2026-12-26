@@ -1,6 +1,7 @@
 package orbital.world.blocks.distribution;
 
 import arc.util.io.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -38,7 +39,7 @@ public class BufferedItemBridge extends ItemBridge{
                 buffer.accept(items.take());
             }
 
-            Item item = buffer.poll(speed / timeScale);
+            Item item = buffer.poll(speed / timeScale / BuildingLevels.speedMultiplier(level));
             if(timer(timerAccept, 4 / timeScale) && item != null && other.acceptItem(this, item)){
                 moved = true;
                 other.handleItem(this, item);

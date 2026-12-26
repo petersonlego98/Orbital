@@ -209,6 +209,11 @@ public class BlockInventoryFragment{
 
         updateTablePosition();
 
+        //the inventory must draw over the world buildings it overlaps, not behind them
+        if(table.parent != null){
+            table.parent.toFront();
+            table.toFront();
+        }
         table.visible = true;
 
         if(actions){
@@ -235,9 +240,11 @@ public class BlockInventoryFragment{
         table.pack();
         table.setPosition(v.x - Core.scene.marginLeft, v.y - Core.scene.marginBottom, build.block.diagonalConfigInventory ? Align.bottomLeft : Align.topLeft);
         //items past the edge of a narrow screen could not be picked
-        if(v.x <= Core.scene.getWidth()){
-            float sw = Core.scene.getWidth() - Core.scene.marginLeft - Core.scene.marginRight;
-            table.x = Math.max(0f, Math.min(table.x, sw - table.getWidth()));
+        float sw = Core.scene.getWidth() - Core.scene.marginLeft - Core.scene.marginRight;
+        float sh = Core.scene.getHeight() - Core.scene.marginBottom - Core.scene.marginTop;
+        table.x = Math.max(0f, Math.min(table.x, Math.max(0f, sw - table.getWidth())));
+        if(!build.block.diagonalConfigInventory){
+            table.y = Math.max(0f, Math.min(table.y, Math.max(0f, sh - table.getHeight())));
         }
     }
 

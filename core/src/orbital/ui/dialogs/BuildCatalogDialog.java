@@ -29,8 +29,10 @@ import static orbital.Vars.*;
  * Construction catalogue opened by the hammer in the top-left corner of the compact HUD.
  *
  * <p>It follows the same rules as the module menu: the close button lives in the header, the
- * bottom row stays empty, and Escape/hardware back closes the dialog. Picking a block arms it
- * as the player's build tool and closes the menu so the map stays clear.</p>
+ * bottom row stays empty, and Escape/hardware back closes the dialog. Tapping a block selects it
+ * and shows its details with a "Construir" button in the preview bar; only that button arms the
+ * block as the player's build tool and closes the menu, so browsing the catalogue never starts a
+ * placement by accident.</p>
  */
 public class BuildCatalogDialog extends BaseDialog{
     private final Table preview = new Table(), cats = new Table();
@@ -44,6 +46,8 @@ public class BuildCatalogDialog extends BaseDialog{
     private Category category = Category.power;
     private String search = "";
     private float lastPaneWidth = -1f;
+    /** Block picked in the grid, waiting for the preview bar's "Construir" button. */
+    private @Nullable Block selected;
 
     public BuildCatalogDialog(){
         super("@settings.constructions");
@@ -83,13 +87,10 @@ public class BuildCatalogDialog extends BaseDialog{
         cont.clearChildren();
         cont.top();
 
-        //info, evolution and close live in the header; the footer has no Back or X
+        //evolution and close live in the header; the construction info menu moved to the research screen
         float headerSize = DesktopLayout.s(44f);
         Table header = new Table();
         header.top().right();
-        header.button(Icon.info, Styles.clearNonei, this::openConstructionInfo)
-            .size(headerSize).tooltip("@building.info.title").name("construction-info")
-            .get().resizeImage(headerSize * 0.62f);
         header.button(Icon.tree, Styles.clearNonei, this::openEvolution)
             .size(headerSize).tooltip("@building.level.evolution")
             .get().resizeImage(headerSize * 0.62f);
@@ -173,6 +174,8 @@ public class BuildCatalogDialog extends BaseDialog{
     public Dialog show(){
         CampaignConstruction.refresh();
         if(wide != wideLayout()) arrange();
+        //a block already armed stays picked so its "Construir" button is one tap away
+        selected = control.input.block;
         refreshFilters();
         rebuild();
         Dialog result = super.show();
@@ -184,7 +187,7 @@ public class BuildCatalogDialog extends BaseDialog{
     }
 
     private void rebuild(){
-        preview.clearChildren();
+        rebuildPreview();
         list.clear();
         list.top().left().margin(DesktopLayout.s(10f));
 
@@ -227,14 +230,15 @@ public class BuildCatalogDialog extends BaseDialog{
         if(blocks.isEmpty()) list.add("@none.found").padLeft(DesktopLayout.s(54f)).padTop(DesktopLayout.s(10f));
     }
 
-    /** Adds one buildable block; the whole framed card arms the build tool and closes the menu. */
+    /** Adds one buildable block; tapping the framed card selects it, the preview's button builds it. */
     private void addEntry(Block block, float cell){
-        Table entry = new Table(border(control.input.block == block ? Pal.accent : Pal.gray));
+        Table entry = new Table(border(selected == block ? Pal.accent : Pal.gray));
         entry.touchable = Touchable.enabled;
         entry.addListener(new ClickListener(){
             @Override
             public void clicked(InputEvent event, float x, float y){
                 if(!CampaignConstruction.selectable(block)){
+                    selected = null;
                     preview.clearChildren();
                     Table details = new Table();
                     preview.add(details).growX();
@@ -248,10 +252,9 @@ public class BuildCatalogDialog extends BaseDialog{
                     });
                     return;
                 }
-                control.input.block = control.input.block == block ? null : block;
-                //plans still wait for items, but the player learns right away what is missing
-                if(control.input.block == block) ConstructionCost.warnAttempt(block);
-                hide();
+                //picking a card only selects it: the preview bar carries the "Construir" button
+                selected = selected == block ? null : block;
+                rebuild();
             }
         });
         float u = DesktopLayout.scale();
@@ -289,6 +292,34 @@ public class BuildCatalogDialog extends BaseDialog{
         list.add(stack).size(cell).pad(DesktopLayout.s(2f));
     }
 
+    /** Fills the preview bar above the grid with the selected block and its "Construir" button. */
+    private void rebuildPreview(){
+        preview.clearChildren();
+        Block block = selected;
+        if(block == null) return;
+        float u = DesktopLayout.active() ? DesktopLayout.scale() : 1f;
+        preview.table(Styles.black6, details -> {
+            details.left();
+            details.image(blockIcon(block)).size(DesktopLayout.s(40f)).scaling(Scaling.fit).padRight(DesktopLayout.s(8f));
+            details.label(() -> ConstructionCost.summary(block)).fontScale(u * 0.85f).wrap().growX().left();
+            TextButton build = details.button(Core.bundle.get("tablet.order.build"), Icon.hammer, Styles.defaultt, this::buildSelected)
+                .height(DesktopLayout.s(46f)).minWidth(DesktopLayout.s(170f)).padLeft(DesktopLayout.s(8f)).get();
+            build.getLabel().setWrap(false);
+            build.setDisabled(!CampaignConstruction.selectable(block));
+            DesktopLayout.scaleButton(build, u, DesktopLayout.s(24f));
+        }).growX().margin(DesktopLayout.s(6f));
+    }
+
+    /** Arms the selected block (the menu's "Construir" action) and closes the catalogue. */
+    private void buildSelected(){
+        Block block = selected;
+        if(block == null || !CampaignConstruction.selectable(block)) return;
+        control.input.block = block;
+        //plans still wait for items, but the player learns right away what is missing
+        ConstructionCost.warnAttempt(block);
+        hide();
+    }
+
     /** @return whether the player's core (plus global inventory) covers this block's cost right now. */
     private static boolean canAfford(Block block){
         if(block == Blocks.launchPad && !ExpeditionClock.padFreeUsed()) return true;
@@ -324,14 +355,14 @@ public class BuildCatalogDialog extends BaseDialog{
 
     /** Opens the detail view of one construction from its card's info button. */
     private void openConstructionInfo(Block block){
-        if(infoDialog == null) infoDialog = new ConstructionInfoDialog(this::hide);
+        if(infoDialog == null) infoDialog = new ConstructionInfoDialog(this::hide, this::reopenAfterInfo);
+        hide();
         infoDialog.showBlock(block);
     }
 
-    /** Opens the construction information screen, mirroring the module research button. */
-    private void openConstructionInfo(){
-        if(infoDialog == null) infoDialog = new ConstructionInfoDialog(this::hide);
-        infoDialog.show();
+    /** Voltar/close in the card's detail returns to this build menu, not the info catalogue. */
+    private void reopenAfterInfo(){
+        if(!isShown()) show();
     }
 
     /** Opens the construction evolution screen, mirroring the module research button. */

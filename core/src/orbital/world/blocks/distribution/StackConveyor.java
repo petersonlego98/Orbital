@@ -11,6 +11,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.type.*;
@@ -270,7 +271,7 @@ public class StackConveyor extends Block implements Autotiler{
             float eff = enabled ? (efficiency + baseEfficiency) : 1f;
 
             //reel in crater
-            if(cooldown > 0f) cooldown = Mathf.clamp(cooldown - speed * eff * delta(), 0f, recharge);
+            if(cooldown > 0f) cooldown = Mathf.clamp(cooldown - speed * eff * delta() * BuildingLevels.speedMultiplier(level), 0f, recharge);
 
             //indicates empty state
             if(link == -1) return;

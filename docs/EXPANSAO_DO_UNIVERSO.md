@@ -165,3 +165,11 @@ As escolhas de tamanho, custo e duração abaixo são parâmetros iniciais de te
 - O [catálogo provisório de níveis 4 a 100](ATLAS_DESTINOS.md) já permite validar aparência, acesso e terrenos. A economia de itens exclusivos, os desafios especiais e o balanceamento das centrais continuam pendentes.
 
 Testes automatizados em [ColonyNetworkTest](../tests/src/test/java/ColonyNetworkTest.java), [FreightTripTest](../tests/src/test/java/FreightTripTest.java) e [KriosAccessTest](../tests/src/test/java/KriosAccessTest.java). Para validação manual, comparar a soma de estoque e carga antes e depois de uma viagem com reinício, verificar o áudio e a câmera e observar a revogação da permissão de construção em uma sessão com dois jogadores.
+
+### Atualização de 25/12/2026 — envio de recursos pelas plataformas
+
+- **Terminal intersetorial** (`intersector-terminal`, 3×3, 100 itens, aceita vários tipos) e **Matriz de exportação** (`export-matrix`, 4×4, 150 itens, um tipo, consome óleo) entraram no catálogo ao lado da Expedição avançada. As três podem escolher destino em qualquer corpo celeste descoberto (exceto Gier), com ou sem base.
+- A carga é escolhida no próprio bloco (`LaunchCargoDialog`): recurso e quantidade saem do **núcleo do setor**, até `itemCapacity`; a plataforma lança com a quantidade escolhida em vez de exigir o buffer cheio. Pads de item único mantêm só o primeiro recurso.
+- Setor sem base guarda a carga em `SectorInfo.items` (mostrada como "Carga guardada" no painel do setor) e a transfere para o núcleo no primeiro pouso (`SectorInfo.deliverWaitingCargo`, chamado em `Logic.play`).
+- O payload de carga escolhida é entregue direto ao destino (`manual` em `LaunchPayloadComp`) sem alimentar a taxa abstrata de exportação; o fluxo antigo (buffer cheio) continua igual.
+- `PlanetDialog.showSelect(..., true)` para todas as pads de transporte; `canSelect` no modo `select` aceita setor sem base aberto.

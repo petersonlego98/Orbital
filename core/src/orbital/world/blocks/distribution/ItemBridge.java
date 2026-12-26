@@ -12,6 +12,7 @@ import orbital.annotations.Annotations.*;
 import orbital.core.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.input.*;
@@ -366,7 +367,7 @@ public class ItemBridge extends Block{
         }
 
         public void updateTransport(Building other){
-            transportCounter += edelta();
+            transportCounter += edelta() * BuildingLevels.speedMultiplier(level);
             while(transportCounter >= transportTime){
                 Item item = items.take();
                 if(item != null && other.acceptItem(this, item)){

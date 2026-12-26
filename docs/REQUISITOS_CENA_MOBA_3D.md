@@ -240,6 +240,7 @@ Respostas do Péterson: "1 sim, 2 core-fundation, 3 tinta, 4 bloqueio rigido poi
 | `tests/.../MobaMatchTest.java` | 16 testes (3 novos: fila, colisao, tiro/dano na chegada; os antigos ajustados a 6 covis, 13 estruturas por time e fila). |
 | `tests/.../MobaLaneGeometryTest.java` | 3 testes novos da geometria das rotas. |
 | `tests/.../MobaRenderMathTest.java` | 5 testes novos da matematica do render (`angleDelta`, `recoil`, `facing`). |
+| `docs/REQUISITOS_CENA_MOBA_3D.md` | **24/12/2026:** R4 reforcado — pose de passada por tipo em `MobaSceneRenderer.animate` (mech, legs, tank, crawl, hover), inclinacao na curva (`lean` pela velocidade angular do `facing`), respiro discreto parado, escala do bob pelo tamanho da unidade, passo detectado com janela de 0,2 s (o motor roda a 30 Hz fixo, entao em telas mais rapidas a unidade nao "para" entre passos) e poeira nos pes ao andar (`drawDust`, `Fx3D.smoke`, 1 puff por passo ou 2 para tanque, nenhum para hover). Testes novos: `unidadeParadaFicaEstavel`, `unidadeAndandoOscilaDeFormaDiferentePorTipo`, `hoverFlutuaParadoEMaisForteAndando`, `curvaInclinaELeveERecuoPuxaOPitch` em `MobaRenderMathTest`. |
 
 ### 7.2 O que foi feito, por requisito
 

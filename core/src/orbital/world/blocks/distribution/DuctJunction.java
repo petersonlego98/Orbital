@@ -7,6 +7,7 @@ import arc.math.geom.*;
 import arc.util.io.*;
 import orbital.annotations.Annotations.*;
 import orbital.entities.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.io.*;
@@ -97,7 +98,7 @@ public class DuctJunction extends Block{
 
         @Override
         public void updateTile(){
-            float inc = edelta() / speed * 2f;
+            float inc = edelta() * BuildingLevels.speedMultiplier(level) / speed * 2f;
 
             for(int i = 0; i < 4; i++){
                 Item item = itemdata[i];

@@ -12,6 +12,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.entities.units.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.input.*;
@@ -198,7 +199,7 @@ public class Duct extends Block implements Autotiler{
 
         @Override
         public void updateTile(){
-            progress += edelta() / speed * 2f;
+            progress += edelta() * BuildingLevels.speedMultiplier(level) / speed * 2f;
 
             if(current != null && next != null){
                 if(progress >= (1f - 1f/speed) && moveForward(current)){

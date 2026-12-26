@@ -180,11 +180,11 @@ public final class MobaRoster{
     private static ChampionDef champ(String unit, Role role, int tier){
         float hp, damage, armor, range, interval, speed;
         switch(role){
-            case tanque -> { hp = 720; damage = 52; armor = 42; range = 1.8f; interval = 1.15f; speed = 3.3f; }
-            case lutador -> { hp = 630; damage = 62; armor = 32; range = 1.9f; interval = 1.0f; speed = 3.6f; }
-            case mago -> { hp = 520; damage = 68; armor = 22; range = 6.5f; interval = 1.1f; speed = 3.4f; }
-            case atirador -> { hp = 540; damage = 66; armor = 24; range = 6.2f; interval = 0.95f; speed = 3.4f; }
-            default -> { hp = 570; damage = 46; armor = 27; range = 5.5f; interval = 1.1f; speed = 3.4f; }
+            case tanque -> { hp = 720; damage = 52; armor = 42; range = 2.6f; interval = 1.15f; speed = 3.9f; }
+            case lutador -> { hp = 630; damage = 62; armor = 32; range = 2.8f; interval = 1.0f; speed = 4.2f; }
+            case mago -> { hp = 520; damage = 68; armor = 22; range = 12.5f; interval = 1.1f; speed = 4.0f; }
+            case atirador -> { hp = 540; damage = 66; armor = 24; range = 11.5f; interval = 0.95f; speed = 4.0f; }
+            default -> { hp = 570; damage = 46; armor = 27; range = 10.0f; interval = 1.1f; speed = 4.0f; }
         }
         return new ChampionDef(unit, role, tier, hp + tier * 12f, damage + tier * 2f, armor + tier * 1.5f, range, interval, speed + tier * 0.03f);
     }
@@ -201,14 +201,14 @@ public final class MobaRoster{
     }
 
     // ---- lane troops: T1 ground units ----------------------------------------------------------
-    public static final MinionDef melee = new MinionDef("melee", new String[]{"dagger", "crawler"}, 480f, 28f, 5f, 1.4f, 1.0f, 2.3f, 20f, 35f, 0.7f);
-    public static final MinionDef ranged = new MinionDef("ranged", new String[]{"stell", "nova"}, 300f, 24f, 0f, 4.5f, 1.0f, 2.3f, 18f, 30f, 0.7f);
-    public static final MinionDef siege = new MinionDef("siege", new String[]{"merui"}, 850f, 55f, 10f, 5.0f, 1.2f, 2.2f, 45f, 60f, 1.6f);
-    public static final MinionDef superMinion = new MinionDef("super", new String[]{"elude"}, 1900f, 80f, 20f, 1.7f, 1.0f, 2.3f, 60f, 90f, 1.2f);
+    public static final MinionDef melee = new MinionDef("melee", new String[]{"dagger", "crawler"}, 480f, 28f, 5f, 1.8f, 1.0f, 3.0f, 20f, 35f, 0.7f);
+    public static final MinionDef ranged = new MinionDef("ranged", new String[]{"stell", "nova"}, 300f, 24f, 0f, 7.5f, 1.0f, 3.0f, 18f, 30f, 0.7f);
+    public static final MinionDef siege = new MinionDef("siege", new String[]{"merui"}, 850f, 55f, 10f, 9.0f, 1.2f, 2.8f, 45f, 60f, 1.6f);
+    public static final MinionDef superMinion = new MinionDef("super", new String[]{"elude"}, 1900f, 80f, 20f, 2.2f, 1.0f, 3.0f, 60f, 90f, 1.2f);
     public static final MinionDef[] minions = {melee, ranged, siege, superMinion};
 
     // ---- structures ----------------------------------------------------------------------------
-    public static final StructureDef tower = new StructureDef("tower", 4200f, 160f, 35f, 7.5f, 1.0f, 250f, 150f);
+    public static final StructureDef tower = new StructureDef("tower", 4200f, 160f, 35f, 16f, 1.0f, 250f, 150f);
     public static final StructureDef inhibitor = new StructureDef("inhibitor", 3200f, 0f, 30f, 0f, 0f, 150f, 100f);
     public static final StructureDef core = new StructureDef("core", 6500f, 0f, 25f, 0f, 0f, 0f, 0f);
 
@@ -224,14 +224,14 @@ public final class MobaRoster{
     // ---- neutral jungle camps: packs of T2 ground units ---------------------------------------
     /** Big camp: cleroi (leader), atrax and locus. Totals: 1550 hp, 90 gold, 140 xp. */
     public static final CampDef[] bigCamp = {
-        new CampDef("cleroi", true, 700f, 40f, 20f, 1.6f, 1.2f, 45f, 70f, 70f),
-        new CampDef("atrax", true, 450f, 24f, 12f, 1.6f, 1.1f, 25f, 40f, 70f),
-        new CampDef("locus", true, 400f, 22f, 15f, 4.5f, 1.3f, 20f, 30f, 70f)
+        new CampDef("cleroi", true, 700f, 40f, 20f, 2.4f, 1.2f, 45f, 70f, 70f),
+        new CampDef("atrax", true, 450f, 24f, 12f, 2.2f, 1.1f, 25f, 40f, 70f),
+        new CampDef("locus", true, 400f, 22f, 15f, 8.0f, 1.3f, 20f, 30f, 70f)
     };
     /** Small camp: mace and pulsar. Totals: 680 hp, 45 gold, 70 xp. */
     public static final CampDef[] smallCamp = {
-        new CampDef("mace", false, 380f, 16f, 6f, 1.5f, 1.2f, 25f, 40f, 60f),
-        new CampDef("pulsar", false, 300f, 14f, 4f, 4.0f, 1.2f, 20f, 30f, 60f)
+        new CampDef("mace", false, 380f, 16f, 6f, 2.0f, 1.2f, 25f, 40f, 60f),
+        new CampDef("pulsar", false, 300f, 14f, 4f, 6.0f, 1.2f, 20f, 30f, 60f)
     };
 
     // ---- jungle monsters: the five T5 ground units ---------------------------------------------
@@ -245,7 +245,7 @@ public final class MobaRoster{
     };
 
     private static MonsterDef monster(String unit){
-        return new MonsterDef(unit, 3000f, 170f, 32f, 2.4f, 1.15f, 1.9f, 240f, 280f, 150f);
+        return new MonsterDef(unit, 3000f, 170f, 32f, 5.5f, 1.15f, 2.4f, 240f, 280f, 150f);
     }
 
     /** Monster definition of the pit with this index. */

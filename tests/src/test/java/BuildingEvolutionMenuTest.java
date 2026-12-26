@@ -67,6 +67,20 @@ public class BuildingEvolutionMenuTest{
     }
 
     @Test
+    void theMenuShowsUpToThreeEvolutionsInProgress() throws Exception{
+        String text = read("core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java");
+
+        assertTrue(text.contains("refreshActive(groups)"), "the list needs the active evolution strip");
+        assertTrue(text.contains("group.evolvingCount > 0"), "only block types with a running timer join the strip");
+        assertTrue(text.contains("shown++ >= 3"), "the strip shows at most three block types, like the module menu");
+        assertTrue(text.contains("research.modules.upgrading"), "the strip reuses the module menu's upgrading label");
+        assertTrue(text.contains("building.level.evolving.none"), "an empty strip says that no building is evolving");
+        assertTrue(text.contains("sample.evolutionProgress()"), "the bar follows the running evolution");
+        assertTrue(text.contains("Math.max(0f, sample.evolveDuration - sample.evolveTimer)"),
+            "the bar label shows the remaining time");
+    }
+
+    @Test
     void theMenuShowsOneCardPerBlockTypeAndEvolvesTheGroup() throws Exception{
         String text = read("core/src/orbital/ui/dialogs/BuildingEvolutionDialog.java");
 

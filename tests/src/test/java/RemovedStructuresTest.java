@@ -3,7 +3,7 @@ import org.junit.jupiter.api.*;
 import static orbital.Vars.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Contrato da remoção definitiva de carga de unidades, radar e mina de choque. */
+/** Contrato da remoção definitiva de radar e mina de choque, e da volta da carga de unidades. */
 class RemovedStructuresTest{
     @BeforeAll
     static void setup(){
@@ -12,10 +12,21 @@ class RemovedStructuresTest{
 
     @Test
     void cargoRadarAndShockMineAreGone(){
-        assertNull(content.block("unit-cargo-loader"));
-        assertNull(content.block("unit-cargo-unload-point"));
         assertNull(content.block("radar"));
         assertNull(content.block("shock-mine"));
+    }
+
+    @Test
+    void unitCargoIsBuildableAgain(){
+        //the cargo line is back in the build menu and always unlocked
+        for(String name : new String[]{"unit-cargo-loader", "unit-cargo-unload-point"}){
+            var block = content.block(name);
+            assertNotNull(block, name + " must exist");
+            assertTrue(block.isVisible(), name + " must be in the build menu");
+            assertTrue(block.alwaysUnlocked, name + " must be unlocked for the player");
+        }
+        assertEquals(3, content.block("unit-cargo-loader").size);
+        assertEquals(2, content.block("unit-cargo-unload-point").size);
     }
 
     @Test

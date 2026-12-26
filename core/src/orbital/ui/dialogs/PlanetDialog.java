@@ -59,6 +59,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public @Nullable Seq<Planet> launchCandidates;
     public Mode mode = look;
     public boolean launching;
+    /** In select mode, allow picking sectors on other planets (all transport pads). */
+    public boolean selectOtherPlanets;
     public Cons<Sector> listener = s -> {};
 
     public Seq<Sector> newPresets = new Seq<>();
@@ -395,14 +397,20 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     public void showSelect(Sector sector, Cons<Sector> listener){
+        showSelect(sector, listener, false);
+    }
+
+    public void showSelect(Sector sector, Cons<Sector> listener, boolean otherPlanets){
         if(!LaunchPadProgression.visible(sector.planet)) return;
         selected = null;
         hovered = null;
         launching = false;
+        selectOtherPlanets = otherPlanets;
         this.listener = listener;
 
-        //update view to sector
+        //update view to sector; keep following it while the planet spins (dragging cancels)
         lookAt(sector);
+        focusSector = sector;
         zoom = 1f;
         state.zoom = 1f;
         state.uiAlpha = 0f;
@@ -444,7 +452,13 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return false;
         //Quatia: only the sectors handed out to squads (one per group of 4 players) stay open
         if(!SquadSectorRegistry.quatiaOpen(sector)) return false;
-        if(mode == select) return sector.hasBase() && launchSector != null && sector.planet == launchSector.planet;
+        if(mode == select){
+            if(launchSector == null) return false;
+            if(!selectOtherPlanets && sector.planet != launchSector.planet) return false;
+            if(ExpeditionClock.isExpedition(sector)) return false;
+            //any open sector can receive cargo, even one that still has no base
+            return sector.hasBase() || !isLocked(sector);
+        }
 
         //sectors with addStartingItems = true can't be landed on, as they override the core and items of the interplanetary accelerator
         //at the moment, this is only true of Ground Zero in vanilla
@@ -496,6 +510,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                         Color.gray :
                     sec.hasEnemyBase() ? Team.crux.color :
                     null;
+
+                    if(color == null && mode == select && canSelect(sec)){
+                        color = Tmp.c2.set(Pal.accent);
+                    }
 
                     if(color != null){
                         var destColor = Tmp.c1.set(color).mul(0.8f).a(state.uiAlpha);
@@ -652,9 +670,17 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     boolean selectable(Planet planet){
         if(planet.removed || !LaunchPadProgression.visible(planet)) return false;
-        if(mode == select) return planet == state.planet;
+        if(mode == select){
+            if(!selectOtherPlanets) return planet == state.planet;
+            //destinations: any discovered world, with or without a captured sector
+            return debugSelect || (planet.unlocked() && planet != Planets.gier);
+        }
         if(mode == planetLaunch) return launchSector != null && (launchCandidates.contains(planet) || (planet == launchSector.planet && planet.allowSelfSectorLaunch));
-        if(orbital.maps.generators.StarGenerator.is(planet)) return planet.visible && orbital.maps.generators.StarGenerator.open(planet);
+        //a star only appears for selection once its system is unlocked (see StarGenerator.open);
+        //before that it is scenery, not a destination
+        if(orbital.maps.generators.StarGenerator.is(planet)){
+            return planet.visible && (orbital.maps.generators.StarGenerator.open(planet) || planet.sectors.contains(Sector::hasBase));
+        }
         if(planet instanceof ExpeditionWorld || planet == Planets.lumen || planet == Planets.krios0 || planet == Planets.gier || planet == Planets.gargantua) return planet.visible;
         if(mode == look && planet.mapView) return planet.visible;
         return (planet.alwaysUnlocked && planet.isLandable()) || planet.sectors.contains(Sector::hasBase) || debugSelect;
@@ -687,7 +713,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             t.top().left();
             t.touchable = Touchable.childrenOnly;
             ScrollPane pane = new ScrollPane(null, Styles.noBarPane);
-            t.add(pane).pad(4f).top().left().row();
+            //cap the list above the bottom buttons: uncapped, every body ran over the back button
+            t.add(pane).pad(4f).top().left().maxHeight(Core.scene.getHeight() - Scl.scl(150f)).row();
             Table starsTable = new Table();
             starsTable.top().left();
             pane.setWidget(starsTable);
@@ -725,7 +752,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 hint.button("@hint.skip", () -> Core.settings.put("orbital.starmap-hint-done", true))
                     .left().pad(8f).size(112f, 44f).row();
             }, false, this::firstMapHint).left().row();
-        }).visible(() -> mode != select);
+        }).visible(() -> mode != select || selectOtherPlanets);
     }
 
     /** @return whether the one-time first-open hint of the star map should still show */
@@ -989,6 +1016,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                         }, Styles.underlineb, () -> {
                             lookAt(sec);
                             selected = sec;
+                            focusSector = sec;
                             updateSelected();
                         }).margin(8f).marginLeft(13f).marginBottom(6f).marginTop(6f).padBottom(3f).padTop(3f).growX().checked(b -> selected == sec).row();
     }
@@ -1210,7 +1238,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         }
     }
 
-    /** Keeps the camera on the launching target or the initially focused sector until the player interacts. */
+    /** Keeps the camera on the launching target or the focused/selected sector until the player interacts. */
     private void updateFocus(){
         if(launching && selected != null){
             lookAt(selected, 0.1f);
@@ -1403,6 +1431,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     public void selectSector(Sector sector){
         if(sector != null && !LaunchPadProgression.visible(sector.planet)) return;
         selected = sector;
+        //follow the picked sector while the planet spins; dragging the map cancels this
+        focusSector = sector;
         updateSelected();
     }
 
@@ -1562,6 +1592,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                 addResourceIcons(t, sector.info.resources);
             }).padLeft(10f).left().row();
         }
+
+        if(!sector.hasBase() && sector.info.items.total > 0){
+            stable.add(Core.bundle.format("sectors.waitingcargo", GlobalInventory.format(sector.info.items)))
+                .color(Color.lightGray).wrap().width(220f).left().padTop(2f).row();
+        }
     }
 
     /** Action rows of the selected-sector panel: stats, submission link and the launch/select/resume button. */
@@ -1601,6 +1636,10 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean isLocked(Sector sector){
+        //a star's station sector only opens with its system (see StarGenerator.open); giving
+        //every star a sector must not make it explorable before that unlock
+        if(orbital.maps.generators.StarGenerator.is(sector.planet) && !sector.hasBase()
+            && !orbital.maps.generators.StarGenerator.open(sector.planet)) return true;
         if(!LunarContent.open(sector)) return true;
         if(SquadSectorRegistry.travelBlocked(lockedToSector(), sector)) return true;
         if(!SquadSectorRegistry.quatiaOpen(sector)) return true;

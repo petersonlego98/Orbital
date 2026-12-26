@@ -52,6 +52,13 @@ public class BuildingEvolutionDialog extends BaseDialog{
     private @Nullable ScrollPane listPane;
     private String signature = "";
     private float refreshTimer;
+    /** Hosted inside the research screen instead of being shown as its own dialog. */
+    private boolean embedded;
+    private @Nullable Runnable stateChanged, closeAction;
+    /** Strip of block types evolving right now, in the module menu's style. */
+    private @Nullable Table activeStrip;
+    private final Seq<BuildingGroup> activeGroups = new Seq<>();
+    private float activeTimer;
 
     public BuildingEvolutionDialog(){
         super("@building.level.evolution");
@@ -66,25 +73,93 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
         addCloseListener();
         onResize(this::rebuild);
-        update(() -> {
-            refreshTimer += Time.delta;
-            if(refreshTimer < refreshTicks) return;
-            refreshTimer = 0f;
-            //destroyed buildings, finished timers and new resources redraw the screen, but only
-            //when something visible changed, so a long list keeps its scroll position
-            if(selected != null){
-                selected.refresh();
-                if(selected.count() == 0) selected = null;
-                if(!currentSignature().equals(signature)) rebuild();
-            }else if(!currentSignature().equals(signature)){
-                float scroll = listPane == null ? 0f : listPane.getScrollY();
-                rebuild();
-                if(listPane != null){
-                    listPane.layout();
-                    listPane.setScrollYForce(scroll);
+        update(() -> tick(Time.delta));
+    }
+
+    /**
+     * Hosts this screen inside another dialog (the research menu) instead of showing it on its own.
+     *
+     * @param stateChanged called when a card or Voltar changes the view, so the host rebuilds it.
+     * @param closeAction closes the host screen.
+     */
+    public void embed(Runnable stateChanged, Runnable closeAction){
+        this.embedded = true;
+        this.stateChanged = stateChanged;
+        this.closeAction = closeAction;
+    }
+
+    /** @return whether the detail of one building is showing instead of the list. */
+    public boolean hasDetail(){
+        return selected != null;
+    }
+
+    /** Returns to the list, dropping any open detail. */
+    public void reset(){
+        selected = null;
+        signature = "";
+        activeStrip = null;
+        activeGroups.clear();
+    }
+
+    /** Voltar: drops the detail, or returns to the opening menu when there is no list behind it. */
+    public void back(){
+        if(embedded){
+            selected = null;
+            if(stateChanged != null) stateChanged.run();
+            return;
+        }
+        selected = null;
+        rebuild();
+    }
+
+    /** Fechar: closes this dialog, or the host screen when embedded. */
+    private void close(){
+        if(embedded && closeAction != null) closeAction.run();
+        else hide();
+    }
+
+    /**
+     * Refreshes the open screen on a timer; the research menu drives this itself while it hosts
+     * the evolution menu, because this dialog is not shown then.
+     */
+    public void tick(float delta){
+        if(player == null) return;
+
+        //the active strip drops a block type as soon as its evolution ends, without rescanning the map
+        activeTimer += delta;
+        if(activeTimer >= 0.5f && !activeGroups.isEmpty()){
+            activeTimer = 0f;
+            for(BuildingGroup group : activeGroups){
+                group.refresh();
+                if(group.evolvingCount == 0){
+                    float scroll = listPane == null ? 0f : listPane.getScrollY();
+                    rebuild();
+                    if(listPane != null){
+                        listPane.layout();
+                        listPane.setScrollYForce(scroll);
+                    }
+                    return;
                 }
             }
-        });
+        }
+
+        refreshTimer += delta;
+        if(refreshTimer < refreshTicks) return;
+        refreshTimer = 0f;
+        //destroyed buildings, finished timers and new resources redraw the screen, but only
+        //when something visible changed, so a long list keeps its scroll position
+        if(selected != null){
+            selected.refresh();
+            if(selected.count() == 0) selected = null;
+            if(!currentSignature().equals(signature)) rebuild();
+        }else if(!currentSignature().equals(signature)){
+            float scroll = listPane == null ? 0f : listPane.getScrollY();
+            rebuild();
+            if(listPane != null){
+                listPane.layout();
+                listPane.setScrollYForce(scroll);
+            }
+        }
     }
 
     @Override
@@ -96,6 +171,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
     /** @return the groups the list shows: one per block type with a copy still below the maximum. */
     private Seq<BuildingGroup> listedGroups(){
+        if(player == null) return new Seq<>();
         return BuildingGroup.collect(player.team()).select(g -> !g.maxed());
     }
 
@@ -114,6 +190,10 @@ public class BuildingEvolutionDialog extends BaseDialog{
         }
         refreshTimer = 0f;
         contentWidth = ResearchLayout.contentWidth();
+        if(embedded){
+            if(stateChanged != null) stateChanged.run();
+            return;
+        }
         cont.clear();
         listPane = null;
         cont.background(TurretLoadoutDialog.tinted(Tex.pane, ResearchDialog.panel));
@@ -124,43 +204,100 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
     /** Lists one card per block type the player can evolve, with the number of copies. */
     private void buildList(){
+        listPane = cont.pane(paneStyle, pane -> {
+            pane.top().left();
+            if(!embedded) addListHeader(pane);
+            renderList(pane, contentWidth);
+        }).grow().with(pane -> pane.setScrollingDisabled(true, false)).get();
+    }
+
+    /** Title and close button of the list when this dialog is shown on its own. */
+    private void addListHeader(Table pane){
+        float u = DesktopLayout.scale();
+        Table header = new Table();
+        header.left();
+        header.add("@building.level.evolution").style(Styles.outlineLabel).color(ResearchDialog.cyan).left();
+        header.add().growX();
+        float closeSize = DesktopLayout.s(44f);
+        header.button(Icon.cancel, Styles.clearNonei, this::hide).size(closeSize).tooltip("@close")
+            .get().resizeImage(closeSize * 0.62f);
+        DesktopLayout.scaleLabels(header, u);
+        pane.add(header).width(contentWidth).padBottom(DesktopLayout.s(8f)).row();
+    }
+
+    /** Adds the building grid to a host pane (the dialog's own list or the research menu). */
+    public void renderList(Table pane, float width){
+        contentWidth = width;
         Seq<BuildingGroup> groups = listedGroups();
         StringBuilder sig = new StringBuilder("list");
         for(BuildingGroup group : groups) sig.append('|').append(group.signature());
         signature = sig.toString();
 
-        listPane = cont.pane(paneStyle, pane -> {
-            pane.top().left();
-            float u = DesktopLayout.scale();
-            Table header = new Table();
-            header.left();
-            header.add("@building.level.evolution").style(Styles.outlineLabel).color(ResearchDialog.cyan).left();
-            header.add().growX();
-            float closeSize = DesktopLayout.s(44f);
-            header.button(Icon.cancel, Styles.clearNonei, this::hide).size(closeSize).tooltip("@close")
-                .get().resizeImage(closeSize * 0.62f);
-            DesktopLayout.scaleLabels(header, u);
-            pane.add(header).width(contentWidth).padBottom(DesktopLayout.s(8f)).row();
+        activeStrip = new Table();
+        activeStrip.left();
+        refreshActive(groups);
+        pane.add(activeStrip).width(contentWidth).padBottom(DesktopLayout.s(8f)).row();
 
-            if(groups.isEmpty()){
-                pane.add("@building.level.none").left().padTop(DesktopLayout.s(8f)).fontScale(u);
-                return;
-            }
+        if(groups.isEmpty()){
+            pane.add("@building.level.none").left().padTop(DesktopLayout.s(8f)).fontScale(DesktopLayout.scale()).row();
+            return;
+        }
 
-            int columns = gridColumns();
-            float pad = DesktopLayout.s(5f);
-            float cardWidth = contentWidth / columns - pad * 2f;
-            float cardHeight = DesktopLayout.active() ? DesktopLayout.s(154f) : 162f;
-            Table grid = new Table();
-            grid.left();
-            int index = 0;
-            for(BuildingGroup group : groups){
-                grid.add(buildingCard(group)).size(cardWidth, cardHeight).pad(pad).left();
-                if(++index % columns == 0) grid.row();
-            }
-            if(index % columns != 0) grid.row();
-            pane.add(grid).width(contentWidth).left().row();
-        }).grow().with(pane -> pane.setScrollingDisabled(true, false)).get();
+        int columns = gridColumns();
+        float pad = DesktopLayout.s(5f);
+        float cardWidth = contentWidth / columns - pad * 2f;
+        float cardHeight = DesktopLayout.active() ? DesktopLayout.s(154f) : 162f;
+        Table grid = new Table();
+        grid.left();
+        int index = 0;
+        for(BuildingGroup group : groups){
+            grid.add(buildingCard(group)).size(cardWidth, cardHeight).pad(pad).left();
+            if(++index % columns == 0) grid.row();
+        }
+        if(index % columns != 0) grid.row();
+        pane.add(grid).width(contentWidth).left().row();
+    }
+
+    /**
+     * Shows up to three block types that are evolving right now, like the module menu's strip:
+     * icon, name and count on top, remaining time over the progress bar below.
+     */
+    private void refreshActive(Seq<BuildingGroup> groups){
+        if(activeStrip == null) return;
+        activeStrip.clear();
+        activeGroups.clear();
+        for(BuildingGroup group : groups){
+            if(group.evolvingCount > 0 && group.evolvingSample != null) activeGroups.add(group);
+        }
+
+        float u = DesktopLayout.scale();
+        if(activeGroups.isEmpty()){
+            activeStrip.label(() -> Core.bundle.get("building.level.evolving.none")).color(Color.lightGray).left();
+            DesktopLayout.scaleLabels(activeStrip, u);
+            return;
+        }
+
+        int shown = 0;
+        for(BuildingGroup group : activeGroups){
+            if(shown++ >= 3) break;
+            Building sample = group.evolvingSample;
+            Table card = new Table(Tex.button);
+            card.left();
+            card.margin(DesktopLayout.s(6f));
+            Image icon = new Image(new TextureRegionDrawable(group.block.uiIcon));
+            icon.setScaling(Scaling.fit);
+            card.add(icon).size(DesktopLayout.s(30f)).padRight(DesktopLayout.s(8f));
+            card.label(() -> blockName(group.block) + " \u00d7" + group.evolvingCount
+                + " [lightgray]" + Core.bundle.get("research.modules.upgrading")).left().wrap().growX();
+            card.row();
+            card.add(new Bar(
+                () -> UI.formatTime(Math.max(0f, sample.evolveDuration - sample.evolveTimer) * 60f),
+                () -> ResearchDialog.cyan,
+                () -> Math.max(0f, sample.evolutionProgress())
+            )).colspan(2).height(DesktopLayout.s(18f)).growX().padTop(DesktopLayout.s(4f));
+            activeStrip.add(card).growX().padBottom(DesktopLayout.s(4f)).row();
+        }
+        DesktopLayout.scaleLabels(activeStrip, u);
     }
 
     private int gridColumns(){
@@ -263,33 +400,37 @@ public class BuildingEvolutionDialog extends BaseDialog{
 
     /** Replaces the list with the group detail view. Top bar and upgrade footer are fixed. */
     private void buildDetail(){
+        renderDetail(cont);
+    }
+
+    /** Adds the detail view (bar, information and evolution action) to a host container. */
+    public void renderDetail(Table target){
         BuildingGroup group = selected;
         signature = "detail|" + group.signature();
+        activeStrip = null;
+        activeGroups.clear();
 
         float u = DesktopLayout.scale();
         float barPad = DesktopLayout.s(6f);
         float barButtonWidth = DesktopLayout.active() ? DesktopLayout.s(170f) : 0f;
         Table bar = new Table();
         bar.left();
-        bar.button("@research.detail.back", Icon.left, () -> {
-            selected = null;
-            rebuild();
-        }).left().pad(barPad).height(DesktopLayout.s(48f)).minWidth(barButtonWidth);
+        bar.button("@research.detail.back", Icon.left, this::back).left().pad(barPad).height(DesktopLayout.s(48f)).minWidth(barButtonWidth);
         bar.add().growX();
         if(group.targetCount > 0 && !net.active()){
             bar.button(Core.bundle.format("batch.next", orbital.game.EvolutionBatch.next(group.targetLevel)),
                 () -> new EvolutionBatchDialog(group, this::rebuild).show()).height(DesktopLayout.s(48f))
                 .pad(DesktopLayout.s(4f)).minWidth(DesktopLayout.active() ? DesktopLayout.s(220f) : 0f);
         }
-        bar.button("@research.detail.close", Icon.cancel, this::hide).right().pad(barPad).height(DesktopLayout.s(48f))
+        bar.button("@research.detail.close", Icon.cancel, this::close).right().pad(barPad).height(DesktopLayout.s(48f))
             .minWidth(barButtonWidth);
         DesktopLayout.scaleLabels(bar, u);
-        cont.add(bar).growX().row();
+        target.add(bar).growX().row();
 
         if(DesktopLayout.active()){
             float sideWidth = Mathf.clamp(contentWidth * 0.33f, 430f, 560f);
             float infoWidth = contentWidth - sideWidth - DesktopLayout.s(26f);
-            cont.table(body -> {
+            target.table(body -> {
                 body.top().left();
                 body.pane(paneStyle, pane -> {
                     pane.top().left();
@@ -307,7 +448,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
                 }).width(sideWidth).growY().with(pane -> pane.setScrollingDisabled(true, false));
             }).grow().pad(DesktopLayout.s(4f)).row();
         }else{
-            cont.pane(paneStyle, pane -> {
+            target.pane(paneStyle, pane -> {
                 pane.top().left();
                 pane.margin(DesktopLayout.s(8f));
                 pane.add(headCard()).width(contentWidth).row();
@@ -318,7 +459,7 @@ public class BuildingEvolutionDialog extends BaseDialog{
             Table footer = new Table();
             footer.margin(DesktopLayout.s(4f));
             footer.add(upgradePanel(contentWidth)).growX();
-            cont.add(footer).growX();
+            target.add(footer).growX();
         }
     }
 

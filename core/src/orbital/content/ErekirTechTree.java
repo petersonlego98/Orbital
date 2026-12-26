@@ -72,6 +72,7 @@ public class ErekirTechTree{
                             node(surgeConveyor, () -> {
                                 node(surgeRouter);
                             });
+                            node(surgeDuct);
                         });
 
 
@@ -225,8 +226,7 @@ public class ErekirTechTree{
 
                             node(slagIncinerator, Seq.with(new OnSector(basin)), () -> {
 
-                                //TODO these are unused.
-                                //node(slagCentrifuge, () -> {});
+                                node(slagCentrifuge, () -> {});
                                 //node(heatReactor, () -> {});
                             });
                         });
@@ -436,7 +436,7 @@ public class ErekirTechTree{
                         nodeProduce(Items.thorium, () -> {
                             nodeProduce(Items.carbide, () -> {
 
-                                //nodeProduce(Liquids.gallium, () -> {});
+                                nodeProduce(Liquids.gallium, () -> {});
                             });
                         });
 

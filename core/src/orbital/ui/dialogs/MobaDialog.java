@@ -31,7 +31,7 @@ import static orbital.Vars.*;
  */
 public class MobaDialog extends BaseDialog{
     private static final float step = 1f / 30f;
-    private static final float minDistance = 60f, maxDistance = 520f;
+    private static final float minDistance = 60f, maxDistance = 900f;
     private static final Color barBlue = Color.valueOf("4fa3ff"), barRed = Color.valueOf("ff5a4a");
     private static final Color barNeutral = Color.valueOf("c9b458"), barMonster = Color.valueOf("d06bff");
     private static final Color barShield = Color.valueOf("84f4c8");

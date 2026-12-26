@@ -17,15 +17,19 @@ import orbital.content.*;
 import orbital.entities.*;
 import orbital.game.EventType.*;
 import orbital.game.ExpeditionClock;
+import orbital.game.GlobalInventory;
 import orbital.game.LaunchPadProgression;
 import orbital.gen.*;
 import orbital.graphics.*;
 import orbital.graphics.g3d.SectorFlight;
+import orbital.io.*;
 import orbital.logic.*;
 import orbital.type.*;
 import orbital.ui.*;
+import orbital.ui.dialogs.LaunchCargoDialog;
 import orbital.world.*;
 import orbital.world.blocks.liquid.*;
+import orbital.world.blocks.storage.CoreBlock.*;
 import orbital.world.meta.*;
 
 import static orbital.Vars.*;
@@ -85,6 +89,84 @@ public class LaunchPad extends Block{
 
     public class LaunchPadBuild extends Building{
         public float launchCounter;
+        /** Cargo chosen by the player for the next launch; empty means the pad launches a full buffer. */
+        public final ItemSeq cargo = new ItemSeq();
+
+        /** @return whether a cargo was chosen for the next launch. */
+        public boolean hasCargo(){
+            return cargo.total > 0;
+        }
+
+        /** @return how many items the pad waits for before launching: the chosen cargo or a full buffer. */
+        public int launchThreshold(){
+            return cargo.total > 0 ? Math.min(cargo.total, itemCapacity) : itemCapacity;
+        }
+
+        /** @return whether the sector has a destination other than itself. */
+        public boolean hasDestination(){
+            Sector dest = state.rules.sector == null ? null : state.rules.sector.info.destination;
+            return dest != null && dest != state.rules.sector;
+        }
+
+        /** @return the free cargo room, discounting the cargo already loaded in the buffer. */
+        public int cargoRoom(){
+            int other = Math.max(0, items.total() - cargo.total);
+            return Math.max(0, itemCapacity - other);
+        }
+
+        /**
+         * Applies the chosen cargo to this pad: takes the difference from the sector core (or gives
+         * back what was dropped) and keeps the load in the pad buffer for the next launch.
+         * @return the cargo actually loaded, limited by stock, capacity and the pad's item rules.
+         */
+        public ItemSeq applyCargo(ItemSeq chosen){
+            if(!state.isCampaign() || net.client() || !hasDestination()) return new ItemSeq();
+
+            CoreBuild core = state.rules.defaultTeam.core();
+            if(core == null) return new ItemSeq();
+
+            int room = cargoRoom();
+            ItemSeq target = new ItemSeq();
+            if(chosen != null){
+                for(ItemStack stack : chosen){
+                    if(stack == null || stack.item == null || stack.amount <= 0) continue;
+                    if(!acceptMultipleItems && target.total > 0) break;
+                    int amount = Math.min(stack.amount, room - target.total);
+                    if(amount > 0) target.add(stack.item, amount);
+                }
+            }
+
+            ItemSeq result = new ItemSeq();
+            target.each((item, amount) -> {
+                int already = cargo.get(item);
+                int need = Math.max(0, amount - already);
+                int took = 0;
+                if(need > 0){
+                    int before = core.items.total();
+                    core.items.remove(item, need);
+                    took = before - core.items.total();
+                    if(took > 0) state.rules.sector.info.handleCoreItem(item, -took);
+                }
+                int kept = Math.min(amount, already + took);
+                if(kept > 0) result.add(item, kept);
+            });
+
+            //anything dropped from the cargo goes back to the core
+            cargo.each((item, amount) -> {
+                int give = Math.max(0, amount - result.get(item));
+                if(give > 0){
+                    core.items.add(item, give);
+                    state.rules.sector.info.handleCoreItem(item, give);
+                }
+            });
+
+            if(cargo.total > 0) items.remove(cargo);
+            if(result.total > 0) items.add(result);
+            cargo.clear();
+            result.each(cargo::add);
+
+            return result.copy();
+        }
 
         @Override
         public void setLevel(int nextLevel){
@@ -145,25 +227,31 @@ public class LaunchPad extends Block{
 
         @Override
         public boolean acceptItem(Building source, Item item){
+            //a chosen cargo reserves the buffer until it launches
+            if(cargo.total > 0) return false;
             return items.total() < itemCapacity && (acceptMultipleItems || items.total() == 0 || items.first() == item);
         }
 
         @Override
         public void updateTile(){
+            int threshold = launchThreshold();
 
-            //increment launchCounter then launch when full and base conditions are met
-            if((launchCounter += edelta()) >= launchTime && items.total() >= itemCapacity){
+            //increment launchCounter then launch when the buffer reaches the threshold and base conditions are met
+            if((launchCounter += edelta()) >= launchTime && items.total() >= threshold){
+                boolean manual = cargo.total > 0;
                 //if there are item requirements, use those.
                 consume();
                 launchSound.at(x, y, 1f + Mathf.range(launchSoundPitchRand));
                 LaunchPayload entity = LaunchPayload.create();
                 items.each((item, amount) -> entity.stacks.add(new ItemStack(item, amount)));
+                entity.manual = manual;
                 entity.set(this);
                 entity.lifetime(190f);
                 entity.team(team);
                 entity.add();
                 Fx.launchPod.at(this);
                 items.clear();
+                cargo.clear();
                 Effect.shake(3f, 3f, this);
                 launchCounter = 0f;
             }
@@ -183,12 +271,17 @@ public class LaunchPad extends Block{
 
             table.row();
             table.label(() -> {
-                Sector dest = state.rules.sector == null ? null : state.rules.sector.info.destination;
+                Sector current = state.rules.sector;
+                Sector dest = current == null ? null : current.info.destination;
 
-                return Core.bundle.format("launch.destination",
-                    dest == null || !dest.hasBase() ? Core.bundle.get("sectors.nonelaunch") :
-                    "[accent]" + dest.name());
+                if(dest == null || dest == current) return Core.bundle.format("launch.destination", Core.bundle.get("sectors.nonelaunch"));
+                String name = dest.planet == current.planet ? dest.name() : dest.planet.localizedName + " • " + dest.name();
+                return Core.bundle.format("launch.destination", "[accent]" + name);
             }).pad(4).wrap().width(200f).left();
+            table.row();
+            table.label(() -> cargo.total > 0
+                ? Core.bundle.format("launch.cargo.line", GlobalInventory.format(cargo))
+                : Core.bundle.get("launch.cargo.auto")).color(Color.lightGray).pad(4).wrap().width(200f).left();
         }
 
         @Override
@@ -213,18 +306,35 @@ public class LaunchPad extends Block{
                 return;
             }
 
+            //every transport pad picks sectors on any celestial body: the destination may be on
+            //the same body or on another one, with a base or still waiting to be colonized
             table.button(Icon.upOpen, Styles.cleari, () -> {
                 ui.planet.showSelect(state.rules.sector, other -> {
-                    if(state.isCampaign() && other.planet == state.rules.sector.planet){
+                    if(state.isCampaign() && other != state.rules.sector){
                         var prev = state.rules.sector.info.destination;
                         state.rules.sector.info.destination = other;
-                        if(prev != null){
-                            prev.info.refreshImportRates(state.getPlanet());
+                        if(prev != null && prev != other){
+                            prev.info.refreshImportRates(prev.planet);
                         }
+                        state.rules.sector.saveInfo();
                     }
-                });
+                }, true);
                 deselect();
             }).size(40f);
+
+            table.button(Icon.edit, Styles.cleari, () -> {
+                deselect();
+                new LaunchCargoDialog(this).show();
+            }).size(40f).disabled(b -> !hasDestination()).tooltip("@launch.cargo.configure");
+
+            if(cargo.total > 0){
+                table.button(Icon.cancel, Styles.cleari, () -> {
+                    applyCargo(new ItemSeq());
+                    deselect();
+                }).size(40f).tooltip("@launch.cargo.clear");
+            }
+
+            if(block != Blocks.advancedLaunchPad) return;
 
             //both pads are called "Expedição" in the build menu, so the advanced one launches the
             //expedition as well instead of looking like it does nothing
@@ -236,13 +346,20 @@ public class LaunchPad extends Block{
 
         @Override
         public byte version(){
-            return 1;
+            return 2;
         }
 
         @Override
         public void write(Writes write){
             super.write(write);
             write.f(launchCounter);
+            int stacks = 0;
+            for(ItemStack ignored : cargo) stacks++;
+            write.i(stacks);
+            cargo.each((item, amount) -> {
+                TypeIO.writeItem(write, item);
+                write.i(amount);
+            });
         }
 
         @Override
@@ -251,6 +368,15 @@ public class LaunchPad extends Block{
             if(revision >= 1){
                 launchCounter = read.f();
             }
+            if(revision >= 2){
+                cargo.clear();
+                int count = read.i();
+                for(int i = 0; i < count; i++){
+                    Item item = TypeIO.readItem(read);
+                    int amount = read.i();
+                    if(item != null && amount > 0) cargo.add(item, amount);
+                }
+            }
         }
     }
 
@@ -258,6 +384,8 @@ public class LaunchPad extends Block{
     @Component(base = true)
     static abstract class LaunchPayloadComp implements Drawc, Timedc, Teamc{
         @Import float x,y;
+        /** Whether this payload carries a cargo chosen by the player, delivered straight to the destination. */
+        boolean manual;
 
         Seq<ItemStack> stacks = new Seq<>();
 
@@ -279,12 +407,17 @@ public class LaunchPad extends Block{
                 for(ItemStack stack : stacks){
                     dest.add(stack);
 
-                    //update export statistics
-                    state.rules.sector.info.handleItemExport(stack);
+                    //chosen cargo is delivered once, straight to the destination; it must not feed
+                    //the abstract export rate or the destination would receive it again on a turn
+                    if(!manual){
+                        state.rules.sector.info.handleItemExport(stack);
+                    }
                     Events.fire(new LaunchItemEvent(stack));
                 }
 
-                if(state.getPlanet().campaignRules.legacyLaunchPads){
+                //same-planet delivery is abstract in normal mode; interplanetary has no such
+                //system, so the physical payload delivers it directly; chosen cargo always delivers
+                if(manual || state.getPlanet().campaignRules.legacyLaunchPads || destsec.planet != state.rules.sector.planet){
                     destsec.addItems(dest);
                 }
             }

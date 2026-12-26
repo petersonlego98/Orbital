@@ -4,6 +4,7 @@ import arc.math.*;
 import arc.util.*;
 import orbital.*;
 import orbital.content.*;
+import orbital.game.BuildingLevels;
 import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
@@ -60,7 +61,7 @@ public class Router extends Block{
             }
 
             if(lastItem != null){
-                time += 1f / speed * delta();
+                time += 1f / speed * delta() * BuildingLevels.speedMultiplier(level);
                 Building target = getTileTarget(lastItem, lastInput, false);
 
                 if(target != null && (time >= 1f || !(target.block instanceof Router || target.block.instantTransfer))){

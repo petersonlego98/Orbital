@@ -126,8 +126,11 @@ public class Blocks{
     overflowGate, underflowGate, unloader, massDriver,
 
     //transport - alternate
-    duct, armoredDuct, ductRouter, overflowDuct, underflowDuct, ductBridge, ductUnloader,
+    duct, armoredDuct, ductRouter, overflowDuct, underflowDuct, ductBridge, ductUnloader, surgeDuct,
     surgeConveyor, surgeRouter,
+
+    //transport - unit cargo
+    unitCargoLoader, unitCargoUnloadPoint,
 
     //liquid
     mechanicalPump, rotaryPump, impulsePump, conduit, pulseConduit, platedConduit, liquidRouter, liquidContainer, liquidTank, liquidJunction, bridgeConduit, phaseConduit,
@@ -137,7 +140,7 @@ public class Blocks{
 
     //power
     combustionGenerator, thermalGenerator, steamGenerator, differentialGenerator, rtgGenerator, solarPanel, largeSolarPanel, thoriumReactor,
-    impactReactor, battery, batteryLarge, powerNode, powerNodeLarge, surgeTower, diode,
+    impactReactor, petronioRefinery, battery, batteryLarge, powerNode, powerNodeLarge, surgeTower, diode,
 
     //power - erekir
     turbineCondenser, ventCondenser, chemicalCombustionChamber, pyrolysisGenerator, fluxReactor, neoplasiaReactor,
@@ -183,7 +186,7 @@ public class Blocks{
     worldProcessor, worldCell, worldMessage, worldSwitch,
 
     //campaign
-    launchPad, advancedLaunchPad, landingPad,
+    launchPad, advancedLaunchPad, landingPad, intersectorTerminal, exportMatrix,
     colonyCommand, orbitalCommand,
     interplanetaryAccelerator
 
@@ -1793,7 +1796,7 @@ public class Blocks{
 
 
         slagCentrifuge = new GenericCrafter("slag-centrifuge"){{
-            requirements(Category.crafting, BuildVisibility.debugOnly, with(Items.carbide, 70, Items.graphite, 60, Items.silicon, 40, Items.oxide, 40));
+            requirements(Category.crafting, with(Items.carbide, 70, Items.graphite, 60, Items.silicon, 40, Items.oxide, 40));
 
             consumePower(2f / 60f);
 
@@ -2369,6 +2372,16 @@ public class Blocks{
             crushFragile = true;
         }};
 
+        surgeDuct = new SurgeDuct("surge-duct"){{
+            requirements(Category.distribution, with(Items.surgeAlloy, 2, Items.tungsten, 2));
+            health = 130;
+            //60/1.2 = 50 items/s, the surge conveyor's throughput
+            speed = 1.2f;
+            researchCost = with(Items.surgeAlloy, 30, Items.tungsten, 80);
+
+            consumeLiquid(Liquids.cryofluid, 0.1f);
+        }};
+
         ductUnloader = new DirectionalUnloader("duct-unloader"){{
             requirements(Category.distribution, with(Items.graphite, 20, Items.silicon, 20, Items.tungsten, 10));
             health = 120;
@@ -2411,8 +2424,33 @@ public class Blocks{
             consumePower(3f / 60f);
         }};
 
+        //Unit cargo is a buildable logistics line again: the loader builds cargo drones and the
+        //unload point receives them. Both are always unlocked so the player can place them.
+        //Health and item capacity follow the building level through BuildingLevels, and the loader
+        //also builds its drones faster at higher levels.
+        unitCargoLoader = new UnitCargoLoader("unit-cargo-loader"){{
+            requirements(Category.distribution, with(Items.silicon, 80, Items.titanium, 60, Items.plastanium, 40));
 
+            size = 3;
+            unitBuildTime = 60f * 8f;
+            alwaysUnlocked = true;
 
+            consumePower(8f / 60f);
+
+            itemCapacity = 200;
+            researchCost = with(Items.silicon, 2500, Items.titanium, 800, Items.plastanium, 400);
+        }};
+
+        unitCargoUnloadPoint = new UnitCargoUnloadPoint("unit-cargo-unload-point"){{
+            requirements(Category.distribution, with(Items.silicon, 60, Items.titanium, 60));
+
+            size = 2;
+            alwaysUnlocked = true;
+
+            itemCapacity = 100;
+
+            researchCost = with(Items.silicon, 3000, Items.titanium, 900);
+        }};
     }
 
     private static void loadLiquid(){
@@ -2784,6 +2822,46 @@ public class Blocks{
             consumePower(25f);
             consumeItem(Items.blastCompound);
             consumeLiquid(Liquids.cryofluid, 0.25f);
+        }};
+
+        //impact-reactor body and charge cycle, but burns petronio into its constituent ores;
+        //cooling needs slag (main input) plus every other liquid and gas flowing at once
+        petronioRefinery = new PetronioRefinery("petronio-refinery"){{
+            requirements(Category.crafting, with(Items.lead, 500, Items.silicon, 300, Items.graphite, 400, Items.thorium, 100, Items.surgeAlloy, 250, Items.metaglass, 250, Items.petronio, 50));
+            size = 4;
+            health = 900;
+            craftTime = itemDuration = 140f;
+            ambientSound = Sounds.loopPulse;
+            ambientSoundVolume = 0.08f;
+            liquidCapacity = 80f;
+            itemCapacity = 50;
+
+            outputItems = new ItemStack[]{
+                new ItemStack(Items.copper, 6), new ItemStack(Items.lead, 3), new ItemStack(Items.coal, 3),
+                new ItemStack(Items.graphite, 3), new ItemStack(Items.silicon, 6), new ItemStack(Items.titanium, 3),
+                new ItemStack(Items.thorium, 2), new ItemStack(Items.beryllium, 2), new ItemStack(Items.tungsten, 2)
+            };
+
+            //the eruption drill's burst, in petronio purple
+            craftEffect = new MultiEffect(
+                Fx.mineImpact,
+                Fx.drillSteam,
+                Fx.dynamicSpikes.wrap(Color.valueOf("b58aff"), 30f),
+                Fx.mineImpactWave.wrap(Color.valueOf("b58aff"), 45f)
+            );
+
+            consumePower(25f);
+            consumeItem(Items.petronio, 10);
+            consumeLiquid(Liquids.slag, 0.5f);
+            consumeLiquid(Liquids.water, 0.1f);
+            consumeLiquid(Liquids.oil, 0.1f);
+            consumeLiquid(Liquids.cryofluid, 0.1f);
+            consumeLiquid(Liquids.arkycite, 0.1f);
+            consumeLiquid(Liquids.gallium, 0.1f);
+            consumeLiquid(Liquids.ozone, 0.1f);
+            consumeLiquid(Liquids.hydrogen, 0.1f);
+            consumeLiquid(Liquids.nitrogen, 0.1f);
+            consumeLiquid(Liquids.cyanogen, 0.1f);
         }};
 
         //erekir
@@ -6917,7 +6995,7 @@ public class Blocks{
         }};
 
         itemSource = new ItemSource("item-source"){{
-            requirements(Category.distribution, BuildVisibility.sandboxOnly, with());
+            requirements(Category.distribution, BuildVisibility.sandboxOrTestFeatures, with());
             alwaysUnlocked = true;
         }};
 
@@ -6927,7 +7005,7 @@ public class Blocks{
         }};
 
         liquidSource = new LiquidSource("liquid-source"){{
-            requirements(Category.liquid, BuildVisibility.sandboxOnly, with());
+            requirements(Category.liquid, BuildVisibility.sandboxOrTestFeatures, with());
             alwaysUnlocked = true;
             floating = true;
         }};
@@ -7022,6 +7100,35 @@ public class Blocks{
             drawLiquid = Liquids.oil;
             consumeLiquid(Liquids.oil, 9f/60f);
             consumePower(8f);
+        }};
+
+        //blue/silver copies: item transport only (no expedition button, no planet unlocks)
+        intersectorTerminal = new LaunchPad("intersector-terminal"){{
+            requirements(Category.effect, BuildVisibility.shown, with(Items.copper, 350, Items.silicon, 140, Items.lead, 200, Items.titanium, 150));
+            alwaysUnlocked = true;
+            size = 3;
+            itemCapacity = 100;
+            launchTime = 60f * 20;
+            hasPower = true;
+            acceptMultipleItems = true;
+            consumePower(4f);
+            lightColor = Color.valueOf("7db4ff");
+            bottomColor = Color.valueOf("8fb6d9");
+        }};
+
+        exportMatrix = new LaunchPad("export-matrix"){{
+            requirements(Category.effect, BuildVisibility.notLegacyLaunchPadOnly, with(Items.copper, 550, Items.silicon, 400, Items.lead, 450, Items.titanium, 300, Items.thorium, 100));
+            size = 4;
+            itemCapacity = 150;
+            launchTime = 60f * 40;
+            liquidCapacity = 60f;
+            hasPower = true;
+            drawLiquid = Liquids.oil;
+            consumeLiquid(Liquids.oil, 12f/60f);
+            consumePower(12f);
+            researchCost = with(Items.copper, 200, Items.silicon, 300, Items.thorium, 150);
+            lightColor = Color.valueOf("7db4ff");
+            bottomColor = Color.valueOf("8fb6d9");
         }};
 
         landingPad = new LandingPad("landing-pad"){{

@@ -139,49 +139,6 @@ public class BlockConfigFragment{
                 body.add(config).left().growX().row();
             }
 
-            //items stored in this building (e.g. the core's minerals), with click-to-withdraw
-            if(tile.block.hasItems && tile.items != null && tile.items.total() > 0 && tile.block.isAccessible()){
-                Table inv = new Table();
-                inv.left();
-                inv.add("@category.items").style(Styles.outlineLabel).color(TechUI.accent).left()
-                    .padBottom(DesktopLayout.s(4f)).row();
-                Table grid = new Table();
-                grid.left();
-                float rowWidth = width - DesktopLayout.s(20f);
-                float colWidth = rowWidth / 3f;
-                int itemCount = 0;
-                for(Item item : content.items()){
-                    if(tile.items.get(item) <= 0) continue;
-                    Table entry = new Table(Styles.black6);
-                    entry.touchable = Touchable.enabled;
-                    entry.left();
-                    entry.margin(DesktopLayout.s(4f));
-                    entry.image(item.uiIcon).size(DesktopLayout.s(22f)).padRight(DesktopLayout.s(5f));
-                    entry.label(() -> orbital.core.UI.formatAmount(tile.items.get(item)))
-                        .color(Color.lightGray).left().growX();
-                    entry.addListener(new ClickListener(){
-                        @Override
-                        public void clicked(InputEvent event, float x, float y){
-                            if(player.dead() || state.isPaused() || !tile.isValid() || !tile.canWithdraw()
-                                || !player.within(tile, itemTransferRange) || !player.unit().acceptsItem(item)) return;
-                            int amount = Math.min(tile.items.get(item), player.unit().maxAccepted(item));
-                            if(amount > 0){
-                                Call.requestItem(player, tile, item, amount);
-                                if(net.client()) Events.fire(new WithdrawEvent(tile, player, item, amount));
-                            }
-                        }
-                    });
-                    grid.add(entry).width(colWidth).pad(DesktopLayout.s(2f)).left();
-                    if(++itemCount % 3 == 0) grid.row();
-                }
-                if(itemCount % 3 != 0) grid.row();
-                inv.add(grid).width(rowWidth).left().row();
-
-                body.image().color(Pal.gray).height(DesktopLayout.s(2f)).width(width)
-                    .padTop(DesktopLayout.s(8f)).padBottom(DesktopLayout.s(6f)).row();
-                body.add(inv).width(width).row();
-            }
-
             //evolution: progress, required minerals and evolve action
             Table evolution = new Table();
             evolution.left();
@@ -232,7 +189,61 @@ public class BlockConfigFragment{
                 evolution.add("@building.level.max").fontScale(u).color(Color.lightGray).left().padTop(DesktopLayout.s(4f)).row();
             }
 
-            body.add(evolution).width(width).padTop(DesktopLayout.s(8f)).row();
+            //the core's long item list would push the evolve button off the visible part of the
+            //popup, so for the Núcleo the evolution goes right at the top, above the items
+            boolean coreBuilding = tile.block instanceof orbital.world.blocks.storage.CoreBlock;
+            if(coreBuilding){
+                body.image().color(Pal.gray).height(DesktopLayout.s(2f)).width(width)
+                    .padTop(DesktopLayout.s(8f)).padBottom(DesktopLayout.s(6f)).row();
+                body.add(evolution).width(width).row();
+            }
+
+            //items stored in this building (e.g. the core's minerals), with click-to-withdraw
+            if(tile.block.hasItems && tile.items != null && tile.items.total() > 0 && tile.block.isAccessible()){
+                Table inv = new Table();
+                inv.left();
+                inv.add("@category.items").style(Styles.outlineLabel).color(TechUI.accent).left()
+                    .padBottom(DesktopLayout.s(4f)).row();
+                Table grid = new Table();
+                grid.left();
+                float rowWidth = width - DesktopLayout.s(20f);
+                float colWidth = rowWidth / 3f;
+                int itemCount = 0;
+                for(Item item : content.items()){
+                    if(tile.items.get(item) <= 0) continue;
+                    Table entry = new Table(Styles.black6);
+                    entry.touchable = Touchable.enabled;
+                    entry.left();
+                    entry.margin(DesktopLayout.s(4f));
+                    entry.image(item.uiIcon).size(DesktopLayout.s(22f)).padRight(DesktopLayout.s(5f));
+                    entry.label(() -> orbital.core.UI.formatAmount(tile.items.get(item)))
+                        .color(Color.lightGray).left().growX();
+                    entry.addListener(new ClickListener(){
+                        @Override
+                        public void clicked(InputEvent event, float x, float y){
+                            if(player.dead() || state.isPaused() || !tile.isValid() || !tile.canWithdraw()
+                                || !player.within(tile, itemTransferRange) || !player.unit().acceptsItem(item)) return;
+                            int amount = Math.min(tile.items.get(item), player.unit().maxAccepted(item));
+                            if(amount > 0){
+                                Call.requestItem(player, tile, item, amount);
+                                if(net.client()) Events.fire(new WithdrawEvent(tile, player, item, amount));
+                            }
+                        }
+                    });
+                    grid.add(entry).width(colWidth).pad(DesktopLayout.s(2f)).left();
+                    if(++itemCount % 3 == 0) grid.row();
+                }
+                if(itemCount % 3 != 0) grid.row();
+                inv.add(grid).width(rowWidth).left().row();
+
+                body.image().color(Pal.gray).height(DesktopLayout.s(2f)).width(width)
+                    .padTop(DesktopLayout.s(8f)).padBottom(DesktopLayout.s(6f)).row();
+                body.add(inv).width(width).row();
+            }
+
+            if(!coreBuilding){
+                body.add(evolution).width(width).padTop(DesktopLayout.s(8f)).row();
+            }
 
             ScrollPane.ScrollPaneStyle paneStyle = new ScrollPane.ScrollPaneStyle(Styles.smallPane);
             paneStyle.vScroll = Styles.none;

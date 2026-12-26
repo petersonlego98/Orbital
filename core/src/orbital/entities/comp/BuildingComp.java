@@ -2191,6 +2191,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc, 
     public void damage(float damage){
         if(dead()) return;
 
+        orbital.input.UnitOrders.reportAllyDamage(self(), null);
         float dm = state.rules.blockHealth(team);
         lastDamageTime = Time.time;
 

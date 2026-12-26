@@ -10,6 +10,8 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.scene.*;
 import arc.scene.event.*;
+import arc.scene.ui.*;
+import arc.scene.style.Drawable;
 import arc.scene.ui.layout.*;
 import arc.struct.Queue;
 import arc.struct.*;
@@ -106,6 +108,22 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     public boolean droppingItem;
     public float itemDepositCooldown;
     public Group uiGroup;
+    /** Floating menu that follows the placement ghost; built in {@link #add()} and removed in {@link #remove()}. */
+    public final Table placementMenu = new Table(){
+        @Override
+        public void draw(){
+            super.draw();
+            drawPlacementConnector();
+        }
+    };
+    private boolean placementMenuBuilt;
+    /** Whether the floating menu's move toggle is armed: the next map drag shifts the plans (mobile). */
+    public boolean placementMoveArmed;
+    /** Whether the current press on the move button has already dragged the construction. */
+    protected boolean placementMoveDragged;
+    private float placementDragLastX, placementDragLastY, placementDragAccX, placementDragAccY;
+    private final Vec2 placementAnchor = new Vec2();
+    private int placementAnchorSize = 1;
     public boolean isBuilding = true, buildWasAutoPaused = false, wasShooting = false;
     public @Nullable UnitType controlledType;
     public float recentRespawnTimer;
@@ -1022,6 +1040,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     }
 
     public void reset(){
+        placementMoveArmed = false;
         logicCutscene = false;
         logicHideHud = false;
         commandBuildings.clear();
@@ -1070,6 +1089,9 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         syncSelectionState();
 
         updateAutoControl();
+
+        //driven from here, not from the panel's own update: a hidden element never acts
+        updatePlacementMenu();
     }
 
     /** Dorsal module number-key hotkeys: pick a bottom-bar module to fire alone, when nothing else owns the number keys. */
@@ -1277,7 +1299,246 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     /** Cancels the current placement selection; platforms without placement ignore it. */
     public void cancelPlacement(){
+        placementMoveArmed = false;
+        block = null;
+        selectPlans.clear();
+        linePlans.clear();
+    }
 
+    /** Rotates the armed block and any selected plans one step clockwise. */
+    public void rotatePlacement(){
+        rotation = Mathf.mod(rotation + 1, 4);
+        if(!selectPlans.isEmpty()) rotatePlans(selectPlans, 1);
+    }
+
+    /** Toggles the floating menu's move mode: while armed, dragging the map shifts the plans instead of the camera. */
+    public void togglePlacementMove(){
+        //releasing after a hold-drag on the move button is not a toggle tap
+        if(placementMoveDragged) return;
+        placementMoveArmed = !placementMoveArmed;
+    }
+
+    /** @return whether there are pending placement plans the floating menu's CONSTRUIR button would send. */
+    public boolean canConfirmPlacement(){
+        return false;
+    }
+
+    /** Sends the pending placement preview to the unit (the floating menu's CONSTRUIR button). */
+    public void confirmPlacement(){
+    }
+
+    /** @return the block of the ghost/plans the menu follows, or null when there is none. */
+    public @Nullable Block placementAnchorBlock(){
+        BuildPlan anchor = placementAnchorPlan();
+        if(anchor != null) return anchor.block;
+        if(placementMovable()){
+            BuildPlan first = selectPlans.find(plan -> !plan.breaking);
+            if(first != null) return first.block;
+        }
+        return block;
+    }
+
+    /** Shifts the selected plans by whole tiles; the hold-drag on the move button calls this. */
+    public void shiftPlacement(int dx, int dy){
+        for(BuildPlan plan : selectPlans){
+            if(plan.breaking) continue;
+            plan.x += dx;
+            plan.y += dy;
+        }
+    }
+
+    /** @return the plan the floating placement menu follows, or null when the ghost itself is the anchor. */
+    public @Nullable BuildPlan placementAnchorPlan(){
+        return null;
+    }
+
+    /** @return whether there is a placed plan the floating menu can move or rotate. */
+    public boolean placementMovable(){
+        return placementAnchorPlan() != null || selectPlans.contains(plan -> !plan.breaking);
+    }
+
+    /** @return whether the floating placement menu should be on screen right now. */
+    public boolean placementMenuShown(){
+        if(state.isMenu() || player == null || player.dead() || locked()) return false;
+        if(Core.scene != null && Core.scene.hasDialog()) return false;
+        if(ui != null && ui.hudfrag != null && !ui.hudfrag.shown()) return false;
+        //only once a click anchors plans: while a block is merely armed the menu would chase the mouse
+        return placementMovable();
+    }
+
+    /** World position of the ghost/plans the menu follows; also records roughly how big the anchored footprint is. */
+    protected Vec2 placementAnchorWorld(){
+        BuildPlan anchor = placementAnchorPlan();
+        if(anchor != null && anchor.block != null){
+            placementAnchorSize = anchor.block.size;
+            return placementAnchor.set(anchor.drawx(), anchor.drawy());
+        }
+        if(placementMovable()){
+            BuildPlan first = selectPlans.find(plan -> !plan.breaking);
+            placementAnchorSize = first != null && first.block != null ? first.block.size : 1;
+            float off = first != null && first.block != null ? first.block.offset : 0f;
+            return placementAnchor.set(schemOriginX() * tilesize + off, schemOriginY() * tilesize + off);
+        }
+        if(block != null){
+            placementAnchorSize = block.size;
+            return placementAnchor.set(tileX(Core.input.mouseX()) * tilesize + block.offset, tileY(Core.input.mouseY()) * tilesize + block.offset);
+        }
+        placementAnchorSize = 1;
+        return placementAnchor.set(player != null && player.unit() != null ? player.x : 0f, player != null && player.unit() != null ? player.y : 0f);
+    }
+
+    /** Builds the floating menu once and puts it on top of the HUD; called from {@link #add()}. */
+    public void buildPlacementMenu(Group parent){
+        if(parent == null) return;
+        if(placementMenu.parent != null) placementMenu.remove();
+        if(!placementMenuBuilt){
+            placementMenuBuilt = true;
+            placementMenu.name = "placement-menu";
+            placementMenu.touchable = Touchable.enabled;
+            placementMenu.visible = false;
+            placementMenu.background(Styles.black9);
+            placementMenu.margin(6f);
+
+            addPlacementMenuButton(placementMenu, Icon.cancel, "CANC", "placement-cancel", this::cancelPlacement).tooltip("@close");
+            Cell<PressableImageButton> move = addPlacementMenuButton(placementMenu, Icon.move, "MOVER", "placement-move", this::togglePlacementMove);
+            move.update(b -> {
+                b.setColor(placementMoveArmed ? Pal.accent : Color.white);
+                b.setDisabled(() -> !placementMovable());
+            });
+            //holding the move button and dragging shifts the construction by whole tiles
+            move.get().addListener(new InputListener(){
+                @Override
+                public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button){
+                    //local coords are enough: the panel does not move while the pointer is down
+                    placementDragLastX = x;
+                    placementDragLastY = y;
+                    placementDragAccX = placementDragAccY = 0f;
+                    return true;
+                }
+
+                @Override
+                public void touchDragged(InputEvent event, float x, float y, int pointer){
+                    if(pointer != 0) return;
+                    float scale = Scl.scl(1f) * camera.width / Math.max(1f, Core.graphics.getWidth());
+                    placementDragAccX += (x - placementDragLastX) * scale;
+                    placementDragAccY += (y - placementDragLastY) * scale;
+                    placementDragLastX = x;
+                    placementDragLastY = y;
+
+                    int dx = (int)(placementDragAccX / tilesize), dy = (int)(placementDragAccY / tilesize);
+                    if(dx != 0 || dy != 0){
+                        placementMoveDragged = true;
+                        placementMoveArmed = true;
+                        shiftPlacement(dx, dy);
+                        placementDragAccX -= dx * tilesize;
+                        placementDragAccY -= dy * tilesize;
+                    }
+                }
+
+                @Override
+                public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
+                    if(placementMoveDragged){
+                        placementMoveDragged = false;
+                        placementMoveArmed = false;
+                    }
+                }
+            });
+            addPlacementMenuButton(placementMenu, Icon.rotate, "GIRAR", "placement-rotate", this::rotatePlacement);
+            //sends the previewed construction to the unit instead of placing it straight on the tap
+            Cell<PressableImageButton> confirm = addPlacementMenuButton(placementMenu, Icon.hammer, "CONSTRUIR", "placement-confirm", 86f, this::confirmPlacement);
+            confirm.update(b -> b.setDisabled(() -> !canConfirmPlacement()));
+
+            placementMenu.pack();
+        }
+        parent.addChild(placementMenu);
+    }
+
+    private Cell<PressableImageButton> addPlacementMenuButton(Table cont, Drawable icon, String label, String name, Runnable listener){
+        return addPlacementMenuButton(cont, icon, label, name, 60f, listener);
+    }
+
+    private Cell<PressableImageButton> addPlacementMenuButton(Table cont, Drawable icon, String label, String name, float width, Runnable listener){
+        Table box = new Table();
+        PressableImageButton pressable = new PressableImageButton(icon, Styles.cleari);
+        pressable.name = name;
+        pressable.addListener(new ClickListener(){
+            @Override
+            public void clicked(InputEvent event, float x, float y){
+                listener.run();
+            }
+        });
+        Cell<PressableImageButton> cell = box.add(pressable).size(48f).center();
+        box.row();
+        Label text = new Label(label, Styles.outlineLabel);
+        text.setFontScale(0.65f);
+        box.add(text).center();
+        cont.add(box).size(width, 68f).center();
+        return cell;
+    }
+
+    /** Keeps the menu just above the ghost footprint, clamped inside the screen margins. */
+    private void updatePlacementMenu(){
+        if(!placementMenuBuilt || Core.scene == null) return;
+        if(!placementMenuShown()){
+            placementMenu.visible = false;
+            if(block == null && !placementMovable()) placementMoveArmed = false;
+            return;
+        }
+        placementMenu.visible = true;
+        placementMenu.pack();
+        //never chase the pointer mid-press: the panel must stay under the finger/button being pressed,
+        //or the release lands on the map and places underneath it
+        if(Core.input.isTouched(0)) return;
+        float w = placementMenu.getWidth(), h = placementMenu.getHeight();
+        float sw = Math.max(0f, Core.scene.getWidth() - Core.scene.marginLeft - Core.scene.marginRight);
+        float sh = Math.max(0f, Core.scene.getHeight() - Core.scene.marginBottom - Core.scene.marginTop);
+
+        Vec2 world = placementAnchorWorld();
+        Vec2 at = Core.input.mouseScreen(world.x, world.y);
+        float ax = at.x - Core.scene.marginLeft, ay = at.y - Core.scene.marginBottom;
+
+        //half the footprint in stage units, so the menu sits clear of the ghost itself
+        float worldToStage = Core.graphics.getHeight() / Math.max(1f, camera.height) / Scl.scl(1f);
+        float half = placementAnchorSize * tilesize / 2f * worldToStage;
+        float gap = Scl.scl(8f);
+        //the direction arrow pokes past the footprint edge: keep a whole extra tile clear of it
+        Block anchored = placementAnchorBlock();
+        if(anchored != null && anchored.rotate && anchored.drawArrow) gap += tilesize * worldToStage;
+
+        float x = Math.max(0f, Math.min(ax - w / 2f, Math.max(0f, sw - w)));
+        float above = ay + half + gap;
+        float y = above + h <= sh ? above : Math.max(0f, ay - half - gap - h);
+        y = Math.max(0f, Math.min(y, Math.max(0f, sh - h)));
+        placementMenu.setPosition(x, y);
+    }
+
+    /** Draws the tether from the panel edge to the footprint edge, so the menu reads as attached to the construction. */
+    private void drawPlacementConnector(){
+        if(!placementMenuBuilt || !placementMenu.visible || Core.scene == null) return;
+
+        Vec2 world = placementAnchorWorld();
+        Vec2 at = Core.input.mouseScreen(world.x, world.y);
+
+        //panel rectangle in stage coordinates (panel positions are margin-relative)
+        float px = placementMenu.x + Core.scene.marginLeft, py = placementMenu.y + Core.scene.marginBottom;
+        float pw = placementMenu.getWidth(), ph = placementMenu.getHeight();
+        float ex = Mathf.clamp(at.x, px, px + pw), ey = Mathf.clamp(at.y, py, py + ph);
+
+        float worldToStage = Core.graphics.getHeight() / Math.max(1f, camera.height) / Scl.scl(1f);
+        float half = placementAnchorSize * tilesize / 2f * worldToStage;
+        float dx = ex - at.x, dy = ey - at.y;
+        float len = (float)Math.hypot(dx, dy);
+        if(len <= half) return;
+
+        //stop at the footprint edge toward the panel: the line must not cross the ghost or its arrow
+        float sx = at.x + dx / len * half, sy = at.y + dy / len * half;
+
+        Draw.color(Color.white);
+        Draw.alpha(0.75f);
+        Lines.stroke(Scl.scl(2f));
+        Lines.line(sx, sy, ex, ey);
+        Fill.circle(sx, sy, Scl.scl(3.5f));
+        Draw.reset();
     }
 
     /** Toggles whether placement is paused; platforms without placement ignore it. */
@@ -1301,6 +1562,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
     public void updateState(){
         if(state.isMenu()){
+            placementMoveArmed = false;
             controlledType = null;
             logicCutscene = false;
             config.forceHide();
@@ -2057,9 +2319,24 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 BuildPlan copy = plan.copy();
                 plan.block.onNewPlan(copy);
                 player.unit().addBuild(copy, false);
+                sharePlanWithBuilders(copy);
                 playerPlanTree.insert(copy);
             }
         }
+    }
+
+    /**
+     * Also queues a confirmed plan for the team's builder units: units in build (rebuild) mode
+     * read {@code team.data().plans}, so a plan handed only to the player's unit was never
+     * built by them. Deduplicated by tile; BuilderAI drops the entry once the block stands.
+     */
+    protected void sharePlanWithBuilders(BuildPlan plan){
+        if(plan == null || plan.block == null || plan.breaking || player == null || player.team() == null) return;
+        var plans = player.team().data().plans;
+        for(BlockPlan existing : plans){
+            if(existing.x == plan.x && existing.y == plan.y && !existing.removed) return;
+        }
+        plans.add(new BlockPlan(plan.x, plan.y, (short)plan.rotation, plan.block, plan.config));
     }
 
     protected void flushPlans(Seq<BuildPlan> plans){
@@ -2069,6 +2346,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 plan.block.onNewPlan(copy);
 
                 player.unit().addBuild(copy);
+                sharePlanWithBuilders(copy);
                 playerPlanTree.insert(copy);
             }
         }
@@ -2744,6 +3022,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             uiGroup.remove();
             uiGroup = null;
         }
+        placementMenu.remove();
     }
 
     public void add(){
@@ -2763,6 +3042,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             ui.hudGroup.addChild(uiGroup);
             uiGroup.toBack();
             buildUI(uiGroup);
+            buildPlacementMenu(ui.hudGroup);
 
             group.setFillParent(true);
             //the Android compact HUD does not build the classic overlaymarker element
