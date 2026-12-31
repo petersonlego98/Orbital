@@ -13,7 +13,8 @@ configurations{ natives }
 //falls back to the no-op JNI bridge and the game keeps its normal multiplayer path.
 //See docs/PROVISIONAMENTO_EOS_SDK.md for the expected layout.
 def eosAar = file('jni/eos-sdk/SDK/Bin/Android/static-stdc++/aar/eossdk-StaticSTDC-release.aar')
-def eosSdkAvailable = eosAar.isFile()
+def publicBuild = project.hasProperty("orbitalServicesOff")
+def eosSdkAvailable = !publicBuild && eosAar.isFile()
 
 //Optional service configuration is read from local.properties, which is gitignored.
 //Every value defaults to empty/false, so a fresh clone has Cloudflare, Supabase and EOS
@@ -29,7 +30,7 @@ if(localPropsFile.exists()){
 //reader already unescapes them, so values here are ready to use.
 def localValue = { key -> localProps.getProperty(key, "").trim() }
 //-PorbitalServicesOff=true builds a public artifact without external service endpoints/credentials.
-def localFlag = { key -> Boolean.toString(!project.hasProperty("orbitalServicesOff") && localValue(key).equalsIgnoreCase("true")) }
+def localFlag = { key -> Boolean.toString(!publicBuild && localValue(key).equalsIgnoreCase("true")) }
 //resValue takes the raw string; AGP writes it into the generated XML. Quoting here would
 //leave literal quote characters inside getString().
 def serviceValue = { service, key, fallback ->
@@ -37,11 +38,21 @@ def serviceValue = { service, key, fallback ->
 }
 
 repositories{
-    if(project.hasProperty('founderProbe')) google()
+    google()
     mavenCentral()
     maven{ url = "https://maven.google.com" }
     maven{ url = 'https://jitpack.io' }
 }
+
+def legalAssets = tasks.register("copyLegalAssets", Sync){
+    from(rootProject.projectDir){
+        include "LICENSE", "NOTICE.txt", "CREDITS.md", "THIRD_PARTY_LICENSES/**"
+        into "legal"
+    }
+    into layout.buildDirectory.dir("generated/orbitalLegalAssets")
+}
+
+tasks.named("preBuild").configure{ dependsOn legalAssets }
 
 android{
     namespace = "orbital.android"
@@ -56,7 +67,7 @@ android{
         resValues = true
     }
 
-    externalNativeBuild{
+    if(!publicBuild) externalNativeBuild{
         cmake{
             path "jni/CMakeLists.txt"
             version "3.22.1"
@@ -69,6 +80,7 @@ android{
             java.srcDirs = ['src']
             res.srcDirs = ['res']
             assets.srcDirs = ['../core/assets']
+            assets.srcDir(layout.buildDirectory.dir("generated/orbitalLegalAssets").get().asFile)
 
             // When building with a local Arc clone, pull .so files from source tree.
             // Otherwise use the extracted libs/ folder (populated by copyAndroidNatives).
@@ -97,8 +109,8 @@ android{
         targetSdkVersion 36
         //Version code is the numeric encoding major*100 + minor*10 + patch
         //so it keeps growing on every release (2.0.1 -> 201, 2.1.0 -> 210, 2.2.0 -> 220).
-        versionCode 220
-        versionName "2.2.0"
+        versionCode 305
+        versionName "3.0.5"
         multiDexEnabled = true
 
         //External services are opt-in from local.properties (gitignored). Empty values keep
@@ -124,7 +136,7 @@ android{
 
         //Keep every ABI supported by the engine. The EOS SDK only ships 64-bit libraries,
         //so its JNI bridge compiles as a no-op on 32-bit ABIs instead of excluding devices.
-        externalNativeBuild{
+        if(!publicBuild) externalNativeBuild{
             cmake{
                 //SDK availability is a configure argument so a stub cache is never reused
                 //once the SDK is provisioned (see jni/CMakeLists.txt).
@@ -200,12 +212,10 @@ android{
 }
 
 dependencies{
-    if(project.hasProperty('founderProbe')){
-        debugImplementation 'com.android.billingclient:billing:9.2.1'
-        implementation 'androidx.credentials:credentials:1.5.0'
-        implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
-        implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
-    }
+    implementation 'com.android.billingclient:billing:9.2.1'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation project(":core")
 
     // Arc Android GLES2/3 backend
@@ -230,7 +240,7 @@ dependencies{
     // Epic Online Services (EOS) SDK for Android — optional, see docs/PROVISIONAMENTO_EOS_SDK.md.
     if(eosSdkAvailable){
         implementation files(eosAar)
-    }else{
+    }else if(!publicBuild){
         println("WARNING: EOS SDK AAR not found (${eosAar}). Using the no-op JNI bridge; EOS multiplayer is disabled.")
     }
     // EOSSDK.init() uses androidx.browser CustomTabs; without it the Java layer fails to load.

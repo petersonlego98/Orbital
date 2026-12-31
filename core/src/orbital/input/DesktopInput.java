@@ -30,6 +30,7 @@ import static orbital.Vars.*;
 import static orbital.input.PlaceMode.*;
 
 public class DesktopInput extends InputHandler{
+    public final BattleRoyaleSticks royaleSticks = new BattleRoyaleSticks();
     public Vec2 movement = new Vec2();
     /** Current cursor type. */
     public Cursor cursorType = SystemCursor.arrow;
@@ -102,6 +103,7 @@ public class DesktopInput extends InputHandler{
     @Override
     public void reset(){
         super.reset();
+        royaleSticks.reset();
         shouldShoot = false;
         deleting = false;
     }
@@ -644,12 +646,6 @@ public class DesktopInput extends InputHandler{
         int cursorY = tileY(Core.input.mouseY());
         int rawCursorX = World.toTile(Core.input.mouseWorld().x), rawCursorY = World.toTile(Core.input.mouseWorld().y);
 
-        //automatically pause building if the current build queue is empty
-        if(Core.settings.getBool("buildautopause") && isBuilding && !player.unit().isBuilding()){
-            isBuilding = false;
-            buildWasAutoPaused = true;
-        }
-
         if(!selectPlans.isEmpty()){
             int shiftX = rawCursorX - schematicX, shiftY = rawCursorY - schematicY;
 
@@ -666,16 +662,12 @@ public class DesktopInput extends InputHandler{
             LocalMiningOrder.cancel(player.unit());
         }
 
-        if(Core.input.keyTap(Binding.clearBuilding) && !player.dead()){
-            player.unit().clearBuilding();
-        }
-
         if(Core.input.keyTap(Binding.rebuildSelect) && !Core.scene.hasKeyboard() && mode != breaking){
             schemX = rawCursorX;
             schemY = rawCursorY;
         }
 
-        if(Core.input.keyTap(Binding.clearBuilding) || isPlacing()){
+        if(isPlacing()){
             selectPlans.clear();
         }
 
@@ -702,15 +694,6 @@ public class DesktopInput extends InputHandler{
 
         if(pendingTransportStart != null && block != pendingTransportStart.block){
             pendingTransportStart = null;
-        }
-
-        if(Core.input.keyTap(Binding.pauseBuilding)){
-            isBuilding = !isBuilding;
-            buildWasAutoPaused = false;
-
-            if(isBuilding){
-                player.shooting = false;
-            }
         }
 
         //while the pointer rests over the floating menu the preview must not stretch toward the button
@@ -1240,8 +1223,14 @@ public class DesktopInput extends InputHandler{
         float ya = Core.input.axis(Binding.moveY);
         boolean boosted = (unit instanceof Mechc && unit.isFlying());
 
+        boolean touchBattle = android && BattleRoyaleMode.active();
+        if(touchBattle && !royaleSticks.aiming) player.shooting = false;
+        if(touchBattle && !royaleSticks.move.isZero()){
+            movement.set(royaleSticks.move).scl(speed);
+            panning = false;
+            camera.position.set(unit.x, unit.y);
         //a planned route owns the movement until its last stop; WASD cannot divert it mid-course
-        if((TestNewFeaturesMode.active() || state.rules.sector != null) && orbital.input.TestFeaturesMoveControl.steer(unit, movement, speed)){
+        }else if((TestNewFeaturesMode.active() || state.rules.sector != null) && orbital.input.TestFeaturesMoveControl.steer(unit, movement, speed)){
             //route leg already in movement
         }else if(LocalMiningOrder.active(unit) && Mathf.zero(xa) && Mathf.zero(ya) && !Core.input.keyDown(Binding.mouseMove)){
             movement.setZero();
@@ -1264,7 +1253,9 @@ public class DesktopInput extends InputHandler{
         float mouseAngle = Angles.mouseAngle(unit.x, unit.y);
         boolean aimCursor = omni && player.shooting && unit.type.hasWeapons() && unit.type.faceTarget && !boosted;
 
-        if(aimCursor){
+        if(touchBattle && royaleSticks.aiming){
+            BattleRoyaleSticks.fire(unit, royaleSticks.aim, boosted);
+        }else if(aimCursor){
             unit.lookAt(mouseAngle);
         }else{
             unit.lookAt(unit.prefRotation());
@@ -1274,9 +1265,9 @@ public class DesktopInput extends InputHandler{
         steerToMine(unit, movement);
         unit.movePref(movement);
 
-        unit.aim(input.mouseWorldX(), input.mouseWorldY(), true);
+        if(!touchBattle) unit.aim(input.mouseWorldX(), input.mouseWorldY(), true);
         if(TestNewFeaturesMode.active() && TestNewFeaturesMode.testShoot) player.shooting = true;
-        unit.controlWeapons(true, player.shooting && !boosted);
+        unit.controlWeapons(!touchBattle || royaleSticks.aiming, player.shooting && !boosted);
 
         player.mouseX = unit.aimX();
         player.mouseY = unit.aimY();

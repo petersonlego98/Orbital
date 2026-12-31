@@ -102,6 +102,8 @@ public final class EosBridge{
 
     /** Creates a public lobby with join-by-id enabled. Returns false when EOS is not ready. */
     public static native boolean nativeCreateLobby(int maxPlayers);
+    public static native boolean nativeCreateMobaLobby();
+    public static native void nativeSetMobaPeers(String[] puids);
 
     /** Joins an existing lobby by its lobby ID. */
     public static native boolean nativeJoinLobby(String lobbyId);

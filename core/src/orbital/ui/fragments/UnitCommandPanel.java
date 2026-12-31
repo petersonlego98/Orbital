@@ -176,10 +176,9 @@ class UnitCommandPanel extends TechUI.Panel{
 
         info.table(hull -> {
             hull.left();
-            hull.add(new TechUI.Meter(() -> shown.health / Math.max(1f, shown.maxHealth), () -> TechUI.health(shown.health / Math.max(1f, shown.maxHealth)))
-                .extra(() -> shown.shield / Math.max(1f, shown.maxHealth))).growX().height(7f);
-            hull.label(() -> UI.formatAmount((long)Math.max(0f, shown.health)) + "/" + UI.formatAmount((long)shown.maxHealth)
-                + (shown.shield >= 1f ? " [#4ad7ff]+" + UI.formatAmount((long)shown.shield) : ""))
+            hull.add(new TechUI.Meter(() -> shown.health / Math.max(1f, shown.maxHealth),
+                () -> TechUI.health(shown.health / Math.max(1f, shown.maxHealth)))).growX().height(7f);
+            hull.label(() -> UI.formatAmount((long)Math.max(0f, shown.health)) + "/" + UI.formatAmount((long)shown.maxHealth))
                 .style(Styles.outlineLabel).fontScale(0.6f).padLeft(6f);
         }).growX().padTop(2f);
         bar.add(info).growX().minWidth(0f);

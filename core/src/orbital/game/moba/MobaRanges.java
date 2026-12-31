@@ -34,7 +34,7 @@ public final class MobaRanges{
             case "locus" -> 160f / 8f;           //rail length
             case "cleroi" -> 140f / 8f;          //3.5 * 40
             //T4 champions
-            case "vanquish" -> 190f / 8f;        //maxRange of the main cannon
+            case "vanquish" -> 128f / 8f;        //main cannon flight 8 * 16 (190 is only the aiming cap)
             case "arkyid" -> 140f / 8f;          //2 * 70 (artillery mount)
             case "vela" -> 180f / 8f;            //continuous laser length
             case "scepter" -> 216f / 8f;         //8 * 27
@@ -43,18 +43,22 @@ public final class MobaRanges{
             case "reign" -> 195f / 8f;           //13 * 15
             case "corvus" -> 460f / 8f;          //laser length
             case "conquer" -> 280f / 8f;         //8 * 35
-            case "collaris" -> 385f / 8f;        //rangeOverride
+            case "collaris" -> 330f / 8f;        //shell flight 5.5 * 60 (385 is only the aiming range)
             case "toxopid" -> 240f / 8f;         //3 * 80 (cannon)
             default -> 0f;
         };
     }
 
-    /** Attack range in tiles of a tower tier: swarmer, spectre and foreshadow in Blocks.java. */
+    /**
+     * Attack range in tiles of a tower tier, from Blocks.java: tier 1 is the outer swarmer,
+     * tier 2 the salvo and tier 3 the spectre next to the core, so leaving the core the order
+     * is spectre, salvo, swarmer on every lane.
+     */
     public static float tower(int tier){
         return switch(tier){
-            case 1 -> 240f / 8f;
-            case 2 -> 260f / 8f;
-            case 3 -> 500f / 8f;
+            case 1 -> 240f / 8f;   //swarmer range
+            case 2 -> 190f / 8f;   //salvo range
+            case 3 -> 260f / 8f;   //spectre range
             default -> 0f;
         };
     }
@@ -120,12 +124,12 @@ public final class MobaRanges{
         };
     }
 
-    /** Shot speed of a tower tier: swarmer missile, spectre thorium shell, foreshadow rail. */
+    /** Shot speed of a tower tier: swarmer missile, salvo and spectre thorium bullets. */
     public static float towerShotSpeed(int tier){
         return switch(tier){
-            case 1 -> 3.7f * 60f / 8f;
-            case 2 -> 8f * 60f / 8f;
-            case 3 -> 240f; //railgun: instant in the 2D game
+            case 1 -> 3.7f * 60f / 8f;  //swarmer missile
+            case 2 -> 4f * 60f / 8f;    //salvo thorium bullet
+            case 3 -> 8f * 60f / 8f;    //spectre thorium bullet
             default -> 0f;
         };
     }

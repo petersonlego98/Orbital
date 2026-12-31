@@ -124,7 +124,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     private float placementDragLastX, placementDragLastY, placementDragAccX, placementDragAccY;
     private final Vec2 placementAnchor = new Vec2();
     private int placementAnchorSize = 1;
-    public boolean isBuilding = true, buildWasAutoPaused = false, wasShooting = false;
+    public boolean isBuilding = true, wasShooting = false;
     public @Nullable UnitType controlledType;
     public float recentRespawnTimer;
 
@@ -1539,11 +1539,6 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         Lines.line(sx, sy, ex, ey);
         Fill.circle(sx, sy, Scl.scl(3.5f));
         Draw.reset();
-    }
-
-    /** Toggles whether placement is paused; platforms without placement ignore it. */
-    public void togglePlacementPause(){
-
     }
 
     /** Deselects the armed block and starts building the queued constructions; platforms without placement ignore it. */

@@ -217,7 +217,10 @@ public class SupportMount{
 
     /** Initializes shared unit state owned by this effect (for example a shield pool). */
     public void created(Unit unit){
-        if(active && ability != null && unit != null) ability.created(unit);
+        if(active && ability != null && unit != null){
+            ability.created(unit);
+            if(ability instanceof ForceFieldAbility field) field.impact = new ShieldImpact(unit);
+        }
     }
 
     /**
@@ -241,7 +244,11 @@ public class SupportMount{
         }
         if(active && ability != null && unit != null){
             feedbackWarmup = Mathf.lerpDelta(feedbackWarmup, ability.feedback(), 0.1f);
+            ForceFieldAbility field = ability instanceof ForceFieldAbility projector ? projector : null;
+            ShieldImpact impact = field == null ? null : field.impact;
+            if(impact != null) impact.update(field, unit);
             ability.update(unit);
+            if(impact != null) impact.sample(unit);
         }else if(ability != null){
             feedbackWarmup = Mathf.lerpDelta(feedbackWarmup, 0f, 0.1f);
         }
@@ -249,7 +256,12 @@ public class SupportMount{
 
     /** Draws the effect with the same convention as native abilities. */
     public void draw(Unit unit){
-        if(active && ability != null && unit != null) ability.draw(unit);
+        if(active && ability != null && unit != null){
+            ability.draw(unit);
+            if(ability instanceof ForceFieldAbility field && field.impact != null){
+                orbital.graphics.ShieldImpactDraw.draw(field, unit);
+            }
+        }
     }
 
     /** Releases shared unit state when the module is removed or deactivated. */
@@ -434,8 +446,12 @@ public class SupportMount{
             //block: polygonal shield with shieldHealth, cooldownNormal regen/tick, radius and sides
             //unit analogue: ForceFieldAbility; cooldown is derived as the time to regen the full pool
             float regen = Math.max(force.cooldownNormal, 0.01f);
-            ForceFieldAbility field = new ForceFieldAbility(force.radius, regen, force.shieldHealth,
-                force.shieldHealth / regen, force.sides, force.shieldRotation);
+            //The ship shield variant determines both the rules and the drawn silhouette.
+            ForceFieldAbility field = force instanceof HadesShieldProjector shield
+                ? new HadesShieldAbility(force.radius, regen, force.shieldHealth,
+                    force.shieldHealth / regen, force.sides, force.shieldRotation, shield.kind)
+                : new ForceFieldAbility(force.radius, regen, force.shieldHealth,
+                    force.shieldHealth / regen, force.sides, force.shieldRotation);
             //the block's optional coolant shortens shield buildup: copy the same consumer and
             //the liquid-regeneration multiplier so the module can draw it from the hull pool
             field.coolant = ModuleSupplies.coolant(force);

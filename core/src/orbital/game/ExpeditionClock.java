@@ -128,6 +128,13 @@ public final class ExpeditionClock{
         }).show();
     }
 
+    /** Travels with the player's unit to the chosen sector; the pad ships the chosen cargo there. */
+    public static void launchTo(@Nullable Sector origin, Sector destination){
+        if(destination == null || destination == origin) return;
+        universe.clearLoadoutInfo();
+        VoyageFilm.play(origin, destination, () -> control.playSector(origin, destination));
+    }
+
     private static void performLaunch(@Nullable Sector origin){
         Sector gier = sector();
         if(gier == null) return;
@@ -344,7 +351,7 @@ public final class ExpeditionClock{
     /**
      * Packages collected ore into artifacts. Each artifact level costs its equivalent amount of
      * ore ({@link #artifactCosts}); a stack is spent from the highest level down, so the artifact
-     * levels follow the ore's T grades in cost, like Dark Nebula's leveled artifacts.
+     * levels follow the ore's T grades in cost.
      * @param into artifact counts to add to, keyed by "type:level"
      * @return the raw remainder that stays as plain items in the global inventory
      */

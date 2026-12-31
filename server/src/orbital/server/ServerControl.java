@@ -57,6 +57,10 @@ public class ServerControl implements ApplicationListener{
     public final CommandHandler handler = new CommandHandler("");
     public final ServerConsole console = new ServerConsole(handler);
     public final ServerLifecycle lifecycle = new ServerLifecycle();
+    /** Agenda de eventos por dia/hora (config/events.json); atualizada em {@link #update()}. */
+    public final EventScheduler events = new EventScheduler();
+    /** Salva no SSD o resultado de cada partida (log de eventos + resumo) ao terminar. */
+    public final ResultArchiver results = new ResultArchiver();
     public final Fi logFolder = Core.settings.getDataDirectory().child("logs/");
 
     private final Interval autosaveCount = new Interval();
@@ -430,6 +434,12 @@ public class ServerControl implements ApplicationListener{
         }
     }
 
+    @Override
+    public void update(){
+        events.update();
+        results.update();
+    }
+
     protected void registerCommands(){
         registerLifecycleCommands();
         registerHostCommands();
@@ -437,6 +447,7 @@ public class ServerControl implements ApplicationListener{
         registerGameCommands();
         registerModerationCommands();
         registerPlayerCommands();
+        registerEventCommands();
 
         mods.eachClass(p -> p.registerServerCommands(handler));
     }
@@ -700,6 +711,32 @@ public class ServerControl implements ApplicationListener{
             Call.sendMessage("[scarlet][[Server]:[] " + arg[0]);
 
             info("&fi&lcServer: &fr@", "&lw" + arg[0]);
+        });
+    }
+
+    private void registerEventCommands(){
+        handler.register("events", "[list/reload/status/start/stop] [id]", "Agenda de eventos: lista, recarrega, mostra o estado ou inicia/encerra um evento.", arg -> {
+            if(arg.length == 0 || arg[0].equalsIgnoreCase("list")){
+                events.list();
+                return;
+            }
+            String action = arg[0].toLowerCase(Locale.ROOT);
+            switch(action){
+                case "reload" -> {
+                    events.reload();
+                    events.list();
+                }
+                case "status" -> events.status();
+                case "start" -> {
+                    if(arg.length < 2) err("Usage: events start <id>");
+                    else events.startNow(arg[1]);
+                }
+                case "stop" -> {
+                    if(arg.length < 2) err("Usage: events stop <id>");
+                    else events.stopNow(arg[1]);
+                }
+                default -> err("Unknown action '@'. Usage: events [list/reload/status/start/stop] [id]", arg[0]);
+            }
         });
     }
 

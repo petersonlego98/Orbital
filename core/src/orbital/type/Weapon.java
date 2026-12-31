@@ -490,9 +490,11 @@ public class Weapon implements Cloneable{
         //two owners can pick the target of this mount: the weapon itself, when it is an
         //uncontrollable auto-targeting weapon (the classic case), and the pilot, when the
         //module was switched to automatic targeting (see WeaponsComp.mountSelfTargets)
-        //8x8: healing weapons always pick their own ally target, independent of the aim stick.
+        //Hybrid weapons such as Nova deal damage and heal. The pilot directs those shots.
+        boolean automaticRepair = BattleRoyaleMode.active() && bullet.heals()
+            && (!unit.isPlayer() || !controllable || bullet.damage <= 0f && bullet.splashDamage <= 0f);
         if(!controllable && autoTarget || unit.mountSelfTargets(mount)
-            || (BattleRoyaleMode.active() && bullet.heals())){
+            || automaticRepair){
             updateAutoTarget(unit, mount, mountX, mountY);
         }
 

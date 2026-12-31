@@ -47,12 +47,18 @@ test('retry failed acknowledgement and stale refund, keep cancellation after del
             obfuscatedExternalAccountId: await founderAccount('alice')
         })};
     };
-    assert.equal(await send(purchase, {database}, play), 503);
+    const events = [];
+    const notify = () => send(purchase, {database, audit: event => events.push(event)}, play);
+    assert.equal(await notify(), 503);
     status = 'PURCHASED';
     assert.equal(await send(purchase, {database, testers: new Set(['bob'])}, play), 503);
     assert.equal(await owned(), false);
-    assert.equal(await send(purchase, {database}, play), 503);
-    assert.equal(await send(purchase, {database}, play), 204);
+    assert.equal(await notify(), 503);
+    assert.deepEqual(events, []);
+    assert.equal(await notify(), 204);
+    assert.deepEqual(events, ['PURCHASE_CONFIRMED']);
+    assert.equal(await owned(), true);
+    assert.equal((await sql.query('select * from public.founder_test_receipts')).rows.length, 1);
     assert.equal(attempts, 2);
     assert.equal(await send(refund, {database}, play), 503);
     assert.equal(await owned(), true);
@@ -60,10 +66,20 @@ test('retry failed acknowledgement and stale refund, keep cancellation after del
     assert.equal(await send(refund, {database}, play), 204);
     assert.equal(await send(refund, {database}, play), 204);
     status = 'PURCHASED';
-    assert.equal(await send(purchase, {database}, play), 204);
+    assert.equal(await notify(), 204);
+    assert.deepEqual(events, ['PURCHASE_CONFIRMED', 'INACTIVE']);
     assert.equal(await owned(), false);
     assert.equal(attempts, 2);
     assert.equal((await sql.query('select * from public.founder_test_receipts')).rows.length, 1);
+});
+
+test('DLQ probe always returns 400 without contacting Play or opening the database', async () => {
+    let calls = 0;
+    const unexpected = () => { calls++; throw Error('Unexpected side effect'); };
+    const options = {database: unexpected, publisher: unexpected, audit: unexpected};
+    const probe = {testNotification: {version: '1.0'}, oneTimeProductNotification: {}, probe: 'retry-test'};
+    for(let i = 0; i < 10; i++) assert.equal(await send(probe, options, unexpected), 400);
+    assert.equal(calls, 0);
 });
 
 test('diagnostic is authenticated, isolated and emits no private payload', async () => {

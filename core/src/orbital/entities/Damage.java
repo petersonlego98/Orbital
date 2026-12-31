@@ -515,10 +515,14 @@ public class Damage{
             boolean dead = unit.dead;
 
             float amount = calculateDamage(scaled ? Math.max(0, unit.dst(x, y) - unit.type.hitSize/2) : unit.dst(x, y), radius, damage);
-            if(armorMult != 1){
-                unit.damageArmorMult(amount, armorMult);
-            }else{
-                unit.damage(amount);
+            //blast shields (own or allied covering this unit) absorb only area damage
+            amount = orbital.entities.abilities.HadesShieldAbility.absorbArea(unit, amount, x, y);
+            if(amount > 0f){
+                if(armorMult != 1){
+                    unit.damageArmorMult(amount, armorMult);
+                }else{
+                    unit.damage(amount);
+                }
             }
 
             if(source != null){

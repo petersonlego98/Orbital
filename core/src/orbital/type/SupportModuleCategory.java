@@ -60,7 +60,10 @@ public enum SupportModuleCategory{
         return switch(block.name){
             case "mender", "mend-projector", "regen-projector" -> repair;
             case "overdrive-projector", "overdrive-dome" -> overdrive;
-            case "force-projector" -> force;
+            case "force-projector",
+                 "force-projector-alpha", "force-projector-impulse", "force-projector-regenerating",
+                 "force-projector-omega", "force-projector-blast", "force-projector-mirror",
+                 "force-projector-ally", "force-projector-motion" -> force;
             case "parallax" -> tractor;
             case "segment", "shockwave-tower" -> pointDefense;
             case "repair-point", "repair-turret", "unit-repair-tower" -> unitRepair;

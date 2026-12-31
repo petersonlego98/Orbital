@@ -1,95 +1,26 @@
 # Orbital
 
-**Uma nova experiência de automação e exploração espacial.**
+Construa uma colônia industrial, automatize a produção e equipe suas naves para expedições de mineração e combate.
 
-[![Licença: GPLv3](https://img.shields.io/badge/licen%C3%A7a-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
-[![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](https://openjdk.org/)
+## Baixar o Orbital 3.0.5
 
-Orbital é um **fork independente do Mindustry**, focado em construir colônias
-industriais em planetas, personalizar naves com módulos e participar de
-expedições de combate e mineração em tempo real.
+| Plataforma | Download | Instalação |
+| --- | --- | --- |
+| Windows 10 ou 11, x64 | [Instalador com Java incluído](https://github.com/petersonlego98/Orbital/releases/download/v3.0.5/Orbital-3.0.5-win64-usuario.zip) | Extraia o ZIP inteiro e execute `OrbitalSetup.exe` ao lado de `payload`. A instalação vale para o usuário atual. |
+| Android 7 ou superior | [APK de teste](https://github.com/petersonlego98/Orbital/releases/download/v3.0.5/Orbital-3.0.5-android-debug.apk) | O pacote `com.orbital.peterson.debug` usa a versão `3.0.5-debug` e o código 305. Para atualizar uma instalação de mesma assinatura, use `adb install -r Orbital-3.0.5-android-debug.apk`. |
 
-O projeto preserva a base de automação, construção, mapas, mods e multiplayer
-herdada do Mindustry, mas desenvolve uma identidade e uma experiência próprias.
+[Notas da versão](docs/RELEASE_NOTES_v3.0.5.md) · [Arquivos e somas SHA-256](https://github.com/petersonlego98/Orbital/releases/tag/v3.0.5) · [Código da versão](https://github.com/petersonlego98/Orbital/tree/v3.0.5)
 
-> **Estado atual:** protótipo jogável em desenvolvimento. A versão publicada
-> mais recente é a **v2.2.0** para Windows e Android (`versionCode` 220) — veja
-> [docs/RELEASE_NOTES_v2.2.0.md](docs/RELEASE_NOTES_v2.2.0.md). Mecânicas,
-> conteúdo e balanceamento podem mudar sem aviso, e a build **pode conter bugs**.
+Faça um backup da campanha antes de atualizar. Se o Android informar conflito de assinatura, preserve o aplicativo instalado até exportar os dados.
+O APK é depurável. As integrações opcionais com Cloudflare, Supabase e Epic Online Services ficam desativadas nesta distribuição. As vendas do Pacote Fundador continuam fechadas.
 
----
+## O que mudou
 
-## Versões instaláveis
+- **Módulos e encaixes** ganham uma apresentação mais compacta nos layouts ARM e x86. Toque em qualquer parte do cartão de encaixe para selecioná-lo. Os botões do cartão executam suas próprias ações.
+- **Escudos** mostram a carga junto aos indicadores de líquido e munição. Cada tipo tem uma animação ativa e uma reação visual aos impactos.
+- **Campanha e combate** recebem ajustes nas expedições, nas tropas do MOBA e na apresentação dos cosméticos do Fundador.
 
-Ambas as plataformas são geradas a partir do mesmo código-fonte e estão na
-**v2.2.0**: Windows (`Orbital-2.2.0-win64-usuario.zip`) e Android
-(`versionName` 2.2.0 / `versionCode` 220). Notas completas em
-[docs/RELEASE_NOTES_v2.2.0.md](docs/RELEASE_NOTES_v2.2.0.md).
-
-### Windows — `Orbital-2.2.0-win64-usuario.zip`
-
-O release **[v2.2.0](https://github.com/petersonlego98/Orbital/releases/tag/v2.2.0)**
-distribui `Orbital-2.2.0-win64-usuario.zip` com o instalador por usuário, que
-**não exige permissão de administrador**, e o JRE 21 embutido.
-
-1. Baixe o zip e confira a integridade com o arquivo `.sha256`.
-2. Extraia mantendo `OrbitalSetup.exe` e a pasta `payload/` **juntos**.
-3. Execute `OrbitalSetup.exe`.
-
-> ⚠️ **Esta versão pode conter bugs.**
-
-A instalação vai para `%LOCALAPPDATA%\Programs\Orbital`, cria o atalho na Área
-de Trabalho e registra o desinstalador em *Aplicativos e recursos*. O
-`Uninstall.exe` também funciona com duplo clique. Detalhes, limitações e
-validação em [docs/INSTALADOR_SEM_ADMIN.md](docs/INSTALADOR_SEM_ADMIN.md).
-No Windows nativo, os serviços exclusivos do Android (Google Play Games,
-CloudSync autenticado, EOS/lobbies/chat/voz, notificações e compartilhamento de
-texto) continuam indisponíveis; veja
-[docs/PARIDADE_WINDOWS_ANDROID.md](docs/PARIDADE_WINDOWS_ANDROID.md).
-
-### Android — `com.orbital.peterson` (`versionName` 2.2.0, `versionCode` 220)
-
-O APK é gerado pelo módulo `android`. Notas da release:
-[docs/RELEASE_NOTES_v2.2.0.md](docs/RELEASE_NOTES_v2.2.0.md).
-
-```powershell
-.\gradlew.bat :android:assembleDebug -PorbitalServicesOff=true
-# saída: android\build\outputs\apk\debug\android-debug.apk
-adb install -r "android\build\outputs\apk\debug\android-debug.apk"
-```
-
-Use `-PorbitalServicesOff=true` para artefatos públicos sem URLs, IDs ou
-segredo de cliente dos serviços externos; sem a flag, os flags de
-`local.properties` ligam Cloudflare, Supabase e EOS.
-
-Os testes em aparelho são feitos nos dois alvos `adb`: o aparelho por **USB** e o
-aparelho por **Wi-Fi** em `192.168.4.8:5556` (`adb connect 192.168.4.8:5556`). Comandos em
-[docs/ARTEFATOS_ANDROID.md](docs/ARTEFATOS_ANDROID.md#teste-em-aparelho-obrigatório-nos-dois-alvos).
-
-O APK de depuração instala como `com.orbital.peterson.debug`; o de release usa
-`com.orbital.peterson` (`orbital.android` é apenas o namespace Java). Em ARM, a
-tela fica em retrato por padrão e muda para paisagem apenas na Batalha Real; a
-interface móvel usa escala automática por DPI, ajustável em *Settings → Graphics
-→ UI Scaling*. Sem keystore configurado, o build de release gera um
-AAB/APK **sem assinatura**, para ser assinado antes da publicação. O SDK EOS é
-opcional e não é versionado; veja
-[docs/PROVISIONAMENTO_EOS_SDK.md](docs/PROVISIONAMENTO_EOS_SDK.md).
-
-> **Serviços externos desativados por padrão:** Cloudflare, Supabase e Epic Online Services
-> só ligam com os flags `orbital.service.cloudflare`, `orbital.service.supabase` e
-> `orbital.service.eos` em `local.properties` (gitignored). Sem eles, o jogo roda sem
-> requisições a esses serviços e o multiplayer usa TCP/LAN. O Play Games continua ativo para
-> conquistas e para o save do modo Novidades. Veja
-> [docs/PLAY_GAMES_CLOUD_SAVE.md](docs/PLAY_GAMES_CLOUD_SAVE.md) e
-> [docs/PARIDADE_WINDOWS_ANDROID.md](docs/PARIDADE_WINDOWS_ANDROID.md).
-
-> Em dispositivos Android **x86/x64** (Chromebook, handhelds x86, emulador), o APK
-> detecta a ABI na inicialização e ativa automaticamente o **layout desktop** já
-> implementado no `core/`: paisagem, mouse/teclado e escala de interface 100%. Em
-> ARM, o layout touch/retrato continua sendo o padrão. Não há build Windows
-> embutido — as duas plataformas compartilham o mesmo código de interface.
-
----
+Para escolher o layout no Android, abra **Configurações → Gráficos avançados**, selecione **Automático**, **ARM** ou **x86** e reinicie o jogo.
 
 ## Requisitos de sistema (sistemas operacionais compatíveis)
 
@@ -148,8 +79,7 @@ inventário global e para a expansão das colônias.
   Avançados, a opção de layout fica Automático (detecção por ABI), ARM
   (toque/retrato) ou x86 (desktop/horizontal) — e comanda também a rotação da
   tela no Android; a troca exige reiniciar o jogo.
-- **Base herdada do Mindustry** para automação, transporte, defesa, editor de
-  mapas, mods e multiplayer.
+- **Automação e defesa** com transporte de recursos, editor de mapas, mods e multiplayer.
 
 Atualmente, **Quatia** é o setor pacífico de produção e **Gier** é a frente de
 expedição ativa. As campanhas originais de **Serpulo** e **Erekir** estão
@@ -245,17 +175,17 @@ O arquivo é gerado em `desktop/build/libs/Orbital.jar`.
 O processo completo com `jpackage` e a cópia dos arquivos legais está descrito
 em [docs/BUILD_EXECUTAVEL.md](docs/BUILD_EXECUTAVEL.md).
 
-### Gerar o instalador por usuário (Windows)
+### Gerar os pacotes públicos
 
-```bash
-bash installer/build.sh
+Use JDK 21, o Android SDK 36 e o NDK indicado em `android/build.gradle`. No Windows, use também o MSVC x64 e o Windows SDK.
+
+```powershell
+.\gradlew.bat :tools:pack
+.\gradlew.bat -PorbitalServicesOff=true :desktop:dist :android:assembleDebug
+.\installer\build.ps1
 ```
 
-O comando produz `build/installer/OrbitalSetup.exe` e
-`build/installer/payload/`; os dois devem ser distribuídos juntos. Neste
-ambiente o build usa MinGW-w64 `g++`/`windres` — exceção autorizada à regra do
-`cl.exe`, documentada em
-[docs/INSTALADOR_SEM_ADMIN.md](docs/INSTALADOR_SEM_ADMIN.md).
+O [guia de compilação](docs/BUILD_EXECUTAVEL.md) descreve as saídas e a preparação do ícone.
 
 ### Rodar os testes
 
@@ -404,12 +334,6 @@ Créditos detalhados: [CREDITS.md](CREDITS.md).
 
 - **Repositório do Orbital:** https://github.com/petersonlego98/Orbital
 - **Releases e versão instalável:** https://github.com/petersonlego98/Orbital/releases
-- **Release v2.2.0 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.2.0
-- **Release v2.1.0 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.1.0
-- **Release v2.0.1 (Windows e Android):** https://github.com/petersonlego98/Orbital/releases/tag/v2.0.1
-- **Release v1.1.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.1.0
-- **Release v1.0.0 (Windows):** https://github.com/petersonlego98/Orbital/releases/tag/v1.0.0
-- **Issues:** https://github.com/petersonlego98/Orbital/issues
 - **Repositório original do Mindustry:** https://github.com/Anuken/Mindustry
 - **Licença GPLv3:** https://www.gnu.org/licenses/gpl-3.0.html
 

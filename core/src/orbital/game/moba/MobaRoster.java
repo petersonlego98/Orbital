@@ -49,18 +49,11 @@ public final class MobaRoster{
         public final String unit;
         public final Role role;
         public final int tier;
-        public final float hp, damage, armor, range, interval, speed;
 
-        ChampionDef(String unit, Role role, int tier, float hp, float damage, float armor, float range, float interval, float speed){
+        ChampionDef(String unit, Role role, int tier){
             this.unit = unit;
             this.role = role;
             this.tier = tier;
-            this.hp = hp;
-            this.damage = damage;
-            this.armor = armor;
-            this.range = range;
-            this.interval = interval;
-            this.speed = speed;
         }
 
         public String label(){
@@ -74,21 +67,14 @@ public final class MobaRoster{
         public final String[] variants;
         /** Default ground unit of this minion ({@code variants[0]}). */
         public final String unit;
-        public final float hp, damage, armor, range, interval, speed, gold, xp, structureBonus;
+        public final float gold, xp;
 
-        MinionDef(String type, String[] variants, float hp, float damage, float armor, float range, float interval, float speed, float gold, float xp, float structureBonus){
+        MinionDef(String type, String[] variants, float gold, float xp){
             this.type = type;
             this.variants = variants;
             this.unit = variants[0];
-            this.hp = hp;
-            this.damage = damage;
-            this.armor = armor;
-            this.range = range;
-            this.interval = interval;
-            this.speed = speed;
             this.gold = gold;
             this.xp = xp;
-            this.structureBonus = structureBonus;
         }
 
         /** T1 unit of the variant at {@code index}, cycling through {@link #variants}. */
@@ -99,15 +85,10 @@ public final class MobaRoster{
 
     public static final class StructureDef{
         public final String kind;
-        public final float hp, damage, armor, range, interval, gold, xp;
+        public final float gold, xp;
 
-        StructureDef(String kind, float hp, float damage, float armor, float range, float interval, float gold, float xp){
+        StructureDef(String kind, float gold, float xp){
             this.kind = kind;
-            this.hp = hp;
-            this.damage = damage;
-            this.armor = armor;
-            this.range = range;
-            this.interval = interval;
             this.gold = gold;
             this.xp = xp;
         }
@@ -117,16 +98,11 @@ public final class MobaRoster{
     public static final class CampDef{
         public final String unit;
         public final boolean big;
-        public final float hp, damage, armor, range, interval, gold, xp, respawn;
+        public final float gold, xp, respawn;
 
-        CampDef(String unit, boolean big, float hp, float damage, float armor, float range, float interval, float gold, float xp, float respawn){
+        CampDef(String unit, boolean big, float gold, float xp, float respawn){
             this.unit = unit;
             this.big = big;
-            this.hp = hp;
-            this.damage = damage;
-            this.armor = armor;
-            this.range = range;
-            this.interval = interval;
             this.gold = gold;
             this.xp = xp;
             this.respawn = respawn;
@@ -136,16 +112,10 @@ public final class MobaRoster{
     /** A T5 jungle monster: neutral until attacked; defeating it grants the killer's team a reinforcement. */
     public static final class MonsterDef{
         public final String unit;
-        public final float hp, damage, armor, range, interval, speed, gold, xp, respawn;
+        public final float gold, xp, respawn;
 
-        MonsterDef(String unit, float hp, float damage, float armor, float range, float interval, float speed, float gold, float xp, float respawn){
+        MonsterDef(String unit, float gold, float xp, float respawn){
             this.unit = unit;
-            this.hp = hp;
-            this.damage = damage;
-            this.armor = armor;
-            this.range = range;
-            this.interval = interval;
-            this.speed = speed;
             this.gold = gold;
             this.xp = xp;
             this.respawn = respawn;
@@ -178,15 +148,8 @@ public final class MobaRoster{
     };
 
     private static ChampionDef champ(String unit, Role role, int tier){
-        float hp, damage, armor, range, interval, speed;
-        switch(role){
-            case tanque -> { hp = 720; damage = 52; armor = 42; range = 2.6f; interval = 1.15f; speed = 3.9f; }
-            case lutador -> { hp = 630; damage = 62; armor = 32; range = 2.8f; interval = 1.0f; speed = 4.2f; }
-            case mago -> { hp = 520; damage = 68; armor = 22; range = 12.5f; interval = 1.1f; speed = 4.0f; }
-            case atirador -> { hp = 540; damage = 66; armor = 24; range = 11.5f; interval = 0.95f; speed = 4.0f; }
-            default -> { hp = 570; damage = 46; armor = 27; range = 10.0f; interval = 1.1f; speed = 4.0f; }
-        }
-        return new ChampionDef(unit, role, tier, hp + tier * 12f, damage + tier * 2f, armor + tier * 1.5f, range, interval, speed + tier * 0.03f);
+        //combat stats are the real unit sheet in MobaStats; the roster only assigns the role
+        return new ChampionDef(unit, role, tier);
     }
 
     public static ChampionDef champion(String unit){
@@ -201,16 +164,16 @@ public final class MobaRoster{
     }
 
     // ---- lane troops: T1 ground units ----------------------------------------------------------
-    public static final MinionDef melee = new MinionDef("melee", new String[]{"dagger", "crawler"}, 480f, 28f, 5f, 1.8f, 1.0f, 3.0f, 20f, 35f, 0.7f);
-    public static final MinionDef ranged = new MinionDef("ranged", new String[]{"stell", "nova"}, 300f, 24f, 0f, 7.5f, 1.0f, 3.0f, 18f, 30f, 0.7f);
-    public static final MinionDef siege = new MinionDef("siege", new String[]{"merui"}, 850f, 55f, 10f, 9.0f, 1.2f, 2.8f, 45f, 60f, 1.6f);
-    public static final MinionDef superMinion = new MinionDef("super", new String[]{"elude"}, 1900f, 80f, 20f, 2.2f, 1.0f, 3.0f, 60f, 90f, 1.2f);
+    public static final MinionDef melee = new MinionDef("melee", new String[]{"dagger", "crawler"}, 20f, 35f);
+    public static final MinionDef ranged = new MinionDef("ranged", new String[]{"stell", "nova"}, 18f, 30f);
+    public static final MinionDef siege = new MinionDef("siege", new String[]{"merui"}, 45f, 60f);
+    public static final MinionDef superMinion = new MinionDef("super", new String[]{"elude"}, 60f, 90f);
     public static final MinionDef[] minions = {melee, ranged, siege, superMinion};
 
     // ---- structures ----------------------------------------------------------------------------
-    public static final StructureDef tower = new StructureDef("tower", 4200f, 160f, 35f, 16f, 1.0f, 250f, 150f);
-    public static final StructureDef inhibitor = new StructureDef("inhibitor", 3200f, 0f, 30f, 0f, 0f, 150f, 100f);
-    public static final StructureDef core = new StructureDef("core", 6500f, 0f, 25f, 0f, 0f, 0f, 0f);
+    public static final StructureDef tower = new StructureDef("tower", 250f, 150f);
+    public static final StructureDef inhibitor = new StructureDef("inhibitor", 150f, 100f);
+    public static final StructureDef core = new StructureDef("core", 0f, 0f);
 
     public static StructureDef structure(String kind){
         return switch(kind){
@@ -222,30 +185,29 @@ public final class MobaRoster{
     }
 
     // ---- neutral jungle camps: packs of T2 ground units ---------------------------------------
-    /** Big camp: cleroi (leader), atrax and locus. Totals: 1550 hp, 90 gold, 140 xp. */
+    /** Big camp: cleroi (leader), atrax and locus. Totals: 90 gold, 140 xp. */
     public static final CampDef[] bigCamp = {
-        new CampDef("cleroi", true, 700f, 40f, 20f, 2.4f, 1.2f, 45f, 70f, 70f),
-        new CampDef("atrax", true, 450f, 24f, 12f, 2.2f, 1.1f, 25f, 40f, 70f),
-        new CampDef("locus", true, 400f, 22f, 15f, 8.0f, 1.3f, 20f, 30f, 70f)
+        new CampDef("cleroi", true, 45f, 70f, 70f),
+        new CampDef("atrax", true, 25f, 40f, 70f),
+        new CampDef("locus", true, 20f, 30f, 70f)
     };
-    /** Small camp: mace and pulsar. Totals: 680 hp, 45 gold, 70 xp. */
+    /** Small camp: mace and pulsar. Totals: 45 gold, 70 xp. */
     public static final CampDef[] smallCamp = {
-        new CampDef("mace", false, 380f, 16f, 6f, 2.0f, 1.2f, 25f, 40f, 60f),
-        new CampDef("pulsar", false, 300f, 14f, 4f, 6.0f, 1.2f, 20f, 30f, 60f)
+        new CampDef("mace", false, 25f, 40f, 60f),
+        new CampDef("pulsar", false, 20f, 30f, 60f)
     };
 
     // ---- jungle monsters: the five T5 ground units ---------------------------------------------
     /**
-     * The five T5 jungle monsters. They share the same combat stats, so the unit only changes the
-     * look of the monster and of the reinforcement it becomes; the six pits are three mirrored
-     * pairs in the jungle, and every pit is equally fair to both teams.
+     * The five T5 jungle monsters, each with its real stat sheet from {@link MobaStats}; the six
+     * pits are three mirrored pairs in the jungle.
      */
     public static final MonsterDef[] monsters = {
         monster("reign"), monster("corvus"), monster("conquer"), monster("collaris"), monster("toxopid")
     };
 
     private static MonsterDef monster(String unit){
-        return new MonsterDef(unit, 3000f, 170f, 32f, 5.5f, 1.15f, 2.4f, 240f, 280f, 150f);
+        return new MonsterDef(unit, 240f, 280f, 150f);
     }
 
     /** Monster definition of the pit with this index. */
@@ -254,15 +216,18 @@ public final class MobaRoster{
     }
 
     // ---- shop ----------------------------------------------------------------------------------
+    //Rescaled to the real health scale (champions have 6500-11000 hp): health x12 of the old
+    //sheet, armor in the real flat scale (champions have 5-20), and damage as a percent bonus
+    //to every weapon, the way damage upgrades work in the 2D game.
     public static final ItemDef[] items = {
-        new ItemDef("Lamina de Aco", 350, 0f, 25f, 0f, 0f),
-        new ItemDef("Placas de Casco", 400, 300f, 0f, 0f, 0f),
-        new ItemDef("Nucleo de Blindagem", 450, 0f, 0f, 35f, 0f),
+        new ItemDef("Lamina de Aco", 350, 0f, 20f, 0f, 0f),
+        new ItemDef("Placas de Casco", 400, 3600f, 0f, 0f, 0f),
+        new ItemDef("Nucleo de Blindagem", 450, 0f, 0f, 4f, 0f),
         new ItemDef("Propulsor Leve", 500, 0f, 0f, 0f, 0.15f),
-        new ItemDef("Cristal Rubro", 600, 0f, 40f, 0f, 0f),
-        new ItemDef("Condensador", 650, 150f, 20f, 20f, 0f),
-        new ItemDef("Reator de Energia", 800, 400f, 15f, 0f, 0f),
-        new ItemDef("Nucleo Colossal", 1000, 600f, 0f, 30f, 0f)
+        new ItemDef("Cristal Rubro", 600, 0f, 30f, 0f, 0f),
+        new ItemDef("Condensador", 650, 1800f, 12f, 2f, 0f),
+        new ItemDef("Reator de Energia", 800, 4800f, 10f, 0f, 0f),
+        new ItemDef("Nucleo Colossal", 1000, 7200f, 0f, 3f, 0f)
     };
 
     public static final int itemSlots = 6;

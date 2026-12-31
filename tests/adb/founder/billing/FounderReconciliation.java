@@ -36,6 +36,8 @@ final class FounderReconciliation{
     }
 
     String readyMessage(){
-        return interrupted ? "Nenhuma compra confirmada. " : "";
+        if(!interrupted) return "";
+        interrupted = false;
+        return "Nenhuma compra confirmada. ";
     }
 }

@@ -27,6 +27,7 @@ public final class LunarContent{
             ruleSetter = rules -> {
                 rules.waves = false;
                 rules.attackMode = false;
+                rules.weather.add(new orbital.type.Weather.WeatherEntry(Weathers.snow));
             };
         }};
     }

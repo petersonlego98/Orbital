@@ -68,7 +68,7 @@ Independente do tipo de locomoção, [`UnitType.draw(Unit)`](../core/src/orbital
 ## Vantagem e limitação
 
 - **Baixo custo de arte:** um artista desenha poucas peças estáticas por unidade (corpo, base, uma perna ou esteira), e o código sintetiza todo o movimento.
-- **Estética característica:** por nascer de fórmulas geométricas e peças rígidas, o movimento tem aquele caráter mecânico/rígido típico do Mindustry.
+- **Estética característica:** por nascer de fórmulas geométricas e peças rígidas, o movimento tem um aspecto mecânico.
 
 ---
 

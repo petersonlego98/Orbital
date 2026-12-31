@@ -9,17 +9,24 @@ import java.util.function.Consumer;
 
 /** Public OAuth web audience for the isolated test project. Never persist ID tokens. */
 final class FounderLogin{
-    private static final String audience = "774194875196-nr7dhabrqgsjtgg7st81g35f26vmctfk.apps.googleusercontent.com";
+    private static final String audience = FounderProbeConfig.audience;
     private final CancellationSignal cancel = new CancellationSignal();
 
     void close(){
         cancel.cancel();
     }
 
-    void start(Activity app, Consumer<String> success, Consumer<String> failure){
+    static GetCredentialRequest request(boolean recover){
+        CredentialOption option = recover
+            ? new GetGoogleIdOption.Builder().setServerClientId(audience)
+                .setFilterByAuthorizedAccounts(true).setAutoSelectEnabled(true).build()
+            : new GetSignInWithGoogleOption.Builder(audience).build();
+        return new GetCredentialRequest.Builder().addCredentialOption(option).build();
+    }
+
+    void start(Activity app, boolean recover, Consumer<String> success, Consumer<String> failure, Runnable cancelled){
         try{
-            var option = new GetSignInWithGoogleOption.Builder(audience).build();
-            var request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+            var request = request(recover);
             CredentialManager.create(app).getCredentialAsync(app, request, cancel, app::runOnUiThread,
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>(){
                     public void onResult(GetCredentialResponse result){
@@ -38,8 +45,9 @@ final class FounderLogin{
                         success.accept(token);
                     }
                     public void onError(GetCredentialException error){
-                        if(!cancel.isCanceled()) failure.accept(error instanceof GetCredentialCancellationException
-                            ? "Login cancelado." : "Confira a conta de teste e o Google Play Services.");
+                        if(cancel.isCanceled()) return;
+                        if(error instanceof GetCredentialCancellationException) cancelled.run();
+                        else failure.accept("Confira a conta de teste e o Google Play Services.");
                     }
                 });
         }catch(RuntimeException unavailable){

@@ -1,6 +1,7 @@
 package orbital.net.online;
 
 import arc.*;
+import arc.math.*;
 import arc.util.*;
 import orbital.content.*;
 import orbital.entities.*;
@@ -8,6 +9,7 @@ import orbital.game.*;
 import orbital.game.EventType.*;
 import orbital.gen.*;
 import orbital.net.events.*;
+import orbital.type.*;
 import orbital.world.*;
 
 import java.io.*;
@@ -65,6 +67,74 @@ public final class WorldEventApplier{
                     int pos = (int)EventCodec.readVarInt(in);
                     Tile tile = world.tile(pos);
                     if(tile != null) tile.removeNet();
+                }
+                case EventTypeIds.UNIT_SPAWN -> {
+                    int id = (int)EventCodec.readVarInt(in);
+                    int unitTypeId = (int)EventCodec.readVarInt(in);
+                    int teamId = (int)EventCodec.readVarInt(in);
+                    float x = EventCodec.readZigZag(in) / 100f;
+                    float y = EventCodec.readZigZag(in) / 100f;
+                    float rot = EventCodec.readZigZag(in) / 100f;
+                    UnitType type = content.unit(unitTypeId);
+                    if(Groups.sync.getByID(id) != null || type == null || teamId < 0 || teamId >= Team.all.length) break;
+                    Unit unit = type.create(Team.all[teamId]);
+                    unit.id(id);
+                    unit.rotation = rot;
+                    unit.set(x, y);
+                    unit.add();
+                    //The server owns the id space; keep local id generation ahead of it.
+                    EntityGroup.checkNextId(id);
+                }
+                case EventTypeIds.UNIT_POSITION -> {
+                    int id = (int)EventCodec.readVarInt(in);
+                    float x = EventCodec.readZigZag(in) / 100f;
+                    float y = EventCodec.readZigZag(in) / 100f;
+                    float rot = EventCodec.readZigZag(in) / 100f;
+                    if(Groups.sync.getByID(id) instanceof Unit unit){
+                        unit.set(x, y);
+                        unit.rotation = rot;
+                    }
+                }
+                case EventTypeIds.UNIT_HEALTH -> {
+                    int id = (int)EventCodec.readVarInt(in);
+                    float health = EventCodec.readZigZag(in) / 100f;
+                    if(Groups.sync.getByID(id) instanceof Unit unit){
+                        unit.health = health;
+                    }
+                }
+                case EventTypeIds.BUILD_HEALTH -> {
+                    int pos = (int)EventCodec.readVarInt(in);
+                    float health = EventCodec.readZigZag(in) / 100f;
+                    Building build = world.build(pos);
+                    if(build != null) build.health = health;
+                }
+                case EventTypeIds.UNIT_ATTRIBUTE -> {
+                    int id = (int)EventCodec.readVarInt(in);
+                    String key = readString(in);
+                    long value = EventCodec.readZigZag(in);
+                    if(Groups.sync.getByID(id) instanceof Unit unit){
+                        switch(key){
+                            case "team" -> {
+                                if(value >= 0 && value < Team.all.length) unit.team = Team.all[(int)value];
+                            }
+                            case "elevation" -> unit.elevation = Mathf.clamp(value / 100f);
+                            default -> Log.warn("[online] unknown unit attribute '@'", key);
+                        }
+                    }
+                }
+                case EventTypeIds.ITEM_WITHDRAW, EventTypeIds.ITEM_DEPOSIT -> {
+                    int pos = (int)EventCodec.readVarInt(in);
+                    int itemId = (int)EventCodec.readVarInt(in);
+                    int amount = (int)EventCodec.readVarInt(in);
+                    Building build = world.build(pos);
+                    Item item = content.item(itemId);
+                    if(build != null && build.items != null && item != null && amount > 0){
+                        if(typeId == EventTypeIds.ITEM_DEPOSIT){
+                            build.items.add(item, amount);
+                        }else{
+                            build.items.remove(item, amount);
+                        }
+                    }
                 }
                 case EventTypeIds.UNIT_DESTROY -> {
                     int id = (int)EventCodec.readVarInt(in);

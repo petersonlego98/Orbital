@@ -104,19 +104,19 @@ public final class MobaShots{
         Kind.bolt, Hit.spark, 0f, false,
         "shoot", null, "unitExplode1");
 
-    // Towers from Blocks.java: swarmer (T1), spectre (T2), foreshadow (T3)
+    // Towers from Blocks.java: swarmer (T1, outer), salvo (T2), spectre (T3, next to the core)
     public static final Style towerTier1 = new Style(
         "tower1", "e9665b", "eeab89", 0.22f, 1.15f,
-        Kind.missile, Hit.blast, 2.0f, true,
+        Kind.missile, Hit.blast, 3.75f, false,
         "shootMissile", "explosion", "explosionTitan");
     public static final Style towerTier2 = new Style(
-        "tower2", "f595be", "ffffff", 0.26f, 1.45f,
-        Kind.bolt, Hit.spark, 1.2f, false,
-        "shootSpectre", null, "explosionTitan");
+        "tower2", "f595be", "ffffff", 0.20f, 1.10f,
+        Kind.bolt, Hit.spark, 0f, false,
+        "shootSalvo", null, "explosionTitan");
     public static final Style towerTier3 = new Style(
-        "tower3", "f3e979", "ffffff", 0.30f, 1.90f,
-        Kind.rail, Hit.inst, 2.6f, true,
-        "shootForeshadow", "shockBullet", "explosionTitan");
+        "tower3", "f595be", "ffffff", 0.26f, 1.45f,
+        Kind.bolt, Hit.spark, 0f, false,
+        "shootSpectre", null, "explosionTitan");
 
     private static final Map<String, Style> styles = new HashMap<>();
 
@@ -133,7 +133,7 @@ public final class MobaShots{
         put("stell",   "feb380", "ffffff", 0.15f, 0.90f, Kind.bolt,      Hit.spark,   0f,   false, "shootStell",       null,                "unitExplode1");
         put("nova",    "98ffa9", "ffffff", 0.15f, 1.00f, Kind.bolt,      Hit.melt,    0f,   false, "shootLaser",       null,                "unitExplode1");
         put("merui",   "8ca9e8", "ffffff", 0.24f, 1.15f, Kind.artillery, Hit.wave,    2.1f, false, "shootMerui",       null,                "unitExplode1");
-        put("elude",   "c78bff", "ffffff", 0.18f, 1.05f, Kind.bolt,      Hit.spark,   0f,   false, "shootElude",       null,                "unitExplode1");
+        put("elude",   "bf92f9", "ffffff", 0.18f, 1.05f, Kind.bolt,      Hit.spark,   0f,   false, "shootElude",       null,                "unitExplode1");
 
         // T2 — jungle creeps (UnitTypes.java)
         put("mace",    "f68021", "f8ad42", 0.24f, 1.10f, Kind.flame,     Hit.flame,   1.0f, false, "shootFlame",       null,                "unitExplode1");
@@ -154,7 +154,7 @@ public final class MobaShots{
         put("corvus",  "98ffa9", "ffffff", 0.36f, 2.20f, Kind.laser,     Hit.melt,    2.4f, true,  "shootCorvus",      null,                "explosionTitan");
         put("conquer", "feb380", "ffffff", 0.32f, 1.75f, Kind.bolt,      Hit.massive, 3.2f, false, "shootConquer",     "explosionTitan",    "explosionTitan");
         put("collaris","8ca9e8", "ffffff", 0.32f, 1.75f, Kind.artillery, Hit.blast,   3.0f, false, "shootCollaris",    "explosionDull",     "explosionTitan");
-        put("toxopid", "6d56bf", "bf92f9", 0.34f, 1.65f, Kind.artillery, Hit.sap,     3.4f, true,  "shootToxopidShotgun","explosionArtilleryShockBig", "explosionTitan");
+        put("toxopid", "6d56bf", "bf92f9", 0.34f, 1.65f, Kind.artillery, Hit.sap,     3.4f, true,  "shootArtillerySapBig","explosionArtilleryShockBig", "explosionTitan");
     }
 
     /** Shot look of a ground unit, or null when the unit has no entry. */

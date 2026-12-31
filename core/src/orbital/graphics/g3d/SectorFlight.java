@@ -37,7 +37,9 @@ public final class SectorFlight{
     private static class Flight{
         float x, y, fin, scale;
         boolean landing;
+        boolean blue;
         int seed;
+        final Color tint = new Color(1f, 1f, 1f, 1f);
     }
 
     private SectorFlight(){}
@@ -48,8 +50,18 @@ public final class SectorFlight{
      * @param scale 1 for the pads of the colony
      */
     public static void draw(float x, float y, float fin, boolean landing, float scale, int seed){
+        draw(x, y, fin, landing, scale, seed, null);
+    }
+
+    /**
+     * Queues a ship for this frame with the blue and silver hull.
+     * @param hullTint non-null paints the hull blue and silver, null keeps the default white hull
+     */
+    public static void draw(float x, float y, float fin, boolean landing, float scale, int seed, @Nullable Color hullTint){
         if(headless) return;
         Flight flight = pool.any() ? pool.pop() : new Flight();
+        flight.blue = hullTint != null;
+        flight.tint.set(Color.white);
         flight.x = x;
         flight.y = y;
         flight.fin = Mathf.clamp(fin);
@@ -154,7 +166,7 @@ public final class SectorFlight{
 
         Gl.disable(Gl.blend);
         transform.setToTranslation(at).rotate(Vec3.Y, nose).rotate(Vec3.Y, flight.seed * 37f % 90f + fin * 80f).scale(size, size, size);
-        Models3D.voyage("cargo").render(cam, transform, Color.white, 0f, rim, 0.3f);
+        (flight.blue ? Models3D.voyageBlue() : Models3D.voyage("cargo")).render(cam, transform, flight.tint, 0f, rim, 0.3f);
 
         fx.begin(cam);
         flames(size, power, time);

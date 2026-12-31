@@ -30,13 +30,14 @@ import static orbital.Vars.*;
 public class SpaceBattleDialog extends BaseDialog{
     private static final String bestKey = "orbital.portal-best-wave", lightKey = SpaceBattleRenderer.lightKey;
     private static final float stickRadius = 70f, stickHome = 110f, warpTime = 1.3f;
-    /** Camera: degrees per pixel of mouse, and degrees per second of a full stick or of the cursor on a border. */
-    private static final float mouseTurn = 0.16f, stickYaw = 150f, stickPitch = 85f, edgeTurn = 110f;
+    /** Camera rotation in degrees per second at full stick deflection. */
+    private static final float stickYaw = 150f, stickPitch = 85f;
 
     private static boolean open;
     private static @Nullable Music music;
 
     private final SpaceBattleRenderer scene3d = new SpaceBattleRenderer();
+    private final BattleSight sight = new BattleSight();
     private final Vec3 tmp = new Vec3();
     private final Vec2 stick = new Vec2(), stickOrigin = new Vec2(), look = new Vec2(), lookOrigin = new Vec2();
     private final CometScene film = new CometScene();
@@ -53,8 +54,7 @@ public class SpaceBattleDialog extends BaseDialog{
     /** Whether the comet's film is running, whether the player came from a sector, and how long the film has waited for the screen to turn. */
     private boolean filming, fromSector, struck;
     private float turning;
-    /** Seconds since the mouse last moved. */
-    private float mouseIdle;
+    private float edgeLookTime;
     private @Nullable MpMatch match, pendingMatch;
     private boolean matchFailureShown;
     private @Nullable Image localColorSwatch;
@@ -185,7 +185,8 @@ public class SpaceBattleDialog extends BaseDialog{
         look.setZero();
         stickPointer = lookPointer = -1;
         music = Musics.boss1;
-        mouseIdle = 99f;
+        sight.reset();
+        edgeLookTime = 0f;
         warp = 1f;
         endTime = slow = advanced = 0f;
         rewardedWaves = 0;
@@ -238,7 +239,7 @@ public class SpaceBattleDialog extends BaseDialog{
             if(mobile){
                 bottom.table(lift -> {
                     lift.defaults().size(72f).pad(4f);
-                    lift.add();
+                    lift.add(new BattleTrigger(sight));
                     upButton = lift.button(Icon.upOpen, Styles.clearNonei, () -> {}).get();
                     lift.row();
                     boostButton = lift.button(Icon.power, Styles.clearNonei, () -> {}).get();
@@ -246,7 +247,7 @@ public class SpaceBattleDialog extends BaseDialog{
                 }).right().bottom().padRight(Core.graphics.isPortrait() ? 0f : stickHome + stickRadius + 16f);
             }else{
                 upButton = downButton = boostButton = null;
-                bottom.add("@portal.controls").style(Styles.outlineLabel).color(Color.lightGray).right().bottom();
+                bottom.add("@portal.aimcontrols").style(Styles.outlineLabel).color(Color.lightGray).right().bottom();
             }
         }).growX();
     }
@@ -405,12 +406,15 @@ public class SpaceBattleDialog extends BaseDialog{
                 yaw = x / len * response * stickYaw * seconds;
                 pitch = y / len * response * stickPitch * seconds;
             }
-        }else if((Core.app.isDesktop() || desktopUI) && !mobile && battle.state == State.fighting && !Core.input.isTouched()){
-            yaw = Core.input.deltaX() * mouseTurn;
-            pitch = Core.input.deltaY() * mouseTurn * 0.8f;
-            mouseIdle = yaw != 0f || pitch != 0f ? 0f : mouseIdle + seconds;
-            //the cursor stays free to click enemies: pushed against a side it keeps turning, but not if it was just left there
-            if(mouseIdle < 2.5f) yaw += (Mathf.num(Core.input.mouseX() >= Core.graphics.getWidth() - 3) - Mathf.num(Core.input.mouseX() <= 2)) * edgeTurn * seconds;
+        }else if((Core.app.isDesktop() || desktopUI) && !mobile && battle.state == State.fighting){
+            // Pan at the edge after mouse movement. Keep the camera still while firing.
+            if(Core.input.isTouched() || sight.held) edgeLookTime = 0f;
+            else if(Core.input.deltaX() != 0 || Core.input.deltaY() != 0) edgeLookTime = 2.5f;
+            else edgeLookTime = Math.max(0f, edgeLookTime - seconds);
+            if(edgeLookTime > 0f){
+                int x = Core.input.mouseX();
+                yaw = (Mathf.num(x >= Core.graphics.getWidth() - 3) - Mathf.num(x <= 2)) * 110f * seconds;
+            }
         }
         scene3d.yaw -= yaw;
         scene3d.pitch = Mathf.clamp(scene3d.pitch - pitch, -20f, 86f);
@@ -444,6 +448,16 @@ public class SpaceBattleDialog extends BaseDialog{
         private final Mat oldTransform = new Mat(), identity = new Mat();
 
         View(){
+            update(() -> {
+                if(filming || battle.state != State.fighting) return;
+                sight.position(mobile);
+                battle.firing = sight.held;
+                if(battle.firing){
+                    battle.focus = pick(sight.x, sight.y);
+                    Ray ray = scene3d.cam.getPickRay(sight.x, sight.y);
+                    battle.sight.set(ray.origin).add(ray.direction, ray.origin.dst(battle.player.pos) + 35f);
+                }
+            });
             addListener(new InputListener(){
                 float lastX, lastY, moved;
                 int dragPointer = -1;
@@ -454,6 +468,10 @@ public class SpaceBattleDialog extends BaseDialog{
                     if(filming){
                         skipFilm();
                         return false;
+                    }
+                    if(!mobile && button == KeyCode.mouseLeft){
+                        sight.held = true;
+                        return true;
                     }
                     if(mobile && lookPointer == -1 && x > width * 0.55f && y < height * 0.65f){
                         lookPointer = pointer;
@@ -496,7 +514,9 @@ public class SpaceBattleDialog extends BaseDialog{
 
                 @Override
                 public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button){
-                    if(pointer == stickPointer){
+                    if(!mobile && button == KeyCode.mouseLeft){
+                        sight.held = false;
+                    }else if(pointer == stickPointer){
                         stickPointer = -1;
                         stick.setZero();
                     }else if(pointer == lookPointer){
@@ -561,6 +581,7 @@ public class SpaceBattleDialog extends BaseDialog{
             for(Ship enemy : battle.enemies) drawMarker(enemy);
             if(match != null) drawMultiplayerMinimap();
 
+
             if(battle.storm()){
                 Draw.color(Color.orange, 0.07f + Mathf.absin(Time.globalTime, 2f, 0.04f));
                 Fill.crect(0f, 0f, Core.graphics.getWidth(), Core.graphics.getHeight());
@@ -575,6 +596,9 @@ public class SpaceBattleDialog extends BaseDialog{
             float hurt = battle.state == State.lost ? 0.4f : battle.shield > 0f ? 0f : battle.player.flash * 0.45f;
             if(battle.state == State.fighting && battle.player.health < battle.player.kind.health * 0.35f) hurt = Math.max(hurt, Mathf.absin(Time.globalTime, 7f, 0.35f));
             vignette(Pal.remove, hurt);
+            if(battle.state == State.fighting){
+                sight.draw(battle.focus != null && battle.firing, battle.hitTime);
+            }
             if(warp > 0f) drawJump();
             if(warp > 0f){
                 Draw.color(StarPortal.light, Color.white, warp);
@@ -716,9 +740,7 @@ public class SpaceBattleDialog extends BaseDialog{
             if(ahead && sx > 0f && sx < width && sy > 0f && sy < height){
                 float w = Scl.scl(boss ? 90f : 44f), h = Scl.scl(5f), top = sy + Scl.scl(boss ? 60f : 30f);
                 if(focused){
-                    Draw.color(Pal.accent);
-                    Lines.stroke(Scl.scl(2f));
-                    Lines.poly(sx, sy, 4, w * 0.7f, Time.globalTime);
+                    BattleSight.markTarget(sx, sy, w * 0.6f);
                 }
                 Draw.color(Color.black, 0.6f);
                 Fill.crect(sx - w / 2f, top, w, h);

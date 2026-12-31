@@ -29,6 +29,7 @@ import orbital.world.blocks.production.InterplanetaryDrill;
 import orbital.world.blocks.production.Separator;
 import orbital.world.blocks.units.UnitFactory;
 import orbital.world.meta.Stat;
+import orbital.world.meta.StatValues;
 
 import static orbital.Vars.*;
 
@@ -547,8 +548,14 @@ public class BuildingEvolutionDialog extends BaseDialog{
             float gain = BuildingLevels.speedMultiplier(level + 1) - BuildingLevels.speedMultiplier(level);
             mineral = item -> 60f / drill.getDrillTime(item) * drill.size * drill.size * gain;
         }
-        new ContentInfoDialog().buildInfo(infoBox, group.block, width - DesktopLayout.s(80f), false,
-            mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1), level);
+        //every gain is shown as a percentage of the current value, for all building types
+        StatValues.statGainPercent = statGainPercent();
+        try{
+            new ContentInfoDialog().buildInfo(infoBox, group.block, width - DesktopLayout.s(80f), false,
+                mineral, statGains(), statScales(), BuildingLevels.damageMultiplier(level + 1), level);
+        }finally{
+            StatValues.statGainPercent = null;
+        }
         return infoBox;
     }
 
@@ -660,6 +667,9 @@ public class BuildingEvolutionDialog extends BaseDialog{
             return "+" + (drill.restoration(level + 1) - drill.restoration(level)) + " " + Core.bundle.get("stat.recharge");
         }else if(block instanceof UnitFactory factory && factory.unitCapPerLevel > 0){
             return Core.bundle.format("factory.unitcap.perlevel", factory.unitCapPerLevel);
+        }else if(block instanceof orbital.world.blocks.campaign.LaunchPad pad && pad.hasSendBonus()){
+            factor = orbital.world.blocks.campaign.LaunchPad.sendMultiplier(level + 1) / orbital.world.blocks.campaign.LaunchPad.sendMultiplier(level);
+            attribute = Core.bundle.get("stat.itemcapacity");
         }else if(block.itemCapacity > 0 || block.liquidCapacity > 0){
             factor = BuildingLevels.capacityMultiplier(level + 1) / BuildingLevels.capacityMultiplier(level);
             attribute = Core.bundle.get(block.itemCapacity > 0 ? "stat.itemcapacity" : "stat.liquidcapacity");
@@ -696,11 +706,13 @@ public class BuildingEvolutionDialog extends BaseDialog{
         }
         return stat -> switch(stat.name){
             case "health" -> health;
+            case "itemCapacity" -> block instanceof orbital.world.blocks.campaign.LaunchPad pad && pad.hasSendBonus()
+                ? block.itemCapacity * (orbital.world.blocks.campaign.LaunchPad.sendMultiplier(level + 1) - orbital.world.blocks.campaign.LaunchPad.sendMultiplier(level))
+                : block.itemCapacity * capacity;
             case "shieldHealth" -> block instanceof ForceProjector force ? force.shieldHealth
                 * (BuildingLevels.healthMultiplier(level + 1) - BuildingLevels.healthMultiplier(level))
                 : block instanceof ShieldWall wall ? wall.shieldHealth
                 * (BuildingLevels.healthMultiplier(level + 1) - BuildingLevels.healthMultiplier(level)) : 0f;
-            case "itemCapacity" -> block.itemCapacity * capacity;
             case "liquidCapacity" -> block.liquidCapacity * capacity;
             case "damage", "bulletDamage" -> weaponDamage * damage;
             case "reload" -> block instanceof ReloadTurret turret ? 60f / turret.reload * tempo
@@ -708,6 +720,16 @@ public class BuildingEvolutionDialog extends BaseDialog{
             case "recharge" -> block instanceof InterplanetaryDrill drill ? drill.restoration(level + 1) - drill.restoration(level) : 0f;
             case "shootRange", "range" -> block instanceof BaseTurret turret ? turret.range * range / tilesize : 0f;
             default -> 0f;
+        };
+    }
+
+    /** @return next-level growth of each stat as a percentage of its current value. */
+    private Floatf<Stat> statGainPercent(){
+        Floatf<Stat> current = BuildingLevels.statScales(selected == null ? null : selected.block, level());
+        Floatf<Stat> next = BuildingLevels.statScales(selected == null ? null : selected.block, level() + 1);
+        return stat -> {
+            float value = current.get(stat);
+            return value <= 0f ? 0f : (next.get(stat) / value - 1f) * 100f;
         };
     }
 

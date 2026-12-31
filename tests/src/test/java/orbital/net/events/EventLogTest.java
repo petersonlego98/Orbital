@@ -123,6 +123,64 @@ class EventLogTest{
         reopened.close();
     }
 
+    @Test void storeRecoversFromTornTail() throws IOException{
+        Path dir = temp.resolve("torn");
+        EventStore store = new EventStore(dir, 4096);
+        store.open();
+        store.append(10, -1, EventTypeIds.SESSION_START, new byte[0]);
+        store.append(11, 3, EventTypeIds.CHAT, "oi".getBytes());
+        store.flush();
+        store.close();
+
+        //a process killed mid-flush leaves a partial record at the end of the segment
+        Path file = dir.resolve("events-0000000000.log");
+        java.nio.file.Files.write(file, new byte[]{10, 99, 99}, java.nio.file.StandardOpenOption.APPEND);
+
+        EventStore reopened = new EventStore(dir, 4096);
+        reopened.open();
+        assertEquals(2, reopened.nextSeq(), "valid records before the torn tail must be recovered");
+        List<EventRecord> all = new ArrayList<>();
+        reopened.forEachFrom(0, all::add);
+        assertEquals(2, all.size());
+        reopened.append(12, 3, EventTypeIds.WAVE, new byte[0]);
+        reopened.flush();
+        reopened.close();
+
+        EventStore third = new EventStore(dir, 4096);
+        third.open();
+        assertEquals(3, third.nextSeq(), "append after truncating the torn tail must stay readable");
+        third.close();
+    }
+
+    @Test void storeExportsFromSeq() throws IOException{
+        Path dir = temp.resolve("export");
+        EventStore store = new EventStore(dir, 4096);
+        store.open();
+        for(int i = 0; i < 5; i++){
+            store.append(10 + i, i % 2, EventTypeIds.WAVE, new byte[]{(byte)i});
+        }
+        store.flush();
+
+        Path out = temp.resolve("result").resolve("events.log");
+        int count = store.writeTo(2, out);
+        assertEquals(3, count, "only events with seq >= 2 are exported");
+
+        List<EventRecord> read = new ArrayList<>();
+        try(DataInputStream in = new DataInputStream(new BufferedInputStream(java.nio.file.Files.newInputStream(out)))){
+            EventCodec.readHeader(in);
+            while(true){
+                EventRecord event = EventCodec.read(in);
+                if(event == null) break;
+                read.add(event);
+            }
+        }
+        assertEquals(3, read.size());
+        assertEquals(2, read.get(0).seq());
+        assertEquals(4, read.get(2).seq());
+        assertEquals(4, read.get(2).payload()[0]);
+        store.close();
+    }
+
     @Test void defensivePayloadCopy() throws IOException{
         byte[] payload = {1, 2, 3};
         EventRecord record = new EventRecord(0, 0, 0, 0, payload);

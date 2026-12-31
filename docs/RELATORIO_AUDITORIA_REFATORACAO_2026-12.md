@@ -16,7 +16,7 @@ julgados como se o jogo fosse um MMO público.
 **Lacunas:** build e testes não foram executados (rodar escreveria arquivos
 gerados: `version.properties`, serviços de anotação e o DLL SIMD); os 984
 arquivos de `core/src` não foram lidos linha a linha; assets binários, o código
-Arc e o grosso do código herdado do Mindustry não foram auditados em
+Arc e a maior parte do código anterior ao fork não foram auditados em
 profundidade; multiplayer e Android não foram testados em dispositivo real.
 
 > Complementa `docs/RELATORIO_REFATORACAO_CODIGO_MORTO.md` (2026-11-10), que

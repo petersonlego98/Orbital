@@ -24,7 +24,10 @@ public final class ExpeditionWorld extends Planet{
         generator = new AtlasGenerator(level, biome);
         defaultCore = Blocks.coreShard;
         accessible = visible = drawOrbit = allowLaunchToNumbered = true;
-        alwaysUnlocked = updateLighting = false;
+        alwaysUnlocked = false;
+        updateLighting = true;
+        lightDstTo = biome.daylight;
+        lightColor = Color.white.cpy().lerp(biome.light, 0.35f);
         hasAtmosphere = !moon && size > 0.5f;
         atmosphereColor = (style == null ? biome.mid : style.mid).cpy();
         atmosphereRadIn = 0.02f;
@@ -33,9 +36,11 @@ public final class ExpeditionWorld extends Planet{
         camRadius = 0.2f + radius * 0.35f;
         clipRadius = radius * 2.5f;
         meshLoader = () -> moon ? new LunarMesh(this, level * 137, biome.mid) : new WorldMesh(this, biome);
+        defaultEnv = biome.env;
         ruleSetter = rules -> {
             rules.waves = false;
             rules.attackMode = false;
+            if(biome.weather != null) rules.weather.add(new orbital.type.Weather.WeatherEntry(biome.weather));
         };
     }
 }

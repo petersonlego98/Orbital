@@ -170,7 +170,7 @@ class MobaMatchTest{
                 assertEquals(team, c.team);
                 assertEquals(MobaRoster.composition[slot], c.role);
                 assertEquals(1, c.level);
-                assertEquals(c.def.hp, c.maxHp, 0.001f);
+                assertEquals(c.stats.health, c.maxHp, 0.001f);
                 assertTrue(m.atFountain(c));
                 assertTrue(Set.of(tier4).contains(c.unit), "campeao " + c.unit);
             }
@@ -226,15 +226,18 @@ class MobaMatchTest{
         for(int i = 0; i < 100; i++) m.update(0.1f);
         assertTrue(azul.p > p0, "tropa azul avanca no sentido crescente");
         assertTrue(vermelho.p < q0, "tropa vermelha avanca no sentido decrescente");
-        //aos 20 s as ondas do meio ja se encontraram e ha dano trocado
-        boolean damaged = false;
-        for(int i = 0; i < 200 && !damaged; i++){
+        // A coluna segue o líder. No mapa de 288 tiles ele leva cerca de 48 s até o meio.
+        // Isolar o dano das tropas e exigir combate nos dois sentidos.
+        for(Structure s : m.structures) if(s.isTower) s.damageMult = 0f;
+        float deadline = MobaMatch.firstWaveDelay + m.map.lane(1).length / (2f * azul.speed) + 5f;
+        boolean[] damaged = new boolean[2];
+        while(m.time < deadline && !m.over && !(damaged[0] && damaged[1])){
             m.update(0.1f);
             for(Minion mi : m.minions){
-                if(mi.alive && mi.hp < mi.maxHp - 0.01f) damaged = true;
+                if(mi.lane == 1 && mi.wave == 1 && mi.alive && mi.hp < mi.maxHp - 0.01f) damaged[mi.team] = true;
             }
         }
-        assertTrue(damaged, "tropas das duas rotas devem se atacar");
+        assertTrue(damaged[0] && damaged[1], "as duas colunas do meio devem trocar dano");
     }
 
     @Test void ultimoGolpeDaOuroEXpEPartilhaXp(){
@@ -297,7 +300,7 @@ class MobaMatchTest{
         m.addXp(c, MobaMatch.xpToNext(1) + 1f);
         assertEquals(2, c.level);
         assertEquals(points + 1, c.skillPoints);
-        assertTrue(c.maxHp > c.def.hp);
+        assertTrue(c.maxHp > c.stats.health);
     }
 
     @Test void habilidadesItensENiveis(){
@@ -305,11 +308,11 @@ class MobaMatchTest{
         Champion c = m.champion(0, 0);
         //itens: so na fonte, com ouro e vaga
         c.gold = 500f;
-        float dmg = c.damage, hp = c.maxHp;
+        float dmg = c.damageMult;
         assertTrue(m.buyItem(c, 0), "Lamina de Aco custa 350");
         assertEquals(1, c.items.size());
         assertEquals(150f, c.gold, 0.01f);
-        assertEquals(dmg + 25f, c.damage, 0.01f);
+        assertEquals(dmg + 0.20f, c.damageMult, 0.01f);
         assertFalse(m.buyItem(c, 1), "sem ouro suficiente");
         c.x = 40f; c.y = 40f;
         c.gold = 2000f;
@@ -347,7 +350,7 @@ class MobaMatchTest{
         assertTrue(c.shield < 200f);
     }
 
-    @Test void inibidorAbreONucleoEDestruirONucleoVence(){
+    @Test void todasAsTorresAbremONucleoESomenteDestruirONucleoVence(){
         MobaMatch m = new MobaMatch(MobaMap.standard(), 11L);
         Champion atacante = m.champion(0, 0);
         Structure nucleo = m.core(1);
@@ -355,10 +358,20 @@ class MobaMatchTest{
         assertEquals(0f, m.dealDamage(nucleo, 100000f, atacante), 0.001f, "nucleo protegido");
         assertEquals(hpNucleo, nucleo.hp, 0.001f);
         assertFalse(m.over);
-        //derrubar o inibidor do meio libera o nucleo
+        m.time = 3601f;
+        m.update(MobaMatch.stepSeconds);
+        assertFalse(m.over);
         Structure inibidor = m.structure(1, 1, "inhibitor", 0);
         m.dealDamage(inibidor, 100000f, atacante);
         assertFalse(inibidor.alive);
+        assertFalse(m.coreVulnerable(1));
+        for(Structure tower : m.structures){
+            if(!tower.isTower || tower.team != 1) continue;
+            assertEquals(0f, m.dealDamage(nucleo, 100000f, atacante));
+            m.dealDamage(tower, 100000f, atacante);
+        }
+        assertFalse(m.over);
+        assertEquals(9, m.towersDestroyed(1));
         assertTrue(m.coreVulnerable(1));
         assertTrue(m.inhibitorDestroyed(1, 1));
         assertFalse(m.inhibitorDestroyed(1, 0));
@@ -377,13 +390,13 @@ class MobaMatchTest{
             if(outra != torre && outra.team == 1 && !outra.isCore) outra.alive = false;
         }
         Champion invasor = m.champion(0, 0);
-        invasor.x = torre.x + 2f;
+        invasor.x = torre.x + 9f;
         invasor.y = torre.y;
         Minion tropa = new Minion();
         tropa.team = 0;
         tropa.def = MobaRoster.melee;
         tropa.lane = 1;
-        tropa.p = torre.p - 3.2f;
+        tropa.p = torre.p - 11f;
         tropa.lateral = 0f;
         tropa.maxHp = tropa.hp = 480f;
         tropa.armor = 0f;
@@ -403,9 +416,9 @@ class MobaMatchTest{
         //sem tropas na alcance, a torre mira o campeao
         tropa.alive = false;
         m.minions.remove(tropa);
-        torre.cooldown = 0f;
+        java.util.Arrays.fill(torre.weaponCd, 0f);
         float hpAntes = invasor.hp;
-        for(int i = 0; i < 12 && invasor.hp >= hpAntes; i++) m.update(0.05f);
+        for(int i = 0; i < 40 && invasor.hp >= hpAntes; i++) m.update(0.05f);
         assertTrue(invasor.hp < hpAntes);
     }
 
@@ -448,7 +461,7 @@ class MobaMatchTest{
         assertEquals(0, r.team);
         assertEquals(centro.unit, r.unit);
         assertEquals(1, r.lane);
-        assertEquals(centro.def.hp, r.maxHp, 0.001f);
+        assertEquals(centro.stats.health, r.maxHp, 0.001f);
         float p0 = r.p;
         for(int i = 0; i < 40; i++) m.update(0.1f);
         assertTrue(r.p > p0, "o reforco avanca pela rota");
@@ -465,8 +478,6 @@ class MobaMatchTest{
         tropa.maxHp = tropa.hp = 5000f;
         tropa.armor = 0f;
         tropa.range = 1.4f;
-        tropa.interval = 1f;
-        tropa.damage = 1f;
         tropa.alive = true;
         m.minions.add(tropa);
         m.entities.add(tropa);
@@ -632,28 +643,31 @@ class MobaMatchTest{
         Structure torre = m.structure(1, 1, "tower", 1);
         for(Structure outra : m.structures) if(outra != torre && outra.team == 1 && !outra.isCore) outra.alive = false;
         Champion alvo = m.champion(0, 0);
-        alvo.x = torre.x + 3f;
+        alvo.x = torre.x + 10f;
         alvo.y = torre.y;
         alvo.maxHp = alvo.hp = 1000f;
         float hp = alvo.hp;
         m.update(0.05f);
-        assertEquals(1, m.projectiles.size(), "um tiro em voo");
-        Projectile shot = m.projectiles.get(0);
+        var missiles = m.projectiles.stream().filter(p -> p.source == torre).toList();
+        assertEquals(1, missiles.size(), "primeiro missil da torre em voo");
+        Projectile shot = missiles.get(0);
         assertEquals("tower", shot.kind);
         assertEquals(1, shot.tier);
         assertSame(alvo, shot.target);
-        assertEquals(torre.damage, shot.damage, 0.01f);
+        assertEquals(torre.weapons[0].bullet.damage, shot.damage, 0.01f);
         assertTrue(shot.total > 0.1f, "leva tempo para chegar");
         assertEquals(hp, alvo.hp, 0.01f, "dano so na chegada");
         for(int i = 0; i < 10 && alvo.hp >= hp; i++) m.update(0.05f);
-        float expected = torre.damage * 100f / (100f + alvo.armor);
-        assertEquals(hp - expected, alvo.hp, 0.5f, "o dano do projetil chega no alvo");
-        assertTrue(m.projectiles.isEmpty(), "o projetil sai da lista ao chegar");
+        // Swarmer fires a volley with splash damage. Later missiles can still be flying.
+        assertTrue(alvo.hp < hp, "o dano chega ao alvo");
+        assertFalse(m.projectiles.contains(shot), "o primeiro missil saiu da lista ao atingir o alvo");
     }
 
     @Test void partidaCompletaComBotsTermina(){
         MobaMatch m = new MobaMatch(MobaMap.standard(), 42L);
-        int steps = m.run(0.1f, 3600f);
+        // Match the fixed simulation step used by MobaDialog and MobaRuntime.
+        int steps = m.run(MobaMatch.stepSeconds, 10800f);
+        assertTrue(!m.core(0).alive || !m.core(1).alive, "a vitória exige a queda do Núcleo");
         System.out.printf("MOBA: %.0fs simulados (%d passos), vencedor=%s, torres azul=%d vermelho=%d, abates azul=%d vermelho=%d, onda=%d, reforcos=%d%n",
             m.time, steps, m.winner < 0 ? "empate" : MobaMatch.teamName(m.winner), m.towersDestroyed(1), m.towersDestroyed(0),
             totalKills(m, 0), totalKills(m, 1), m.waveNumber, m.reinforcementsSent);

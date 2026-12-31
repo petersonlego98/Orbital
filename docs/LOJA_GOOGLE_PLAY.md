@@ -1,5 +1,7 @@
 # Página do Orbital na Google Play
 
+> Em PowerShell, defina `$env:ORBITAL_ADB_DEVICE` com o endereço e a porta do aparelho de teste.
+
 Material da página da loja atualizado em 17/12/2026 para a versão 2.0.1
 (versionCode 201). O **nome e o ícone do app não mudaram**.
 
@@ -42,7 +44,7 @@ gerada com Lyria 3 (veja `docs/LYRIA_ALL_MUSIC_PROMPTS.md`, prompt 18).
 
 ## Como capturar de novo
 
-- Aparelho: BlueStacks em `192.168.4.8:5556` (1600x900, layout x86), pacote
+- Aparelho: BlueStacks em `$env:ORBITAL_ADB_DEVICE` (1600x900, layout x86), pacote
   `com.orbital.peterson.debug`. Veja `docs/ARTEFATOS_ANDROID.md`.
 - Antes de jogar no build de debug, faça backup de
   `/sdcard/Android/data/com.orbital.peterson.debug/files` e confirme que o build

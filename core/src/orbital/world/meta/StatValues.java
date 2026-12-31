@@ -515,6 +515,8 @@ public class StatValues{
     public static @Nullable arc.func.Floatf<Item> drillGain;
     /** Optional absolute gain appended to each stat row, in green, during the upgrade preview. */
     public static @Nullable arc.func.Floatf<Stat> statGain;
+    /** Optional percentage gain shown instead of the absolute gain, during the evolution preview. */
+    public static @Nullable arc.func.Floatf<Stat> statGainPercent;
     /** Optional multiplier applied to the displayed stat value for the module's current level. */
     public static @Nullable arc.func.Floatf<Stat> statScale;
     /** Current/next-level multipliers for drill rates and bullet damage, set by the module preview. */

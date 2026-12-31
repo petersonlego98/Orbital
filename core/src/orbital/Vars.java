@@ -205,6 +205,8 @@ public class Vars implements Loadable{
     public static boolean disableSave;
     /** if true, game is set up in mobile mode, even on desktop. used for debugging */
     public static boolean testMobile;
+    /** if true, this is a debug build; debug-only modes (MOBA) stay hidden in release. Set by launchers. */
+    public static boolean debugBuild;
     /**
      * If true, use the desktop UI layout even on a mobile backend. Set by the Android launcher on
      * x86/x64 ABIs, where the desktop input (mouse/keyboard) and landscape layout are expected.
@@ -557,6 +559,11 @@ public class Vars implements Loadable{
             settings.put("atmosphere", true);
             settings.put("showweather", true);
             settings.put("orbital.effects.on.v1", true);
+        }
+        //weather ships on by default; older saves may carry it off from before biome weather existed
+        if(!settings.getBool("orbital.weather.on.v1", false)){
+            settings.put("showweather", true);
+            settings.put("orbital.weather.on.v1", true);
         }
 
         //A phone screen is held close and driven by touch, so the default UI scale is

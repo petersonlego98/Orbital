@@ -28,8 +28,15 @@ public class LaunchCargoDialog extends BaseDialog{
     private final Table list = new Table();
     private Label total;
 
+    private final arc.func.Cons<orbital.type.ItemSeq> onConfirm;
+
     public LaunchCargoDialog(LaunchPadBuild pad){
+        this(pad, null);
+    }
+
+    public LaunchCargoDialog(LaunchPadBuild pad, arc.func.Cons<orbital.type.ItemSeq> onConfirm){
         super(Core.bundle.get("launch.cargo.title"));
+        this.onConfirm = onConfirm;
         this.pad = pad;
         this.core = state.rules.defaultTeam.core() == null ? null : state.rules.defaultTeam.core().items;
         this.singleItem = !(pad.block instanceof LaunchPad launch && launch.acceptMultipleItems);
@@ -153,5 +160,6 @@ public class LaunchCargoDialog extends BaseDialog{
             ui.showInfoToast(Core.bundle.format("launch.cargo.loaded", GlobalInventory.format(loaded)), 5f);
         }
         hide();
+        if(onConfirm != null) onConfirm.get(loaded);
     }
 }

@@ -76,6 +76,12 @@ public class ServerLauncher implements ApplicationListener{
         //Available even without the authoritative event log.
         orbital.net.online.OnlineHolder.installSquads();
 
+        //The network server must exist before the event log is installed: the authoritative input
+        //channel registers its binary handler on netServer during OnlineHolder.install().
+        Core.app.addListener(new ApplicationListener(){public void update(){ asyncCore.begin(); }});
+        Core.app.addListener(logic = new Logic());
+        Core.app.addListener(netServer = new NetServer());
+
         //Optional authoritative event log. Off by default: the legacy snapshot protocol stays the
         //default until the WebSocket transport is selected. Enable with -Dorbital.eventlog=1 and
         //optionally set the directory with -Dorbital.eventlog.dir=... .
@@ -85,6 +91,18 @@ public class ServerLauncher implements ApplicationListener{
                     "orbital.eventlog.dir", Core.files.local("events").absolutePath()));
                 orbital.net.events.EventStore store = new orbital.net.events.EventStore(dir);
                 store.open();
+                //Flush/close on SIGTERM so a normal stop does not leave a torn record behind.
+                Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                    try{
+                        if(ServerControl.instance != null) ServerControl.instance.results.archive("shutdown");
+                    }catch(Throwable ignored){
+                    }
+                    try{
+                        store.flush();
+                        store.close();
+                    }catch(java.io.IOException ignored){
+                    }
+                }, "eventstore-close"));
                 orbital.net.events.EventRecorder recorder = new orbital.net.events.EventRecorder(store);
                 recorder.install();
                 orbital.net.online.OnlineHolder.install(store, recorder);
@@ -96,12 +114,10 @@ public class ServerLauncher implements ApplicationListener{
                     orbital.net.online.AuthoritativeMode.enabled());
             }catch(Exception e){
                 err("Could not start the event log: @", e.getMessage());
+                e.printStackTrace();
             }
         }
 
-        Core.app.addListener(new ApplicationListener(){public void update(){ asyncCore.begin(); }});
-        Core.app.addListener(logic = new Logic());
-        Core.app.addListener(netServer = new NetServer());
         Core.app.addListener(new ServerControl(args));
         Core.app.addListener(new ApplicationListener(){public void update(){ asyncCore.end(); }});
 

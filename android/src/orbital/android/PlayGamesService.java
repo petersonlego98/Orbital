@@ -104,6 +104,110 @@ public class PlayGamesService extends GameService {
     // Populate after creating achievements in the Google Play Console.
     private static final Map<String, String> achievementMap = new HashMap<>();
     static {
+        achievementMap.put("winOnline", "CgkIvJbxjMQWEAIQAQ"); // First Online Win
+
+        // ── Atlas worlds: first sector explored (bulk import 2026-12-26) ──
+        achievementMap.put("exploreAtlas1", "CgkIvJbxjMQWEAIQLQ"); // Krios 0
+        achievementMap.put("exploreAtlas2", "CgkIvJbxjMQWEAIQWw"); // Lumen
+        achievementMap.put("exploreAtlas3", "CgkIvJbxjMQWEAIQQw"); // Gargantua
+        achievementMap.put("exploreAtlas4", "CgkIvJbxjMQWEAIQIQ"); // Aster
+        achievementMap.put("exploreAtlas5", "CgkIvJbxjMQWEAIQGQ"); // Ferron
+        achievementMap.put("exploreAtlas6", "CgkIvJbxjMQWEAIQNw"); // Nix
+        achievementMap.put("exploreAtlas7", "CgkIvJbxjMQWEAIQaA"); // Drax
+        achievementMap.put("exploreAtlas8", "CgkIvJbxjMQWEAIQVQ"); // Selene
+        achievementMap.put("exploreAtlas9", "CgkIvJbxjMQWEAIQCg"); // Vesta
+        achievementMap.put("exploreAtlas10", "CgkIvJbxjMQWEAIQFA"); // Aureon
+        achievementMap.put("exploreAtlas11", "CgkIvJbxjMQWEAIQRw"); // Thalos
+        achievementMap.put("exploreAtlas12", "CgkIvJbxjMQWEAIQSA"); // Evora
+        achievementMap.put("exploreAtlas13", "CgkIvJbxjMQWEAIQGw"); // Kryon
+        achievementMap.put("exploreAtlas14", "CgkIvJbxjMQWEAIQDA"); // Ceres
+        achievementMap.put("exploreAtlas15", "CgkIvJbxjMQWEAIQTw"); // Vulkar
+        achievementMap.put("exploreAtlas16", "CgkIvJbxjMQWEAIQOw"); // Ignis
+        achievementMap.put("exploreAtlas17", "CgkIvJbxjMQWEAIQLw"); // Boreal
+        achievementMap.put("exploreAtlas18", "CgkIvJbxjMQWEAIQZg"); // Glacius
+        achievementMap.put("exploreAtlas19", "CgkIvJbxjMQWEAIQMQ"); // Orpheus
+        achievementMap.put("exploreAtlas20", "CgkIvJbxjMQWEAIQKg"); // Helia
+        achievementMap.put("exploreAtlas21", "CgkIvJbxjMQWEAIQCA"); // Alba
+        achievementMap.put("exploreAtlas22", "CgkIvJbxjMQWEAIQNA"); // Zenite
+        achievementMap.put("exploreAtlas23", "CgkIvJbxjMQWEAIQIA"); // Nimbo
+        achievementMap.put("exploreAtlas24", "CgkIvJbxjMQWEAIQTA"); // Cobalto
+        achievementMap.put("exploreAtlas25", "CgkIvJbxjMQWEAIQSg"); // Iris
+        achievementMap.put("exploreAtlas26", "CgkIvJbxjMQWEAIQWg"); // Coral
+        achievementMap.put("exploreAtlas27", "CgkIvJbxjMQWEAIQQA"); // Eolia
+        achievementMap.put("exploreAtlas28", "CgkIvJbxjMQWEAIQOA"); // Mirra
+        achievementMap.put("exploreAtlas29", "CgkIvJbxjMQWEAIQHA"); // Kael
+        achievementMap.put("exploreAtlas30", "CgkIvJbxjMQWEAIQSQ"); // Vaelor
+        achievementMap.put("exploreAtlas31", "CgkIvJbxjMQWEAIQXg"); // Rhea
+        achievementMap.put("exploreAtlas32", "CgkIvJbxjMQWEAIQXA"); // Silex
+        achievementMap.put("exploreAtlas33", "CgkIvJbxjMQWEAIQPA"); // Agata
+        achievementMap.put("exploreAtlas34", "CgkIvJbxjMQWEAIQUw"); // Duna
+        achievementMap.put("exploreAtlas35", "CgkIvJbxjMQWEAIQYA"); // Orbis
+        achievementMap.put("exploreAtlas36", "CgkIvJbxjMQWEAIQKA"); // Elara
+        achievementMap.put("exploreAtlas37", "CgkIvJbxjMQWEAIQDQ"); // Cirio
+        achievementMap.put("exploreAtlas38", "CgkIvJbxjMQWEAIQHQ"); // Lyra
+        achievementMap.put("exploreAtlas39", "CgkIvJbxjMQWEAIQEw"); // Polux
+        achievementMap.put("exploreAtlas40", "CgkIvJbxjMQWEAIQTQ"); // Caldera
+        achievementMap.put("exploreAtlas41", "CgkIvJbxjMQWEAIQXw"); // Brasa
+        achievementMap.put("exploreAtlas42", "CgkIvJbxjMQWEAIQEg"); // Cinza
+        achievementMap.put("exploreAtlas43", "CgkIvJbxjMQWEAIQYw"); // Onix
+        achievementMap.put("exploreAtlas44", "CgkIvJbxjMQWEAIQPQ"); // Trama
+        achievementMap.put("exploreAtlas45", "CgkIvJbxjMQWEAIQRQ"); // Forja
+        achievementMap.put("exploreAtlas46", "CgkIvJbxjMQWEAIQNQ"); // Rubi
+        achievementMap.put("exploreAtlas47", "CgkIvJbxjMQWEAIQEQ"); // Vortice
+        achievementMap.put("exploreAtlas48", "CgkIvJbxjMQWEAIQRA"); // Escoria
+        achievementMap.put("exploreAtlas49", "CgkIvJbxjMQWEAIQSw"); // Vesper
+        achievementMap.put("exploreAtlas50", "CgkIvJbxjMQWEAIQRg"); // Arcadia
+        achievementMap.put("exploreAtlas51", "CgkIvJbxjMQWEAIQBg"); // Reliquia
+        achievementMap.put("exploreAtlas52", "CgkIvJbxjMQWEAIQPg"); // Porfiro
+        achievementMap.put("exploreAtlas53", "CgkIvJbxjMQWEAIQDw"); // Eixo
+        achievementMap.put("exploreAtlas54", "CgkIvJbxjMQWEAIQKw"); // Ion
+        achievementMap.put("exploreAtlas55", "CgkIvJbxjMQWEAIQVg"); // Obelisco
+        achievementMap.put("exploreAtlas56", "CgkIvJbxjMQWEAIQXQ"); // Selo
+        achievementMap.put("exploreAtlas57", "CgkIvJbxjMQWEAIQZQ"); // Lacuna
+        achievementMap.put("exploreAtlas58", "CgkIvJbxjMQWEAIQYQ"); // Eco
+        achievementMap.put("exploreAtlas59", "CgkIvJbxjMQWEAIQIg"); // Vetor
+        achievementMap.put("exploreAtlas60", "CgkIvJbxjMQWEAIQLA"); // Nadir
+        achievementMap.put("exploreAtlas61", "CgkIvJbxjMQWEAIQVA"); // Breu
+        achievementMap.put("exploreAtlas62", "CgkIvJbxjMQWEAIQQg"); // Vazio
+        achievementMap.put("exploreAtlas63", "CgkIvJbxjMQWEAIQCQ"); // Ebano
+        achievementMap.put("exploreAtlas64", "CgkIvJbxjMQWEAIQHg"); // Nevoa
+        achievementMap.put("exploreAtlas65", "CgkIvJbxjMQWEAIQBw"); // Silente
+        achievementMap.put("exploreAtlas66", "CgkIvJbxjMQWEAIQKQ"); // Fria
+        achievementMap.put("exploreAtlas67", "CgkIvJbxjMQWEAIQOg"); // Tundra
+        achievementMap.put("exploreAtlas68", "CgkIvJbxjMQWEAIQYg"); // Eclipse
+        achievementMap.put("exploreAtlas69", "CgkIvJbxjMQWEAIQFg"); // Noctis
+        achievementMap.put("exploreAtlas70", "CgkIvJbxjMQWEAIQNg"); // Vega
+        achievementMap.put("exploreAtlas71", "CgkIvJbxjMQWEAIQZA"); // Halo
+        achievementMap.put("exploreAtlas72", "CgkIvJbxjMQWEAIQFw"); // Pulso
+        achievementMap.put("exploreAtlas73", "CgkIvJbxjMQWEAIQUg"); // Fluxo
+        achievementMap.put("exploreAtlas74", "CgkIvJbxjMQWEAIQUA"); // Radial
+        achievementMap.put("exploreAtlas75", "CgkIvJbxjMQWEAIQVw"); // Safira
+        achievementMap.put("exploreAtlas76", "CgkIvJbxjMQWEAIQGA"); // Azul
+        achievementMap.put("exploreAtlas77", "CgkIvJbxjMQWEAIQMw"); // Sinos
+        achievementMap.put("exploreAtlas78", "CgkIvJbxjMQWEAIQUQ"); // Delta
+        achievementMap.put("exploreAtlas79", "CgkIvJbxjMQWEAIQWA"); // Arco
+        achievementMap.put("exploreAtlas80", "CgkIvJbxjMQWEAIQEA"); // Horizonte
+        achievementMap.put("exploreAtlas81", "CgkIvJbxjMQWEAIQIw"); // Lente
+        achievementMap.put("exploreAtlas82", "CgkIvJbxjMQWEAIQQQ"); // Rastro
+        achievementMap.put("exploreAtlas83", "CgkIvJbxjMQWEAIQMg"); // Fenda
+        achievementMap.put("exploreAtlas84", "CgkIvJbxjMQWEAIQFQ"); // Umbriel
+        achievementMap.put("exploreAtlas85", "CgkIvJbxjMQWEAIQZw"); // Quasar
+        achievementMap.put("exploreAtlas86", "CgkIvJbxjMQWEAIQJg"); // Faisca
+        achievementMap.put("exploreAtlas87", "CgkIvJbxjMQWEAIQOQ"); // Mare
+        achievementMap.put("exploreAtlas88", "CgkIvJbxjMQWEAIQHw"); // Orbita
+        achievementMap.put("exploreAtlas89", "CgkIvJbxjMQWEAIQaQ"); // Veu
+        achievementMap.put("exploreAtlas90", "CgkIvJbxjMQWEAIQGg"); // Itaca
+        achievementMap.put("exploreAtlas91", "CgkIvJbxjMQWEAIQPw"); // Deltares
+        achievementMap.put("exploreAtlas92", "CgkIvJbxjMQWEAIQJw"); // Prisma
+        achievementMap.put("exploreAtlas93", "CgkIvJbxjMQWEAIQDg"); // Eter
+        achievementMap.put("exploreAtlas94", "CgkIvJbxjMQWEAIQCw"); // Farol
+        achievementMap.put("exploreAtlas95", "CgkIvJbxjMQWEAIQJA"); // Empireo
+        achievementMap.put("exploreAtlas96", "CgkIvJbxjMQWEAIQLg"); // Terraco
+        achievementMap.put("exploreAtlas97", "CgkIvJbxjMQWEAIQWQ"); // Origem
+        achievementMap.put("exploreAtlas98", "CgkIvJbxjMQWEAIQJQ"); // Semente
+        achievementMap.put("exploreAtlas99", "CgkIvJbxjMQWEAIQTg"); // Aurorae
+        achievementMap.put("exploreAtlas100", "CgkIvJbxjMQWEAIQMA"); // Nexus
+
         // ── Combat ──
         // achievementMap.put("kill1kEnemies",           "CgkI...");
         // achievementMap.put("kill100kEnemies",          "CgkI...");
@@ -557,6 +661,7 @@ public class PlayGamesService extends GameService {
         Core.settings.put("gpgs-stat-" + name, amount);
         dirty = true;
         if(ONLINE_WINS_STAT.equals(name)) submitOnlineWins();
+        if(BR_UNITS_STAT.equals(name)) submitBattleRoyaleUnits();
     }
 
     @Override
@@ -648,6 +753,10 @@ public class PlayGamesService extends GameService {
     private static final String LEADERBOARD_ONLINE_WINS = "CgkIvJbxjMQWEAIQBA";
     /** Name of {@code SStat.onlineWins}, the stat that ranking shows. */
     private static final String ONLINE_WINS_STAT = "onlineWins";
+    /** Play Console ID of the "Battle Royale Units Destroyed" ranking; fill in after creating it. */
+    private static final String LEADERBOARD_BR_UNITS = "CgkIvJbxjMQWEAIQBQ";
+    /** Name of {@code SStat.battleRoyaleUnitsDestroyed}, the stat that ranking shows. */
+    private static final String BR_UNITS_STAT = "battleRoyaleUnitsDestroyed";
 
     @Override
     public boolean hasLeaderboardsUI(){
@@ -698,6 +807,7 @@ public class PlayGamesService extends GameService {
     private void flushPending(){
         //a win counted while signed out reaches the ranking at the next sign-in
         submitOnlineWins();
+        submitBattleRoyaleUnits();
         if(achievementsClient == null) return;
         for(Achievement ach : Achievement.all){
             if(!Core.settings.getBool("gpgs-ach-" + ach.name(), false)) continue;
@@ -720,6 +830,14 @@ public class PlayGamesService extends GameService {
      * @param leaderboardId The GPGS leaderboard resource ID.
      * @param score         The score to submit.
      */
+    /** Sends the player's total of units destroyed in Battle Royale to its ranking. */
+    private void submitBattleRoyaleUnits(){
+        if(LEADERBOARD_BR_UNITS.isEmpty()) return;
+        int units = getStat(BR_UNITS_STAT, 0);
+        //the ranking keeps the best score sent, so the running total is always safe to resend
+        if(units > 0) submitScore(LEADERBOARD_BR_UNITS, units);
+    }
+
     public void submitScore(String leaderboardId, long score) {
         if (authenticated) {
             PlayGames.getLeaderboardsClient(activity)

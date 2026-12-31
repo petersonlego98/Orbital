@@ -30,7 +30,7 @@ public final class SpaceScan{
     public static final int noTarget = -2;
 
     /** Resources of generated Quatia sectors; the generator is deterministic per sector, so this never goes stale. */
-    private static final IntMap<Seq<UnlockableContent>> generated = new IntMap<>();
+    private static final arc.struct.ObjectMap<String, Seq<UnlockableContent>> generated = new arc.struct.ObjectMap<>();
 
     private SpaceScan(){
     }
@@ -111,10 +111,11 @@ public final class SpaceScan{
     public static @Nullable Seq<UnlockableContent> resources(Sector sector){
         if(sector.info.resources.any()) return sector.info.resources;
         if(sector.preset == null && sector.squadSeed < 0 && sector.planet.generator instanceof QuatiaPlanetGenerator){
-            Seq<UnlockableContent> known = generated.get(sector.id);
+            String key = sector.planet.name + ":" + sector.id;
+            Seq<UnlockableContent> known = generated.get(key);
             if(known == null){
                 known = generateQuatia(sector, true);
-                generated.put(sector.id, known);
+                generated.put(key, known);
             }
             return known;
         }
@@ -131,7 +132,10 @@ public final class SpaceScan{
         boolean was = world.isGenerating();
         world.setGenerating(true);
         try{
-            new QuatiaSectorGenerator(sector).generateResources(tiles, new WorldParams());
+            //each body scans with its own generator, so signature ores and liquids match the landing
+            if(sector.planet.generator instanceof AtlasGenerator atlas) atlas.generateResources(tiles, sector, new WorldParams());
+            else if(sector.planet.generator instanceof LunarGenerator lunar) lunar.generateResources(tiles, sector, new WorldParams());
+            else new QuatiaSectorGenerator(sector).generateResources(tiles, new WorldParams());
         }finally{
             world.setGenerating(was);
         }

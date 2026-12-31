@@ -22,6 +22,9 @@ import static orbital.game.moba.MobaRoster.*;
  * The Núcleo can only be damaged after at least one inhibitor of its team has fallen.</p>
  */
 public final class MobaMatch{
+    public static final float stepSeconds = 1f / 30f;
+    public final MobaMetrics metrics = new MobaMetrics();
+    private final MobaLaneIndex laneIndex = new MobaLaneIndex();
     public static final float waveInterval = 30f;
     public static final float firstWaveDelay = 5f;
     public static final float goldPerSecond = 2f;
@@ -41,6 +44,10 @@ public final class MobaMatch{
      */
     public static final float detourHold = 10f;
     public static final int maxProjectiles = 600;
+    /** HUD battle controls: recall channel, regen heal and the dash battle spell. */
+    public static final float recallChannel = 5f;
+    public static final float regenCooldown = 60f, regenDuration = 5f, regenFraction = 0.25f;
+    public static final float spellCooldown = 90f, spellDash = 4.5f;
 
     // ---- entities ------------------------------------------------------------------------------
     public static abstract class Entity{
@@ -50,8 +57,43 @@ public final class MobaMatch{
         public String kind;
         /** Ground unit used as visual (one of the 28 units of units3d.json). */
         public String unit;
-        public float x, y, hp, maxHp, armor, damage, range, interval, cooldown, speed, radius = 1f;
-        public float shield, shieldTime;
+        public float x, y, hp, maxHp, armor, range, engageRange, speed, radius = 1f;
+        /** Damage multiplier from levels, items and wave scaling; weapons carry the base damage. */
+        public float damageMult = 1f;
+        /** Seconds until a main weapon can fire again (mirror of the weapon cooldowns). */
+        public float cooldown;
+        public float shield, shieldTime, fieldShield;
+        /** Real stat sheet and weapons of this entity (MobaStats). */
+        public MobaStats.Unit stats;
+        public MobaStats.Weapon[] weapons = new MobaStats.Weapon[0];
+        public float[] weaponCd = new float[0];
+        public float[] weaponCharge = new float[0];
+        public float[] weaponActive = new float[0];
+        public float[] weaponTick = new float[0];
+        public int[] weaponSide = new int[0];
+        /** Passive ability timer (repair/shield field) and tecta shield arc state. */
+        public float abilityTimer, arcShield, arcCooldown;
+        /** Hull facing in degrees, for weapon mounts and the shield arc. */
+        public float facing;
+        public float prevX = Float.NaN, prevY = Float.NaN;
+        /** Active status effects, seconds left per MobaStats.Status ordinal. */
+        public final float[] statusTime = new float[MobaStats.Status.values().length];
+        public float healthMultApplied = 1f;
+        /** Repair beam endpoint while a repair weapon or the nexus turret is mending an ally. */
+        public float repairX, repairY, repairUntil;
+
+        /** Movement speed with status multipliers applied. */
+        public float effSpeed(){
+            float mult = 1f;
+            for(MobaStats.Status status : MobaStats.Status.values()){
+                if(statusTime[status.ordinal()] > 0f) mult *= status.speedMult;
+            }
+            return speed * mult;
+        }
+
+        public boolean hasStatus(MobaStats.Status status){
+            return statusTime[status.ordinal()] > 0f;
+        }
         public float lane, p, lateral;
         /** Lateral line the unit returns to when the lane ahead is clear. */
         public float preferredLateral;
@@ -60,6 +102,7 @@ public final class MobaMatch{
         /** Last target a shot was fired at, for the renderer to aim and face the unit. */
         public float aimX, aimY;
         public boolean aiming;
+        boolean flanking;
         /** Match time of the last shot, for the recoil animation. */
         public float lastAttackTime = -99f;
         /** Side (+1 counter-clockwise, -1 clockwise) and time left of the current slide around an obstacle. */
@@ -72,14 +115,19 @@ public final class MobaMatch{
     }
 
     public static final class Champion extends Entity{
+        public final MobaBot bot = new MobaBot();
+        public final MobaControl control = new MobaControl();
         public ChampionDef def;
         public String name;
         public Role role;
         public int slot, level = 1, skillPoints, kills, deaths, assists;
+        public float baseMaxHp;
         public float xp;
         public float gold;
         public boolean human, retreating, jungling;
         public float respawnTimer, speedBuff, speedBuffTime, attackSpeedMult = 1f;
+        /** Seconds left of the recall channel (0 = not recalling), regen heal and battle spell. */
+        public float recallTime, regenTime, regenCd, spellCd;
         public final int[] abilityRank = new int[4];
         public final float[] abilityCd = new float[4];
         public final List<ItemDef> items = new ArrayList<>();
@@ -126,7 +174,6 @@ public final class MobaMatch{
     /** A captured monster marching down a lane for its team. */
     public static final class Reinforcement extends Entity{
         public MonsterDef def;
-        public int lane;
         public float gold, xp;
     }
 
@@ -162,8 +209,11 @@ public final class MobaMatch{
     }
 
     /**
-     * A shot in flight: fired by {@code attack}, homes on its target and applies the damage when it
-     * arrives. {@code unit}, {@code kind} and {@code tier} tell the renderer which shot to draw.
+     * A shot in flight with a straight trajectory: it collides with enemies in its path, splashes,
+     * pierces, fragments and applies status like the real bullet. Instant weapons (sap, rail,
+     * laser, lightning, continuous beam) also leave a short-lived visual projectile so the
+     * renderer can draw the beam. {@code unit}, {@code kind} and {@code tier} tell the renderer
+     * which shot to draw.
      */
     public static final class Projectile{
         public int id;
@@ -172,13 +222,39 @@ public final class MobaMatch{
         public String kind;
         public String unit;
         public int tier;
-        public float x, y, sx, sy, tx, ty, speed, damage, time, total;
+        public int weaponIndex = -1;
+        public MobaStats.Bullet bullet;
+        public float x, y, sx, sy, tx, ty, vx, vy, speed, damage, time, total;
+        public float life, hp, damageMult = 1f;
+        public int pierceLeft;
+        public boolean visual, fragDone;
+        public float intervalTimer;
+        public final List<Integer> hitIds = new ArrayList<>();
+    }
+
+    /** A shot of a burst still waiting for its shot delay. */
+    private static final class PendingShot{
+        Entity attacker, target;
+        int weaponIndex, shotIndex;
+        float timeLeft, tx, ty;
+    }
+
+    /**
+     * Presentation event for the renderer: a shot fired, a hit, a death or a heal, with the sound
+     * clip name from the real definition. The rules stay pure; MobaRuntime plays the sounds and
+     * spawns the effects, so headless simulation just drops them.
+     */
+    public static final class FxEvent{
+        public static final int shoot = 0, hit = 1, death = 2, heal = 3, beam = 4;
+        public int type;
+        public float x, y, tx, ty, angle, splash;
+        public String unit, kind, sound;
+        public int tier, sourceId = -1, weaponIndex = -1;
     }
 
     // ---- state ---------------------------------------------------------------------------------
     public final MobaMap map;
     public final long seed;
-    private final Random random;
     public final List<Entity> entities = new ArrayList<>();
     public final List<Champion> champions = new ArrayList<>();
     public final List<Minion> minions = new ArrayList<>();
@@ -188,11 +264,25 @@ public final class MobaMatch{
     public final List<Reinforcement> reinforcements = new ArrayList<>();
     /** Shots in flight; damage is applied when they reach their target. */
     public final List<Projectile> projectiles = new ArrayList<>();
+    /** Presentation events waiting for the renderer (sounds and hit effects). */
+    public final List<FxEvent> fxEvents = new ArrayList<>();
+    private final List<PendingShot> pendingShots = new ArrayList<>();
+    /** Projectiles spawned while the flight list is being iterated (fragments, reflections). */
+    private final List<Projectile> pendingProjectiles = new ArrayList<>();
+    private final Random rng;
     /** Defeated jungle monsters not sent to a lane yet, per team. */
     @SuppressWarnings("unchecked")
     public final List<Capture>[] captured = new List[]{new ArrayList<>(), new ArrayList<>()};
     /** Waves still coming out of the base (see {@link PendingWave}). */
     private final List<PendingWave> pendingWaves = new ArrayList<>();
+
+    public int waitingMinions(int team, int lane){
+        int count = 0;
+        for(PendingWave wave : pendingWaves){
+            if(wave.team == team && wave.lane == lane) count += wave.defs.size() - wave.next;
+        }
+        return count;
+    }
     public final Champion[][] teams = new Champion[2][5];
     public final List<String> events = new ArrayList<>();
     public final List<String> feed = new ArrayList<>();
@@ -201,14 +291,12 @@ public final class MobaMatch{
     public int winner = -1;
     public int waveNumber;
     public float waveTimer = firstWaveDelay;
-    public float timeLimit = 3600f;
     /** Total lane reinforcements sent by both teams so far. */
     public int reinforcementsSent;
     /** Total shots fired by every unit and structure so far (tests and diagnostics). */
     public int shotsFired;
     /** When false the champions stand still (tests, or a match driven by a human input layer). */
     public boolean botsEnabled = true;
-    private final boolean[] inhibitorDown = new boolean[2];
     private int nextId = 1;
 
     public MobaMatch(MobaMap map, long seed){
@@ -218,7 +306,8 @@ public final class MobaMatch{
     public MobaMatch(MobaMap map, long seed, String[] blueUnits, String[] redUnits){
         this.map = map;
         this.seed = seed;
-        this.random = new Random(seed);
+        this.rng = new Random(seed ^ 0x5deece66dL);
+        int openingCamp = new Random(seed).nextInt() & 1;
         String[][] picks = {blueUnits, redUnits};
         for(int team = 0; team < 2; team++){
             for(int slot = 0; slot < 5; slot++){
@@ -234,19 +323,17 @@ public final class MobaMatch{
                 c.role = def.role;
                 c.slot = slot;
                 c.human = false;
+                c.bot.openingCamp = openingCamp;
                 c.lane = compositionLane[slot];
                 c.jungling = c.role == Role.lutador;
-                c.maxHp = c.hp = def.hp;
-                c.damage = def.damage;
-                c.armor = def.armor;
-                c.range = MobaRanges.of(c.unit);
-                c.interval = def.interval;
-                c.speed = MobaRanges.moveSpeed(c.unit);
-                c.radius = 1.2f;
-                c.lateral = c.preferredLateral = (slot - 2) * 0.5f;
+                setupUnit(c, c.unit);
+                c.baseMaxHp = c.maxHp;
+                c.lateral = c.preferredLateral = MobaBot.shoulder(c);
                 float[] f = MobaMap.fountainSlot(team, slot);
                 c.x = f[0];
                 c.y = f[1];
+                c.prevX = c.x;
+                c.prevY = c.y;
                 //p is measured from the blue base: red's own base is the end of the lane
                 c.p = team == 0 ? baseClearance : map.lane((int)c.lane).length - baseClearance;
                 teams[team][slot] = c;
@@ -269,11 +356,18 @@ public final class MobaMatch{
             s.p = slot.s;
             s.x = slot.x;
             s.y = slot.y;
-            s.maxHp = s.hp = def.hp;
-            s.damage = def.damage;
-            s.armor = def.armor;
+            MobaStats.Structure sheet = s.isTower ? MobaStats.tower(s.tier)
+                : s.isInhibitor ? MobaStats.inhibitor : MobaStats.core;
+            s.maxHp = s.hp = sheet.health;
+            s.armor = sheet.armor;
+            s.weapons = sheet.weapons;
+            s.weaponCd = new float[s.weapons.length];
+            s.weaponCharge = new float[s.weapons.length];
+            s.weaponActive = new float[s.weapons.length];
+            s.weaponTick = new float[s.weapons.length];
+            s.weaponSide = new int[s.weapons.length];
             s.range = s.isTower ? MobaRanges.tower(s.tier) : 0f;
-            s.interval = def.interval;
+            s.engageRange = s.range;
             s.gold = def.gold;
             s.xp = def.xp;
             s.radius = s.isCore ? 3f : s.isTower ? 1.8f : 2.2f;
@@ -293,17 +387,12 @@ public final class MobaMatch{
                 camp.def = def;
                 camp.spotIndex = spot.index;
                 float ang = 90f + i * 360f / pack.length;
-                camp.x = spot.x + (float)Math.cos(Math.toRadians(ang)) * 1.1f;
-                camp.y = spot.y + (float)Math.sin(Math.toRadians(ang)) * 1.1f;
-                camp.maxHp = camp.hp = def.hp;
-                camp.damage = def.damage;
-                camp.armor = def.armor;
-                camp.range = MobaRanges.of(camp.unit);
-                camp.interval = def.interval;
+                camp.x = spot.x + (float)Math.cos(Math.toRadians(ang)) * 1.3f;
+                camp.y = spot.y + (float)Math.sin(Math.toRadians(ang)) * 1.3f;
+                setupUnit(camp, camp.unit);
                 camp.speed = 0f;
                 camp.gold = def.gold;
                 camp.xp = def.xp;
-                camp.radius = 0.9f;
                 camps.add(camp);
                 entities.add(camp);
             }
@@ -320,19 +409,55 @@ public final class MobaMatch{
             monster.spotIndex = spot.index;
             monster.x = spot.x;
             monster.y = spot.y;
-            monster.maxHp = monster.hp = def.hp;
-            monster.damage = def.damage;
-            monster.armor = def.armor;
-            monster.range = MobaRanges.of(monster.unit);
-            monster.interval = def.interval;
-            monster.speed = MobaRanges.moveSpeed(monster.unit);
+            setupUnit(monster, monster.unit);
             monster.gold = def.gold;
             monster.xp = def.xp;
-            monster.radius = 2.2f;
             monsters.add(monster);
             entities.add(monster);
         }
-        recomputeInhibitors();
+    }
+
+    /** Applies the real stat sheet of a ground unit: health, armor, radius, range and weapons. */
+    private void setupUnit(Entity e, String unit){
+        e.stats = MobaStats.unit(unit);
+        e.maxHp = e.hp = e.stats.health;
+        e.armor = e.stats.armor;
+        e.radius = e.stats.radius();
+        e.range = e.stats.range();
+        e.engageRange = e.stats.engageRange();
+        e.speed = MobaRanges.moveSpeed(unit);
+        e.weapons = e.stats.weapons;
+        e.weaponCd = new float[e.weapons.length];
+        e.weaponCharge = new float[e.weapons.length];
+        e.weaponActive = new float[e.weapons.length];
+        e.weaponTick = new float[e.weapons.length];
+        e.weaponSide = new int[e.weapons.length];
+        e.arcShield = e.stats.shieldArcMax;
+        e.prevX = e.x;
+        e.prevY = e.y;
+    }
+
+    /** Queues a presentation event for the renderer; capped so headless runs stay cheap. */
+    FxEvent fx(int type, Entity source, float x, float y, float tx, float ty, float angle,
+            String sound, float splash){
+        if(fxEvents.size() > 512) fxEvents.remove(0);
+        FxEvent event = new FxEvent();
+        event.type = type;
+        event.x = x;
+        event.y = y;
+        event.tx = tx;
+        event.ty = ty;
+        event.angle = angle;
+        event.splash = splash;
+        event.sound = sound;
+        if(source != null){
+            event.unit = source.unit;
+            event.kind = source.kind;
+            event.sourceId = source.id;
+            event.tier = source instanceof Structure s ? s.tier : 0;
+        }
+        fxEvents.add(event);
+        return event;
     }
 
     /** Five T4 ground units covering the five roles. */
@@ -393,17 +518,9 @@ public final class MobaMatch{
         return s != null && !s.alive;
     }
 
-    /** The Núcleo is vulnerable once at least one inhibitor of its team has fallen. */
+    /** All lanes must be cleared of towers before the Núcleo can take damage. */
     public boolean coreVulnerable(int team){
-        return inhibitorDown[team];
-    }
-
-    private void recomputeInhibitors(){
-        for(int team = 0; team < 2; team++){
-            boolean down = false;
-            for(Structure s : structures) if(s.isInhibitor && s.team == team && !s.alive) down = true;
-            inhibitorDown[team] = down;
-        }
+        return towersAlive(team) == 0;
     }
 
     public int aliveMinions(int team){
@@ -455,18 +572,14 @@ public final class MobaMatch{
         r.lane = lane;
         r.lateral = 0f;
         r.preferredLateral = 0f;
-        r.radius = 2.0f;
+        setupUnit(r, r.unit);
         float L = map.lane(lane).length;
         r.p = freeLaneProgress(r, lane, team == 0 ? reinforcementClearance : L - reinforcementClearance, team == 0 ? 1 : -1, 0f);
-        r.maxHp = r.hp = cap.def.hp;
-        r.damage = cap.def.damage;
-        r.armor = cap.def.armor;
-        r.range = MobaRanges.of(r.unit);
-        r.interval = cap.def.interval;
-        r.speed = MobaRanges.moveSpeed(r.unit);
         r.gold = 150f;
         r.xp = 120f;
         placeOnLane(r);
+        r.prevX = r.x;
+        r.prevY = r.y;
         reinforcements.add(r);
         entities.add(r);
         reinforcementsSent++;
@@ -476,9 +589,13 @@ public final class MobaMatch{
 
     private void autoDeploy(){
         for(int team = 0; team < 2; team++){
+            boolean manual = false;
+            for(Champion c : teams[team]) if(c.human) manual = true;
+            if(manual) continue;
             while(!captured[team].isEmpty()){
                 Capture cap = captured[team].get(0);
-                if(!deployReinforcement(team, nearestLane(cap.x, cap.y))) break;
+                int lane = MobaBot.objectiveLane(this, team, nearestLane(cap.x, cap.y));
+                if(!deployReinforcement(team, lane)) break;
             }
         }
     }
@@ -495,11 +612,13 @@ public final class MobaMatch{
     }
 
     public static float dist(Entity a, Entity b){
-        return (float)Math.hypot(a.x - b.x, a.y - b.y);
+        return dist(a, b.x, b.y);
     }
 
     public static float dist(Entity a, float x, float y){
-        return (float)Math.hypot(a.x - x, a.y - y);
+        // Coordinates stay within the map. Double intermediates avoid extra float rounding.
+        double dx = a.x - x, dy = a.y - y;
+        return (float)Math.sqrt(dx * dx + dy * dy);
     }
 
     private void event(String text){
@@ -520,8 +639,13 @@ public final class MobaMatch{
             waveTimer += waveInterval;
         }
         updateSpawnQueue();
+        tickStatuses(dt);
+        tickAbilities(dt);
+        tickRepairTurrets(dt);
+        tickWeapons(dt);
 
         for(int i = 0; i < champions.size(); i++) thinkChampion(champions.get(i), dt);
+        laneIndex.rebuild(minions);
         for(int i = 0; i < minions.size(); i++){
             Minion m = minions.get(i);
             if(m.alive) thinkMinion(m, dt);
@@ -557,7 +681,6 @@ public final class MobaMatch{
                 }
             }
         }
-        if(!over && time >= timeLimit) finishByScore();
     }
 
     /** Runs the whole match at a fixed step; returns the number of steps simulated. */
@@ -570,17 +693,6 @@ public final class MobaMatch{
         return steps;
     }
 
-    private void finishByScore(){
-        over = true;
-        int[] score = new int[2];
-        for(int team = 0; team < 2; team++){
-            score[team] = towersDestroyed(1 - team) + (coreVulnerable(1 - team) ? 2 : 0);
-            for(int lane = 0; lane < 3; lane++) if(inhibitorDestroyed(1 - team, lane)) score[team] += 2;
-        }
-        winner = score[0] == score[1] ? -1 : score[0] > score[1] ? 0 : 1;
-        event("Tempo esgotado; vencedor: " + (winner < 0 ? "empate" : teamName(winner)));
-    }
-
     // ---- waves ---------------------------------------------------------------------------------
     private float minionScale(){
         //late waves get tougher so the match converges instead of stalling forever
@@ -588,6 +700,8 @@ public final class MobaMatch{
     }
 
     private void spawnWave(){
+        // Each lane has one departure window. Never drain old waves after a blockage.
+        pendingWaves.clear();
         for(int lane = 0; lane < 3; lane++){
             for(int team = 0; team < 2; team++){
                 boolean superWave = inhibitorDestroyed(1 - team, lane);
@@ -597,7 +711,7 @@ public final class MobaMatch{
                 for(int i = 0; i < 3; i++) wave.defs.add(MobaRoster.ranged);
                 if(waveNumber % 3 == 0) wave.defs.add(MobaRoster.siege);
                 if(superWave) wave.defs.add(MobaRoster.superMinion);
-                pendingWaves.add(wave);
+                if(MobaLaneCapacity.fits(this, team, lane, wave.defs.size())) pendingWaves.add(wave);
             }
         }
     }
@@ -665,17 +779,16 @@ public final class MobaMatch{
         //travel in single file (the column only opens into the formation when it stops to fight)
         m.lateral = m.preferredLateral = 0f;
         m.wave = waveNumber;
+        metrics.born[team][lane]++;
+        setupUnit(m, m.unit);
         float scale = minionScale();
-        m.maxHp = m.hp = def.hp * scale;
-        m.damage = def.damage * scale;
-        m.armor = def.armor;
-        m.range = MobaRanges.of(m.unit);
-        m.interval = def.interval;
-        m.speed = MobaRanges.moveSpeed(m.unit);
+        m.maxHp = m.hp = m.maxHp * scale;
+        m.damageMult = scale;
         m.gold = def.gold;
         m.xp = def.xp;
-        m.radius = 0.8f;
         placeOnLane(m);
+        m.prevX = m.x;
+        m.prevY = m.y;
         minions.add(m);
         entities.add(m);
         return m;
@@ -695,20 +808,20 @@ public final class MobaMatch{
     }
 
     /** First unit or structure that overlaps a unit of radius {@code self.radius} placed at (x, y). */
-    private Entity blocker(Entity self, float x, float y){
+    Entity blocker(Entity self, float x, float y){
         for(int i = 0; i < entities.size(); i++){
             Entity e = entities.get(i);
-            if(e == self || !e.alive || !solid(e)) continue;
+            if(e == self || !e.alive) continue;
             float dx = e.x - x, dy = e.y - y;
             float min = e.radius + self.radius;
             if(dx > min || dx < -min || dy > min || dy < -min) continue;
-            if(dx * dx + dy * dy < min * min - 1e-4f) return e;
+            if(dx * dx + dy * dy < min * min - 1e-4f && solid(e)) return e;
         }
         return null;
     }
 
     /** Rigid blocking: true when (x, y) is off the map, inside a wall tile or overlaps another unit or a structure. */
-    private boolean blocked(Entity self, float x, float y){
+    boolean blocked(Entity self, float x, float y){
         if(x < 0f || y < 0f || x >= MobaMap.size || y >= MobaMap.size) return true;
         if(map.tileAt((int)x, (int)y) == MobaMap.Tile.wall) return true;
         return blocker(self, x, y) != null;
@@ -725,6 +838,10 @@ public final class MobaMatch{
     private boolean laneMove(Entity e, float np, float dt, boolean steerUnits){
         if(e.avoidTime > 0f) e.avoidTime -= dt;
         int lane = (int)e.lane;
+        if(e instanceof Minion m){
+            float offset = MobaMinionRoute.offset(m, np, structures);
+            if(offset != 0f) return MobaMinionRoute.detour(this, m, np, dt, offset);
+        }
         float[] pos = map.walkerPos(lane, np, e.lateral);
         if(!blocked(e, pos[0], pos[1])){
             e.p = np;
@@ -750,7 +867,8 @@ public final class MobaMatch{
         if(!steerUnits && !(b instanceof Structure) && !(b instanceof Champion)) return false;
         //queue behind allied units: sidestepping around the own file is what shoved the whole
         //wave sideways and back, in a loop. Champions still overtake their own troops.
-        if(!(e instanceof Champion) && !(b instanceof Structure) && b.team == e.team) return false;
+        if(!(e instanceof Champion) && !(b instanceof Structure) && b.team == e.team
+            && !(e instanceof Minion && (b instanceof Reinforcement || b instanceof Champion))) return false;
         //lateral coordinate of the blocker on this lane, then aim for a free side of it
         float bl = map.lane(lane).lateralOf(b.x, b.y);
         float need = b.radius + e.radius + 0.25f;
@@ -798,7 +916,8 @@ public final class MobaMatch{
      * Farthest lateral (tiles) a lane walker takes when sidestepping around a blocker: just enough to
      * clear an inhibitor (radius 2.2) with its own radius and a margin.
      */
-    private static float lateralLimit(Entity e){
+    static float lateralLimit(Entity e){
+        if(e instanceof Champion) return 6f;
         return 2.2f + e.radius + 0.3f;
     }
 
@@ -817,7 +936,7 @@ public final class MobaMatch{
      * stretch ({@link #avoidTime}) before probing the straight way again. A long obstacle such as a
      * minion file is thus walked around instead of being pushed against.
      */
-    private boolean freeMove(Entity e, float dx, float dy){
+    boolean freeMove(Entity e, float dx, float dy){
         float len = (float)Math.hypot(dx, dy);
         if(len <= 1e-6f) return false;
         boolean sliding = e.avoidTime > 0f && e.avoidDir != 0;
@@ -931,7 +1050,7 @@ public final class MobaMatch{
         return !(a.team == -1 && b.team == -1);
     }
 
-    private boolean targetable(Entity e){
+    boolean targetable(Entity e){
         if(!e.alive) return false;
         if(e instanceof Structure s && s.isCore && !coreVulnerable(s.team)) return false;
         return true;
@@ -956,11 +1075,140 @@ public final class MobaMatch{
         return best;
     }
 
-    /** Fires a shot at {@code target}; the damage is applied by {@link #updateProjectiles} on arrival. */
-    private void attack(Entity attacker, Entity target){
-        if(attacker.cooldown > 0f || !targetable(target) || attacker.damage <= 0f) return;
-        float dmg = attacker.damage;
-        if(attacker instanceof Minion m && target instanceof Structure) dmg *= m.def.structureBonus;
+    /**
+     * Fires every ready main weapon of {@code attacker} that reaches {@code target}, each with its
+     * real reload, burst, inaccuracy and bullet. Secondary mounts, repair beams and point defense
+     * fire on their own in {@link #tickWeapons}.
+     */
+    void attack(Entity attacker, Entity target){
+        if(!attacker.alive || !targetable(target)) return;
+        boolean fired = false;
+        for(int i = 0; i < attacker.weapons.length; i++){
+            MobaStats.Weapon w = attacker.weapons[i];
+            if(!w.main || attacker.weaponCd[i] > 0f || attacker.weaponCharge[i] > 0f
+                || attacker.weaponActive[i] > 0f) continue;
+            if(dist(attacker, target) - target.radius > w.range + 0.25f) continue;
+            startWeapon(attacker, i, target);
+            fired = true;
+        }
+        if(fired){
+            attacker.cooldown = mainCooldown(attacker);
+            if(attacker instanceof Champion c) c.recallTime = 0f;
+            attacker.lastAttackTime = time;
+            attacker.aiming = true;
+            attacker.aimX = target.x;
+            attacker.aimY = target.y;
+        }
+    }
+
+    /** Seconds until the next main weapon is ready, for the HUD attack button. */
+    private float mainCooldown(Entity e){
+        float best = Float.MAX_VALUE;
+        for(int i = 0; i < e.weapons.length; i++){
+            if(!e.weapons[i].main) continue;
+            float ready = Math.max(e.weaponCd[i], Math.max(e.weaponCharge[i], e.weaponActive[i]));
+            best = Math.min(best, ready);
+        }
+        return best == Float.MAX_VALUE ? 0f : best;
+    }
+
+    /** Starts a weapon volley: charge first when the real weapon charges, else fire now. */
+    private void startWeapon(Entity attacker, int index, Entity target){
+        MobaStats.Weapon w = attacker.weapons[index];
+        attacker.weaponCd[index] = w.reload;
+        if(w.shootStatus != MobaStats.Status.none){
+            applyStatus(attacker, w.shootStatus, w.shootStatusDuration);
+        }
+        if(w.charge > 0f){
+            attacker.weaponCharge[index] = w.charge;
+            String chargeSound = "vela".equals(attacker.unit) ? "chargeVela"
+                : "corvus".equals(attacker.unit) ? "chargeCorvus" : null;
+            fx(FxEvent.shoot, attacker, attacker.x, attacker.y, target.x, target.y,
+                angleDeg(attacker.x, attacker.y, target.x, target.y), chargeSound, 0f).weaponIndex = index;
+            return;
+        }
+        fireVolley(attacker, index, target);
+    }
+
+    /** Fires the shots of a volley, spacing the burst by the real shot delay. */
+    private void fireVolley(Entity attacker, int index, Entity target){
+        MobaStats.Weapon w = attacker.weapons[index];
+        if(w.kind == MobaStats.Kind.continuous){
+            attacker.weaponActive[index] = w.continuousTime;
+            attacker.weaponTick[index] = 0f;
+            spawnBeamVisual(attacker, index, target, w.continuousTime);
+            fx(FxEvent.shoot, attacker, attacker.x, attacker.y, target.x, target.y,
+                angleDeg(attacker.x, attacker.y, target.x, target.y), w.sound, 0f).weaponIndex = index;
+            return;
+        }
+        for(int shot = 0; shot < w.shots; shot++){
+            if(shot == 0 || w.shotDelay <= 0f){
+                fireShot(attacker, index, target, shot, target.x, target.y);
+            }else{
+                PendingShot pending = new PendingShot();
+                pending.attacker = attacker;
+                pending.target = target;
+                pending.weaponIndex = index;
+                pending.shotIndex = shot;
+                pending.timeLeft = w.shotDelay * shot;
+                pending.tx = target.x;
+                pending.ty = target.y;
+                pendingShots.add(pending);
+            }
+        }
+    }
+
+    private static float angleDeg(float x, float y, float tx, float ty){
+        return (float)Math.toDegrees(Math.atan2(ty - y, tx - x));
+    }
+
+    /** Muzzle position of a mount: hull offset rotated by the facing, then the shoot offset. */
+    private float[] muzzle(Entity e, MobaStats.Weapon w, float aimDeg, int side){
+        float facingRad = (float)Math.toRadians(e instanceof Structure ? aimDeg : e.facing);
+        float cos = (float)Math.cos(facingRad), sin = (float)Math.sin(facingRad);
+        //mount x is lateral (right of the hull), y is forward
+        float mx = e.x + w.x * sin + w.y * cos;
+        float my = e.y - w.x * cos + w.y * sin;
+        float barrel = w.barrelSpread == 0f ? 0f : (side % 2 == 0 ? -0.5f : 0.5f) * w.barrelSpread;
+        float aimRad = (float)Math.toRadians(aimDeg);
+        float acos = (float)Math.cos(aimRad), asin = (float)Math.sin(aimRad);
+        float lateral = w.shootX + barrel;
+        return new float[]{mx + lateral * asin + w.shootY * acos, my - lateral * acos + w.shootY * asin};
+    }
+
+    /** Fires one shot of a weapon at the target point, with spread, inaccuracy and muzzle offset. */
+    private void fireShot(Entity attacker, int index, Entity target, int shotIndex, float tx, float ty){
+        MobaStats.Weapon w = attacker.weapons[index];
+        MobaStats.Bullet bullet = w.bullet;
+        float aim = angleDeg(attacker.x, attacker.y, tx, ty);
+        float spreadOffset = w.shots > 1 && w.spread > 0f
+            ? shotIndex * w.spread - (w.shots - 1) * w.spread / 2f : 0f;
+        float error = w.inaccuracy > 0f ? (rng.nextFloat() * 2f - 1f) * w.inaccuracy : 0f;
+        float angle = aim + spreadOffset + error;
+        int side = attacker.weaponSide[index]++;
+        float[] muzzle = muzzle(attacker, w, aim, side);
+        shotsFired++;
+        fx(FxEvent.shoot, attacker, muzzle[0], muzzle[1], tx, ty, angle, w.sound, 0f).weaponIndex = index;
+        switch(w.kind){
+            case suicide -> {
+                explode(attacker, bullet, attacker.x, attacker.y, attacker.damageMult);
+                kill(attacker, attacker);
+            }
+            case sap -> sapHit(attacker, w, muzzle, angle);
+            case line -> lineHit(attacker, w, muzzle, angle, bullet.damage * attacker.damageMult);
+            case lightning -> lightningHit(attacker, w, muzzle, angle);
+            case pointDefense -> pointDefenseHit(attacker, w, target);
+            case repair -> { }
+            default -> spawnProjectile(attacker, index, bullet, muzzle[0], muzzle[1], angle, target,
+                attacker.damageMult, 1f, 1f);
+        }
+    }
+
+    /** Creates a travelling projectile (and the conquer spawn bullets that come with it). */
+    private Projectile spawnProjectile(Entity attacker, int weaponIndex, MobaStats.Bullet bullet,
+                                       float x, float y, float angleDeg, Entity target,
+                                       float damageMult, float velMult, float lifeMult){
+        MobaStats.Weapon w = weaponIndex >= 0 ? attacker.weapons[weaponIndex] : null;
         Projectile p = new Projectile();
         p.id = nextId++;
         p.source = attacker;
@@ -969,68 +1217,749 @@ public final class MobaMatch{
         p.kind = attacker.kind;
         p.unit = attacker.unit;
         p.tier = attacker instanceof Structure s ? s.tier : 0;
-        p.x = p.sx = attacker.x;
-        p.y = p.sy = attacker.y;
-        //the renderer orients the shot (tail, muzzle, sparks) by sx,sy -> tx,ty, like the 2D
-        //bullet rotation; leaving these at 0,0 pointed every shot at the map origin
-        p.tx = target.x;
-        p.ty = target.y;
-        p.speed = projectileSpeed(attacker);
-        p.damage = dmg;
-        p.total = dist(attacker, target) / Math.max(1f, p.speed);
-        projectiles.add(p);
-        if(projectiles.size() > maxProjectiles) projectiles.remove(0);
-        shotsFired++;
-        attacker.lastAttackTime = time;
-        attacker.aiming = true;
-        attacker.aimX = target.x;
-        attacker.aimY = target.y;
-        float iv = attacker.interval;
-        if(attacker instanceof Champion c) iv /= Math.max(0.2f, c.attackSpeedMult);
-        attacker.cooldown = Math.max(0.15f, iv);
+        p.weaponIndex = weaponIndex;
+        p.bullet = bullet;
+        p.x = p.sx = x;
+        p.y = p.sy = y;
+        p.tx = target != null ? target.x : x + (float)Math.cos(Math.toRadians(angleDeg)) * bullet.speed;
+        p.ty = target != null ? target.y : y + (float)Math.sin(Math.toRadians(angleDeg)) * bullet.speed;
+        float speed = bullet.speed * velMult;
+        if(w != null && w.velocityRnd > 0f){
+            speed *= 1f + (rng.nextFloat() * 2f - 1f) * w.velocityRnd;
+        }
+        p.speed = speed;
+        p.vx = (float)Math.cos(Math.toRadians(angleDeg)) * speed;
+        p.vy = (float)Math.sin(Math.toRadians(angleDeg)) * speed;
+        p.damage = bullet.damage * damageMult;
+        p.damageMult = damageMult;
+        p.hp = Math.max(1f, bullet.damage);
+        p.pierceLeft = bullet.pierceCap;
+        p.life = bullet.lifetime * lifeMult;
+        if(w != null && w.kind == MobaStats.Kind.artillery && target != null){
+            //scaleLife: the shell lands on the target point instead of flying its full lifetime
+            float dist = (float)Math.hypot(target.x - x, target.y - y);
+            p.life = Math.min(p.life, dist / Math.max(0.1f, speed));
+            p.tx = target.x;
+            p.ty = target.y;
+        }
+        p.total = p.life;
+        pendingProjectiles.add(p);
+        if(bullet.spawn != null){
+            for(MobaStats.Bullet spawn : bullet.spawn){
+                spawnProjectile(attacker, -1, spawn, x, y, angleDeg, target, damageMult, 1f, 1f);
+            }
+        }
+        return p;
     }
 
-    /** Speed of a shot in tiles per second: the real 2D bullet speed of the attacker's weapon. */
-    public static float projectileSpeed(Entity attacker){
-        if(attacker instanceof Structure s) return MobaRanges.towerShotSpeed(s.tier);
-        return MobaRanges.shotSpeed(attacker.unit);
+    /** Short-lived beam projectile the renderer draws for instant and continuous weapons. */
+    private void spawnBeamVisual(Entity attacker, int weaponIndex, Entity target, float life){
+        MobaStats.Weapon w = attacker.weapons[weaponIndex];
+        float aim = angleDeg(attacker.x, attacker.y, target.x, target.y);
+        float[] muzzle = muzzle(attacker, w, aim, attacker.weaponSide[weaponIndex]);
+        Projectile p = new Projectile();
+        p.id = nextId++;
+        p.source = attacker;
+        p.target = target;
+        p.team = attacker.team;
+        p.kind = attacker.kind;
+        p.unit = attacker.unit;
+        p.tier = attacker instanceof Structure s ? s.tier : 0;
+        p.weaponIndex = weaponIndex;
+        p.bullet = w.bullet;
+        p.visual = true;
+        p.x = p.sx = muzzle[0];
+        p.y = p.sy = muzzle[1];
+        float length = Math.min(w.bullet.length, dist(attacker, target));
+        p.tx = muzzle[0] + (float)Math.cos(Math.toRadians(aim)) * length;
+        p.ty = muzzle[1] + (float)Math.sin(Math.toRadians(aim)) * length;
+        p.life = life;
+        p.total = life;
+        pendingProjectiles.add(p);
     }
 
-    private void updateProjectiles(float dt){
-        if(projectiles.isEmpty()) return;
-        for(Iterator<Projectile> it = projectiles.iterator(); it.hasNext(); ){
-            Projectile p = it.next();
-            p.time += dt;
-            if(over || p.target == null || !p.target.alive || p.time > 5f){
-                it.remove();
-                continue;
+    /** Moves queued projectiles into flight, dropping the oldest past the cap. */
+    private void flushProjectiles(){
+        if(!pendingProjectiles.isEmpty()){
+            projectiles.addAll(pendingProjectiles);
+            pendingProjectiles.clear();
+        }
+        while(projectiles.size() > maxProjectiles) projectiles.remove(0);
+    }
+
+    /** Sap beam: first enemy in line takes the damage and heals the shooter, pulling it closer. */
+    private void sapHit(Entity attacker, MobaStats.Weapon w, float[] muzzle, float angle){
+        Entity hit = firstInLine(attacker, muzzle, angle, w.bullet.length, 0.3f);
+        float endX = muzzle[0] + (float)Math.cos(Math.toRadians(angle)) * w.bullet.length;
+        float endY = muzzle[1] + (float)Math.sin(Math.toRadians(angle)) * w.bullet.length;
+        if(hit != null){
+            endX = hit.x;
+            endY = hit.y;
+            float healed = Math.min(hit.hp, w.bullet.damage) * w.bullet.sapStrength;
+            dealDamage(hit, w.bullet.damage * attacker.damageMult, attacker,
+                w.bullet.armorMult, w.bullet.buildingMult);
+            if(attacker.alive) attacker.hp = Math.min(attacker.maxHp, attacker.hp + healed);
+            applyStatus(hit, w.bullet.status, w.bullet.statusDuration);
+            knockback(hit, angle, w.bullet.knockback);
+            fx(FxEvent.hit, attacker, hit.x, hit.y, hit.x, hit.y, angle, null, 0f);
+        }
+        fx(FxEvent.beam, attacker, muzzle[0], muzzle[1], endX, endY, angle, null, 0f);
+    }
+
+    /** Piercing line (rail, shrapnel, laser, continuous tick): everything in the corridor. */
+    private void lineHit(Entity attacker, MobaStats.Weapon w, float[] muzzle, float angle, float damage){
+        MobaStats.Bullet bullet = w.bullet;
+        float rad = (float)Math.toRadians(angle);
+        float dx = (float)Math.cos(rad), dy = (float)Math.sin(rad);
+        float halfWidth = bullet.width / 16f;
+        List<Entity> hits = new ArrayList<>();
+        for(Entity e : entities){
+            if(e == attacker || !e.alive) continue;
+            float relX = e.x - muzzle[0], relY = e.y - muzzle[1];
+            float t = relX * dx + relY * dy;
+            if(t < 0f || t > bullet.length) continue;
+            float perp = Math.abs(relX * dy - relY * dx);
+            if(perp > e.radius + halfWidth) continue;
+            hits.add(e);
+        }
+        for(Entity e : hits){
+            if(hostile(attacker, e) && targetable(e)){
+                float relX = e.x - muzzle[0], relY = e.y - muzzle[1];
+                float t = relX * dx + relY * dy;
+                float dmg = damage * (1f - bullet.lengthFalloff * t / Math.max(0.1f, bullet.length));
+                dealDamage(e, dmg, attacker, bullet.armorMult, bullet.buildingMult);
+                applyStatus(e, bullet.status, bullet.statusDuration);
+                fx(FxEvent.hit, attacker, e.x, e.y, e.x, e.y, angle, null, 0f);
+            }else if(bullet.collidesTeam && e.team == attacker.team && bullet.healPercent > 0f){
+                healEntity(e, bullet.healPercent / 100f * e.maxHp, attacker);
             }
-            if(p.target instanceof Structure s && s.isCore && !coreVulnerable(s.team)){
-                it.remove();
-                continue;
+        }
+        if(bullet.lightning > 0){
+            //corvus side lightning along the beam
+            for(Entity e : entities){
+                if(!hostile(attacker, e) || !targetable(e)) continue;
+                float relX = e.x - muzzle[0], relY = e.y - muzzle[1];
+                float t = Math.max(0f, Math.min(bullet.length, relX * dx + relY * dy));
+                float px = muzzle[0] + dx * t, py = muzzle[1] + dy * t;
+                if(Math.hypot(e.x - px, e.y - py) <= bullet.lightningLength + e.radius){
+                    dealDamage(e, bullet.lightningDamage * attacker.damageMult, attacker, 1f, 1f);
+                }
             }
-            p.tx = p.target.x;
-            p.ty = p.target.y;
-            float dx = p.target.x - p.x, dy = p.target.y - p.y;
-            float d = (float)Math.hypot(dx, dy);
-            float step = p.speed * dt;
-            float reach = Math.max(0.12f, p.target.radius * 0.55f);
-            if(d <= step + reach){
-                it.remove();
-                dealDamage(p.target, p.damage, p.source);
+        }
+        float endX = muzzle[0] + dx * bullet.length, endY = muzzle[1] + dy * bullet.length;
+        //the continuous beam already has a visual projectile tracking the shooter
+        if(w.kind != MobaStats.Kind.continuous){
+            fx(FxEvent.beam, attacker, muzzle[0], muzzle[1], endX, endY, angle, null, 0f);
+        }
+    }
+
+    /** Lightning bolt: nearest enemy in the corridor takes the damage, allies in it are mended. */
+    private void lightningHit(Entity attacker, MobaStats.Weapon w, float[] muzzle, float angle){
+        MobaStats.Bullet bullet = w.bullet;
+        Entity hit = firstInLine(attacker, muzzle, angle, bullet.length, 1.5f);
+        float endX = muzzle[0] + (float)Math.cos(Math.toRadians(angle)) * bullet.length;
+        float endY = muzzle[1] + (float)Math.sin(Math.toRadians(angle)) * bullet.length;
+        if(hit != null){
+            endX = hit.x;
+            endY = hit.y;
+            dealDamage(hit, bullet.damage * attacker.damageMult, attacker,
+                bullet.armorMult, bullet.buildingMult);
+            applyStatus(hit, bullet.status, bullet.statusDuration);
+            fx(FxEvent.hit, attacker, hit.x, hit.y, hit.x, hit.y, angle, null, 0f);
+        }
+        if(bullet.collidesTeam && bullet.healPercent > 0f){
+            for(Entity e : entities){
+                if(e == attacker || !e.alive || e.team != attacker.team) continue;
+                if(dist(e, muzzle[0], muzzle[1]) <= bullet.length){
+                    healEntity(e, bullet.healPercent / 100f * e.maxHp, attacker);
+                }
+            }
+        }
+        fx(FxEvent.beam, attacker, muzzle[0], muzzle[1], endX, endY, angle, null, 0f);
+    }
+
+    /** First hostile entity whose circle crosses the ray, or null. */
+    private Entity firstInLine(Entity attacker, float[] from, float angle, float length, float slack){
+        float rad = (float)Math.toRadians(angle);
+        float dx = (float)Math.cos(rad), dy = (float)Math.sin(rad);
+        Entity best = null;
+        float bestT = Float.MAX_VALUE;
+        for(Entity e : entities){
+            if(e == attacker || !hostile(attacker, e) || !targetable(e)) continue;
+            float relX = e.x - from[0], relY = e.y - from[1];
+            float t = relX * dx + relY * dy;
+            if(t < 0f || t > length + e.radius) continue;
+            float perp = Math.abs(relX * dy - relY * dx);
+            if(perp <= e.radius + slack && t < bestT){
+                bestT = t;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    /** Point defense: subtracts its damage from an enemy projectile's health. */
+    private void pointDefenseHit(Entity attacker, MobaStats.Weapon w, Entity target){
+        Projectile best = null;
+        float bestD = w.range;
+        for(Projectile p : projectiles){
+            if(p.visual || p.team == attacker.team || !p.bullet.hittable) continue;
+            float d = (float)Math.hypot(p.x - attacker.x, p.y - attacker.y);
+            if(d < bestD){
+                bestD = d;
+                best = p;
+            }
+        }
+        if(best == null) return;
+        best.hp -= w.bullet.damage;
+        fx(FxEvent.beam, attacker, attacker.x, attacker.y, best.x, best.y,
+            angleDeg(attacker.x, attacker.y, best.x, best.y), null, 0f);
+        if(best.hp <= 0f) projectiles.remove(best);
+    }
+
+    /** Splash explosion at a point: damage, status, lightning and heal like the real bullet. */
+    private void explode(Entity source, MobaStats.Bullet bullet, float x, float y, float damageMult){
+        if(bullet.splash > 0f){
+            for(Entity e : new ArrayList<>(entities)){
+                if(e == source || !e.alive) continue;
+                float d = dist(e, x, y);
+                if(d > bullet.splashRadius + e.radius) continue;
+                if(hostile(source, e) && targetable(e)){
+                    dealDamage(e, bullet.splash * damageMult, source,
+                        bullet.armorMult, bullet.buildingMult);
+                    applyStatus(e, bullet.status, bullet.statusDuration);
+                }else if(bullet.collidesTeam && e.team == source.team && bullet.healPercent > 0f){
+                    healEntity(e, bullet.healPercent / 100f * e.maxHp, source);
+                }
+            }
+        }
+        if(bullet.lightning > 0){
+            List<Entity> struck = new ArrayList<>();
+            for(Entity e : entities){
+                if(!hostile(source, e) || !targetable(e)) continue;
+                if(dist(e, x, y) <= bullet.lightningLength + e.radius) struck.add(e);
+            }
+            struck.sort((a, b) -> Float.compare(dist(a, x, y), dist(b, x, y)));
+            for(int i = 0; i < Math.min(bullet.lightning, struck.size()); i++){
+                Entity best = struck.get(i);
+                dealDamage(best, bullet.lightningDamage * damageMult, source, 1f, 1f);
+                applyStatus(best, MobaStats.Status.shocked, 8f);
+                fx(FxEvent.beam, source, x, y, best.x, best.y,
+                    angleDeg(x, y, best.x, best.y), null, 0f);
+            }
+        }
+        fx(FxEvent.hit, source, x, y, x, y, 0f, null, bullet.splashRadius);
+    }
+
+    /** Fragmentation: frag bullets leave the impact point in a fan. */
+    private void fragment(Projectile p){
+        MobaStats.Bullet bullet = p.bullet;
+        if(bullet.frag == null || p.fragDone) return;
+        p.fragDone = true;
+        float base = (float)Math.toDegrees(Math.atan2(p.vy, p.vx));
+        for(int i = 0; i < bullet.fragCount; i++){
+            float angle = base + (rng.nextFloat() * 2f - 1f) * bullet.fragRandomSpread / 2f
+                + i * bullet.fragSpread - (bullet.fragCount - 1) * bullet.fragSpread / 2f;
+            float vel = bullet.fragVelMin + rng.nextFloat() * (bullet.fragVelMax - bullet.fragVelMin);
+            float life = bullet.fragLifeMin + rng.nextFloat() * (bullet.fragLifeMax - bullet.fragLifeMin);
+            spawnProjectile(p.source, -1, bullet.frag, p.x, p.y, angle, null, p.damageMult, vel, life);
+        }
+    }
+
+    /** Pushes a unit along (or against, for sap) the shot direction, respecting rigid blocking. */
+    private void knockback(Entity target, float angleDeg, float amount){
+        if(amount == 0f || target instanceof Structure || !target.alive) return;
+        float step = amount * 0.08f;
+        float nx = target.x + (float)Math.cos(Math.toRadians(angleDeg)) * step;
+        float ny = target.y + (float)Math.sin(Math.toRadians(angleDeg)) * step;
+        if(!blocked(target, nx, ny)){
+            target.x = nx;
+            target.y = ny;
+        }
+    }
+
+    void applyStatus(Entity target, MobaStats.Status status, float duration){
+        if(status == MobaStats.Status.none || duration <= 0f || !target.alive) return;
+        if(target.stats != null && target.stats.immune(status)) return;
+        int i = status.ordinal();
+        target.statusTime[i] = Math.max(target.statusTime[i], duration);
+    }
+
+    private void healEntity(Entity target, float amount, Entity source){
+        if(!target.alive || amount <= 0f || target.hp >= target.maxHp) return;
+        target.hp = Math.min(target.maxHp, target.hp + amount);
+        fx(FxEvent.heal, source, target.x, target.y, target.x, target.y, 0f, null, 0f);
+    }
+
+    /** Weapon cooldowns, charges, continuous beams, burst delays and autonomous mounts. */
+    private void tickWeapons(float dt){
+        for(int i = pendingShots.size() - 1; i >= 0; i--){
+            PendingShot pending = pendingShots.get(i);
+            pending.timeLeft -= dt;
+            if(pending.timeLeft > 0f) continue;
+            pendingShots.remove(i);
+            if(pending.attacker.alive){
+                Entity target = pending.target;
+                float tx = target != null && target.alive ? target.x : pending.tx;
+                float ty = target != null && target.alive ? target.y : pending.ty;
+                fireShot(pending.attacker, pending.weaponIndex, target, pending.shotIndex, tx, ty);
+            }
+        }
+        for(Entity e : entities){
+            if(!e.alive || e.weapons.length == 0) continue;
+            float rate = e instanceof Champion c ? Math.max(0.2f, c.attackSpeedMult) : 1f;
+            float mainCd = Float.MAX_VALUE;
+            for(int i = 0; i < e.weapons.length; i++){
+                MobaStats.Weapon w = e.weapons[i];
+                if(e.weaponCd[i] > 0f) e.weaponCd[i] = Math.max(0f, e.weaponCd[i] - dt * rate);
+                if(e.weaponCharge[i] > 0f){
+                    e.weaponCharge[i] -= dt;
+                    if(e.weaponCharge[i] <= 0f){
+                        e.weaponCharge[i] = 0f;
+                        Entity target = chargeTarget(e, w);
+                        if(target != null) fireVolley(e, i, target);
+                    }
+                }
+                if(e.weaponActive[i] > 0f){
+                    e.weaponActive[i] -= dt;
+                    e.weaponTick[i] -= dt;
+                    while(e.weaponTick[i] <= 0f && e.alive){
+                        e.weaponTick[i] += 5f / 60f;
+                        float angle = e.aiming ? angleDeg(e.x, e.y, e.aimX, e.aimY) : e.facing;
+                        float[] muzzle = muzzle(e, w, angle, e.weaponSide[i]);
+                        lineHit(e, w, muzzle, angle, w.bullet.damage * e.damageMult);
+                    }
+                }
+                if(w.main){
+                    float ready = Math.max(e.weaponCd[i],
+                        Math.max(e.weaponCharge[i], e.weaponActive[i]));
+                    mainCd = Math.min(mainCd, ready);
+                }else if(w.auto && e.weaponCd[i] <= 0f){
+                    tickAutoWeapon(e, i, w, dt);
+                }
+            }
+            e.cooldown = mainCd == Float.MAX_VALUE ? 0f : mainCd;
+        }
+    }
+
+    /** Target a charged weapon fires at when the charge ends: the aim point's nearest enemy. */
+    private Entity chargeTarget(Entity e, MobaStats.Weapon w){
+        Entity best = null;
+        float bestD = Float.MAX_VALUE;
+        for(Entity o : entities){
+            if(!hostile(e, o) || !targetable(o)) continue;
+            if(dist(e, o) - o.radius > w.range + 0.25f) continue;
+            float d = dist(o, e.aimX, e.aimY);
+            if(d < bestD){
+                bestD = d;
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** Autonomous mount: secondary guns pick their own enemy, repair mends, point defense intercepts. */
+    private void tickAutoWeapon(Entity e, int index, MobaStats.Weapon w, float dt){
+        if(w.kind == MobaStats.Kind.repair){
+            Entity best = null;
+            float worst = 1f;
+            for(Entity o : entities){
+                if(o == e || !o.alive || o.team != e.team || o.hp >= o.maxHp) continue;
+                if(!(o instanceof Champion) && !(o instanceof Minion) && !(o instanceof Reinforcement)) continue;
+                if(dist(e, o) > w.range) continue;
+                float ratio = o.hp / o.maxHp;
+                if(ratio < worst){
+                    worst = ratio;
+                    best = o;
+                }
+            }
+            if(best != null){
+                //healPercent of the repair bullet carries the real repair speed, hp per second
+                best.hp = Math.min(best.maxHp, best.hp + w.bullet.healPercent * dt);
+                e.repairX = best.x;
+                e.repairY = best.y;
+                e.repairUntil = time + 0.1f;
+            }
+            return;
+        }
+        if(w.kind == MobaStats.Kind.pointDefense){
+            boolean any = false;
+            for(Projectile p : projectiles){
+                if(!p.visual && p.team != e.team && p.bullet.hittable
+                    && Math.hypot(p.x - e.x, p.y - e.y) <= w.range){
+                    any = true;
+                    break;
+                }
+            }
+            if(any){
+                e.weaponCd[index] = w.reload;
+                fireShot(e, index, null, 0, e.x + 1f, e.y);
+            }
+            return;
+        }
+        Entity best = null;
+        float bestD = Float.MAX_VALUE;
+        for(Entity o : entities){
+            if(!hostile(e, o) || !targetable(o)) continue;
+            if(o instanceof Camp || o instanceof Monster) continue;
+            float d = dist(e, o);
+            if(d - o.radius <= w.range && d < bestD){
+                bestD = d;
+                best = o;
+            }
+        }
+        if(best != null){
+            e.weaponCd[index] = w.reload;
+            fireVolley(e, index, best);
+        }
+    }
+
+    /** Status durations, damage over time and health multiplier changes. */
+    private void tickStatuses(float dt){
+        for(Entity e : new ArrayList<>(entities)){
+            if(!e.alive) continue;
+            float healthMult = 1f;
+            for(MobaStats.Status status : MobaStats.Status.values()){
+                int i = status.ordinal();
+                if(e.statusTime[i] <= 0f) continue;
+                e.statusTime[i] -= dt;
+                if(e.statusTime[i] > 0f){
+                    healthMult *= status.healthMult;
+                    if(status.dps > 0f) dealTrueDamage(e, status.dps * dt, null);
+                }
+            }
+            if(e.alive && Math.abs(healthMult - e.healthMultApplied) > 0.001f){
+                float ratio = healthMult / e.healthMultApplied;
+                e.maxHp *= ratio;
+                e.hp = Math.min(e.maxHp, e.hp * ratio);
+                e.healthMultApplied = healthMult;
+            }
+            //hull facing follows the aim while shooting and the movement otherwise
+            if(e.aiming){
+                e.facing = angleDeg(e.x, e.y, e.aimX, e.aimY);
+            }else if(!Float.isNaN(e.prevX)){
+                float dx = e.x - e.prevX, dy = e.y - e.prevY;
+                if(dx * dx + dy * dy > 0.0001f) e.facing = angleDeg(0f, 0f, dx, dy);
+            }
+            e.prevX = e.x;
+            e.prevY = e.y;
+        }
+    }
+
+    /** Passive abilities of the real units: repair field, shield field and the tecta shield arc. */
+    private void tickAbilities(float dt){
+        for(Entity e : entities){
+            if(!e.alive || e.stats == null) continue;
+            if(e.stats.shieldArcMax > 0f){
+                if(e.arcCooldown > 0f) e.arcCooldown -= dt;
+                else if(e.arcShield < e.stats.shieldArcMax){
+                    e.arcShield = Math.min(e.stats.shieldArcMax, e.arcShield + e.stats.shieldArcRegen * dt);
+                }
+            }
+            boolean field = e.stats.repairFieldAmount > 0f || e.stats.shieldFieldAmount > 0f;
+            if(!field) continue;
+            e.abilityTimer -= dt;
+            if(e.abilityTimer > 0f) continue;
+            if(e.stats.repairFieldAmount > 0f){
+                e.abilityTimer = e.stats.repairFieldPeriod;
+                List<Entity> allies = new ArrayList<>();
+                for(Entity o : entities){
+                    if(o.alive && o.team == e.team && o.hp < o.maxHp
+                        && dist(e, o) <= e.stats.repairFieldRadius) allies.add(o);
+                }
+                allies.sort((a, b) -> Float.compare(a.hp / a.maxHp, b.hp / b.maxHp));
+                for(int i = 0; i < Math.min(e.stats.repairFieldTargets, allies.size()); i++){
+                    Entity ally = allies.get(i);
+                    float amount = e.stats.repairFieldAmount
+                        * (ally.unit != null && ally.unit.equals(e.unit) && ally != e ? 0.15f : 1f);
+                    healEntity(ally, amount, e);
+                }
             }else{
-                p.x += dx / d * step;
-                p.y += dy / d * step;
+                e.abilityTimer = e.stats.shieldFieldPeriod;
+                for(Entity o : entities){
+                    if(o.alive && o.team == e.team && dist(e, o) <= e.stats.shieldFieldRadius
+                        && o.fieldShield < e.stats.shieldFieldMax){
+                        o.fieldShield = Math.min(e.stats.shieldFieldMax,
+                            o.fieldShield + e.stats.shieldFieldAmount);
+                    }
+                }
             }
         }
     }
 
-    /** Applies one hit: armor mitigation, shield, kill credit. Returns the damage that went through. */
+    /** The repair turret on each nexus mends the most damaged ally in its real radius. */
+    private void tickRepairTurrets(float dt){
+        for(Structure core : structures){
+            if(!core.isCore || !core.alive) continue;
+            Entity best = null;
+            float worst = 1f;
+            for(Entity o : entities){
+                if(!o.alive || o.team != core.team || o.hp >= o.maxHp) continue;
+                if(!(o instanceof Champion) && !(o instanceof Minion) && !(o instanceof Reinforcement)) continue;
+                if(dist(core, o) - o.radius > MobaStats.repairTurretRadius) continue;
+                float ratio = o.hp / o.maxHp;
+                if(ratio < worst){
+                    worst = ratio;
+                    best = o;
+                }
+            }
+            if(best != null){
+                best.hp = Math.min(best.maxHp, best.hp + MobaStats.repairTurretHeal * dt);
+                core.repairX = best.x;
+                core.repairY = best.y;
+                core.repairUntil = time + 0.1f;
+            }
+        }
+    }
+
+    private void updateProjectiles(float dt){
+        flushProjectiles();
+        if(projectiles.isEmpty()) return;
+        for(Iterator<Projectile> it = projectiles.iterator(); it.hasNext(); ){
+            Projectile p = it.next();
+            p.time += dt;
+            p.life -= dt;
+            if(p.visual){
+                //beam visuals track the shooter while a continuous weapon stays on
+                if(p.source != null && p.source.alive && p.weaponIndex >= 0
+                    && p.source.weaponActive[p.weaponIndex] > 0f){
+                    MobaStats.Weapon w = p.source.weapons[p.weaponIndex];
+                    float angle = p.source.aiming
+                        ? angleDeg(p.source.x, p.source.y, p.source.aimX, p.source.aimY)
+                        : p.source.facing;
+                    float[] muzzle = muzzle(p.source, w, angle, p.source.weaponSide[p.weaponIndex]);
+                    p.x = p.sx = muzzle[0];
+                    p.y = p.sy = muzzle[1];
+                    p.tx = muzzle[0] + (float)Math.cos(Math.toRadians(angle)) * w.bullet.length;
+                    p.ty = muzzle[1] + (float)Math.sin(Math.toRadians(angle)) * w.bullet.length;
+                }
+                if(p.life <= 0f || over) it.remove();
+                continue;
+            }
+            if(over || p.hp <= 0f){
+                it.remove();
+                continue;
+            }
+            MobaStats.Bullet bullet = p.bullet;
+            //homing only where the real bullet has it, steering towards the nearest enemy
+            if(bullet.homingPower > 0f && p.time >= bullet.homingDelay){
+                Entity best = null;
+                float bestD = bullet.homingRange;
+                for(Entity e : entities){
+                    if(e.team == p.team || !e.alive || !targetable(e)) continue;
+                    if(e.team == -1 && p.team == -1) continue;
+                    float d = dist(e, p.x, p.y);
+                    if(d < bestD){
+                        bestD = d;
+                        best = e;
+                    }
+                }
+                if(best != null){
+                    float current = (float)Math.toDegrees(Math.atan2(p.vy, p.vx));
+                    float wanted = angleDeg(p.x, p.y, best.x, best.y);
+                    float turn = bullet.homingPower * 50f * 60f * dt;
+                    float diff = ((wanted - current + 540f) % 360f) - 180f;
+                    float next = current + Math.max(-turn, Math.min(turn, diff));
+                    float speed = (float)Math.hypot(p.vx, p.vy);
+                    p.vx = (float)Math.cos(Math.toRadians(next)) * speed;
+                    p.vy = (float)Math.sin(Math.toRadians(next)) * speed;
+                    p.target = best;
+                }
+            }
+            if(bullet.drag > 0f){
+                float factor = (float)Math.pow(1f - bullet.drag, dt * 60f);
+                p.vx *= factor;
+                p.vy *= factor;
+            }
+            if(bullet.intervalTime > 0f){
+                p.intervalTimer -= dt;
+                if(p.intervalTimer <= 0f){
+                    p.intervalTimer = bullet.intervalTime;
+                    Entity best = null;
+                    float bestD = bullet.intervalLength;
+                    for(Entity e : entities){
+                        if(e.team == p.team || !e.alive || !targetable(e)) continue;
+                        float d = dist(e, p.x, p.y);
+                        if(d < bestD){
+                            bestD = d;
+                            best = e;
+                        }
+                    }
+                    if(best != null){
+                        dealDamage(best, bullet.intervalDamage * p.damageMult, p.source, 1f, 1f);
+                        applyStatus(best, MobaStats.Status.shocked, 8f);
+                        fx(FxEvent.beam, p.source, p.x, p.y, best.x, best.y,
+                            angleDeg(p.x, p.y, best.x, best.y), null, 0f);
+                    }
+                }
+            }
+            float oldX = p.x, oldY = p.y;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.tx = p.x + p.vx * 0.1f;
+            p.ty = p.y + p.vy * 0.1f;
+            boolean artillery = bullet.artillery;
+            boolean dead = false;
+            if(!artillery){
+                dead = collideProjectile(p, oldX, oldY);
+            }
+            if(!dead && p.life <= 0f){
+                dead = true;
+                if(artillery || bullet.splash > 0f || bullet.lightning > 0){
+                    explode(p.source, bullet, p.x, p.y, p.damageMult);
+                }
+                fragment(p);
+            }
+            if(dead) it.remove();
+        }
+        flushProjectiles();
+    }
+
+    /**
+     * Radius collision along the flight segment: the first enemies in the path take the hit,
+     * piercing while the bullet still has pierce left. Returns whether the bullet is spent.
+     */
+    private boolean collideProjectile(Projectile p, float oldX, float oldY){
+        MobaStats.Bullet bullet = p.bullet;
+        float dx = p.x - oldX, dy = p.y - oldY;
+        float len2 = dx * dx + dy * dy;
+        List<Entity> hits = new ArrayList<>();
+        List<Float> times = new ArrayList<>();
+        for(Entity e : entities){
+            if(!e.alive || e == p.source || p.hitIds.contains(e.id)) continue;
+            boolean enemy = e.team != p.team && !(e.team == -1 && p.team == -1);
+            boolean ally = bullet.collidesTeam && e.team == p.team;
+            if(!enemy && !ally) continue;
+            if(enemy && !targetable(e)) continue;
+            float t = len2 <= 1e-8f ? 0f
+                : Math.max(0f, Math.min(1f, ((e.x - oldX) * dx + (e.y - oldY) * dy) / len2));
+            float px = oldX + dx * t, py = oldY + dy * t;
+            float reach = e.radius + bullet.width / 16f;
+            if(Math.hypot(e.x - px, e.y - py) <= reach){
+                hits.add(e);
+                times.add(t);
+            }
+        }
+        if(hits.isEmpty()) return false;
+        //nearest first along the path
+        for(int i = 0; i < hits.size(); i++){
+            for(int j = i + 1; j < hits.size(); j++){
+                if(times.get(j) < times.get(i)){
+                    Entity te = hits.get(i);
+                    hits.set(i, hits.get(j));
+                    hits.set(j, te);
+                    float tt = times.get(i);
+                    times.set(i, times.get(j));
+                    times.set(j, tt);
+                }
+            }
+        }
+        for(Entity e : hits){
+            if(!e.alive) continue;
+            p.hitIds.add(e.id);
+            float angle = (float)Math.toDegrees(Math.atan2(p.vy, p.vx));
+            if(e.team == p.team){
+                healEntity(e, bullet.healPercent / 100f * e.maxHp, p.source);
+                if(p.pierceLeft == 0) return true;
+                if(p.pierceLeft > 0) p.pierceLeft--;
+            }else if(shieldArcBlocks(e, p)){
+                //the tecta arc absorbs (and reflects) the shot
+                e.arcShield -= p.damage;
+                if(e.arcShield <= 0f){
+                    e.arcShield = 0f;
+                    e.arcCooldown = e.stats.shieldArcCooldown;
+                }
+                fx(FxEvent.hit, p.source, p.x, p.y, p.x, p.y, angle, null, 0f);
+                reflectProjectile(p, e);
+                return true;
+            }else{
+                float dmg = p.damage;
+                dealDamage(e, dmg, p.source, bullet.armorMult, bullet.buildingMult);
+                applyStatus(e, bullet.status, bullet.statusDuration);
+                knockback(e, angle, bullet.knockback);
+                if(bullet.splash <= 0f && bullet.lightning <= 0){
+                    fx(FxEvent.hit, p.source, e.x, e.y, e.x, e.y, angle, null, 0f);
+                }
+                if(bullet.splash > 0f || bullet.lightning > 0){
+                    explode(p.source, bullet, p.x, p.y, p.damageMult);
+                }
+                if(bullet.fragOnHit) fragment(p);
+                if(p.pierceLeft == 0){
+                    if(!bullet.fragOnHit) fragment(p);
+                    return true;
+                }
+                if(p.pierceLeft > 0){
+                    p.pierceLeft--;
+                    if(bullet.pierceDamageFactor > 0f){
+                        p.damage = Math.max(0f, p.damage - e.maxHp * bullet.pierceDamageFactor);
+                        if(p.damage <= 0f) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether the tecta shield arc faces this projectile and still has charge. */
+    private boolean shieldArcBlocks(Entity e, Projectile p){
+        if(e.stats == null || e.stats.shieldArcMax <= 0f || e.arcShield <= 0f) return false;
+        if(Math.hypot(p.x - e.x, p.y - e.y) > e.stats.shieldArcRadius + e.radius) return false;
+        float toShot = angleDeg(e.x, e.y, p.x, p.y);
+        float diff = Math.abs(((toShot - e.facing + 540f) % 360f) - 180f);
+        return diff <= e.stats.shieldArcAngle / 2f;
+    }
+
+    /** Reflected shot: same bullet, reversed, now owned by the arc's team. */
+    private void reflectProjectile(Projectile p, Entity owner){
+        Projectile reflected = new Projectile();
+        reflected.id = nextId++;
+        reflected.source = owner;
+        reflected.team = owner.team;
+        reflected.kind = owner.kind;
+        reflected.unit = owner.unit;
+        reflected.bullet = p.bullet;
+        reflected.x = reflected.sx = p.x;
+        reflected.y = reflected.sy = p.y;
+        reflected.vx = -p.vx;
+        reflected.vy = -p.vy;
+        reflected.speed = p.speed;
+        reflected.damage = p.damage;
+        reflected.damageMult = p.damageMult;
+        reflected.hp = p.hp;
+        reflected.pierceLeft = p.pierceLeft;
+        reflected.life = Math.max(0.2f, p.life);
+        reflected.total = reflected.life;
+        pendingProjectiles.add(reflected);
+    }
+
+    /** Applies one hit with the real flat armor: max(damage x 0.1, damage - armor x multiplier). */
     public float dealDamage(Entity target, float raw, Entity source){
-        if(over || !target.alive) return 0f;
+        return dealDamage(target, raw, source, 1f, 1f);
+    }
+
+    public float dealDamage(Entity target, float raw, Entity source, float armorMult, float buildingMult){
+        if(over || !target.alive || raw <= 0f) return 0f;
         if(target instanceof Structure s && s.isCore && !coreVulnerable(s.team)) return 0f;
-        float dmg = raw * 100f / (100f + Math.max(0f, target.armor));
-        if(target.shield > 0f){
+        if(target instanceof Champion victim) victim.recallTime = 0f;
+        float scaled = target instanceof Structure ? raw * buildingMult : raw;
+        float dmg = Math.max(scaled * 0.1f, scaled - target.armor * armorMult);
+        return applyDamage(target, dmg, source);
+    }
+
+    /** Damage over time from status effects, which ignores armor like the real game. */
+    private float dealTrueDamage(Entity target, float raw, Entity source){
+        if(over || !target.alive || raw <= 0f) return 0f;
+        return applyDamage(target, raw, source);
+    }
+
+    private float applyDamage(Entity target, float dmg, Entity source){
+        if(dmg > 0f) target.lastDamageTime = time;
+        if(target.fieldShield > 0f){
+            float absorbed = Math.min(target.fieldShield, dmg);
+            target.fieldShield -= absorbed;
+            dmg -= absorbed;
+        }
+        if(dmg > 0f && target.shield > 0f){
             float absorbed = Math.min(target.shield, dmg);
             target.shield -= absorbed;
             dmg -= absorbed;
@@ -1040,10 +1969,12 @@ public final class MobaMatch{
             }
         }
         if(dmg > 0f){
+            if(source instanceof Champion && target instanceof Champion && metrics.firstFight < 0) metrics.firstFight = time;
             target.hp -= dmg;
-            target.lastDamageTime = time;
         }
         if(source instanceof Champion sc){
+            if(target instanceof Champion) sc.bot.championDamage += Math.min(dmg, target.hp + dmg);
+            if(target instanceof Camp || target instanceof Monster) sc.bot.jungleDamage += Math.min(dmg, target.hp + dmg);
             if(target instanceof Champion victim) victim.damageBy.put(sc.id, time);
             if(target instanceof Camp camp && !camp.aggro){
                 //the whole pack reacts when one of its creeps is attacked
@@ -1057,12 +1988,19 @@ public final class MobaMatch{
 
     private void kill(Entity dead, Entity source){
         if(!dead.alive) return;
+        metrics.death(dead, time);
         dead.alive = false;
         dead.hp = 0f;
         dead.shield = 0f;
         dead.shieldTime = 0f;
+        dead.fieldShield = 0f;
+        for(int i = 0; i < dead.statusTime.length; i++) dead.statusTime[i] = 0f;
+        fx(FxEvent.death, dead, dead.x, dead.y, dead.x, dead.y, dead.facing, null, dead.radius);
 
         if(dead instanceof Champion victim){
+            victim.control.stop();
+            victim.recallTime = 0f;
+            victim.regenTime = 0f;
             victim.deaths++;
             victim.respawnTimer = respawnTime(victim.level);
             victim.retreating = false;
@@ -1106,10 +2044,10 @@ public final class MobaMatch{
                 return;
             }
             if(s.isInhibitor){
-                recomputeInhibitors();
                 event("Inibidor " + teamName(s.team) + " (" + MobaMap.laneNames[(int)s.lane] + ") destruido");
             }else{
                 event("Torre " + teamName(s.team) + " (" + MobaMap.laneNames[(int)s.lane] + ") destruida");
+                if(coreVulnerable(s.team)) event("Núcleo " + teamName(s.team) + " vulnerável");
             }
             Champion killer = source instanceof Champion kc && kc.team != s.team ? kc : nearestChampion(1 - s.team, s.x, s.y, 12f);
             if(killer != null){
@@ -1140,6 +2078,7 @@ public final class MobaMatch{
                 int team = Math.max(0, Math.min(1, killer.team));
                 captured[team].add(new Capture(monster.def, monster.spotIndex, monster.x, monster.y));
                 monster.capturedBy = team;
+                killer.bot.captures++;
                 event("Monstro " + monster.def.unit + " dominado por " + killer.name + " (" + teamName(team) + ")");
             }
             monster.aggro = false;
@@ -1162,10 +2101,12 @@ public final class MobaMatch{
             c.xp -= xpToNext(c.level);
             c.level++;
             c.skillPoints++;
-            c.maxHp += 85f;
-            c.hp = Math.min(c.maxHp, c.hp + 85f);
-            c.damage += 7f;
-            c.armor += 4.5f;
+            //growth rescaled to the real sheet: +7% of base health, +2% damage, +0.3 flat armor
+            float gain = c.baseMaxHp * 0.07f;
+            c.maxHp += gain;
+            c.hp = Math.min(c.maxHp, c.hp + gain);
+            c.damageMult += 0.02f;
+            c.armor += 0.3f;
         }
         if(c.level >= maxLevel) c.xp = 0;
     }
@@ -1196,15 +2137,16 @@ public final class MobaMatch{
         if(!c.alive || slot < 0 || slot >= abilitySlots) return false;
         int r = c.abilityRank[slot];
         if(r <= 0 || c.abilityCd[slot] > 0f) return false;
+        c.recallTime = 0f;
         switch(slot){
             case 0 -> {
                 Entity t = target != null && hostile(c, target) && targetable(target) ? target : pickChampionTarget(c);
                 if(t == null || dist(c, t) > c.range + 1.5f) return false;
-                dealDamage(t, 70f + 35f * r + 0.6f * c.damage, c);
+                dealDamage(t, (840f + 420f * r) * c.damageMult, c);
                 c.abilityCd[0] = 6f - 0.3f * r;
             }
             case 1 -> {
-                c.shield = Math.max(c.shield, 60f + 35f * r);
+                c.shield = Math.max(c.shield, 720f + 420f * r);
                 c.shieldTime = 3f;
                 c.speedBuff = 0.45f;
                 c.speedBuffTime = 2.5f;
@@ -1212,7 +2154,7 @@ public final class MobaMatch{
             }
             case 2 -> {
                 if(c.role == Role.suporte){
-                    float heal = 90f + 55f * r;
+                    float heal = 1080f + 660f * r;
                     heal(c, heal);
                     Champion ally = null;
                     float worst = 1f;
@@ -1227,13 +2169,13 @@ public final class MobaMatch{
                     }
                     if(ally != null) heal(ally, heal);
                 }else{
-                    c.shield = Math.max(c.shield, 100f + 60f * r);
+                    c.shield = Math.max(c.shield, 1200f + 720f * r);
                     c.shieldTime = 4f;
                 }
                 c.abilityCd[2] = 16f - 0.5f * r;
             }
             case 3 -> {
-                float dmg = 170f + 110f * r + 0.5f * c.damage;
+                float dmg = (2040f + 1320f * r) * c.damageMult;
                 List<Entity> hit = new ArrayList<>();
                 for(Entity e : entities){
                     if(!hostile(c, e) || !targetable(e)) continue;
@@ -1266,9 +2208,76 @@ public final class MobaMatch{
         c.items.add(it);
         c.maxHp += it.hp;
         c.hp += it.hp;
-        c.damage += it.damage;
+        c.damageMult += it.damage / 100f;
         c.armor += it.armor;
         c.attackSpeedMult += it.attackSpeed;
+        return true;
+    }
+
+    /** Starts the recall channel; damage, movement, attacking or casting interrupt it. */
+    public boolean startRecall(Champion c){
+        if(!c.alive || c.recallTime > 0f || atFountain(c)) return false;
+        c.recallTime = recallChannel;
+        c.aiming = false;
+        c.control.stop();
+        return true;
+    }
+
+    private void finishRecall(Champion c){
+        float[] f = MobaMap.fountainSlot(c.team, c.slot);
+        for(int k = 0; k < 5; k++){
+            float[] slot = MobaMap.fountainSlot(c.team, c.slot + k);
+            if(!blocked(c, slot[0], slot[1])){
+                f = slot;
+                break;
+            }
+        }
+        c.x = f[0];
+        c.y = f[1];
+        c.p = c.team == 0 ? baseClearance : map.lane((int)c.lane).length - baseClearance;
+        c.lateral = c.preferredLateral = MobaBot.shoulder(c);
+        c.retreating = false;
+        c.bot.rotating = false;
+        c.aiming = false;
+        c.control.stop();
+    }
+
+    /** Regen battle control: heals a quarter of max health over a few seconds. */
+    public boolean useRegen(Champion c){
+        if(!c.alive || c.regenCd > 0f || c.hp >= c.maxHp) return false;
+        c.regenTime = regenDuration;
+        c.regenCd = regenCooldown;
+        return true;
+    }
+
+    /**
+     * Battle spell: a short dash towards (dx, dy) — the joystick direction, or the enemy core
+     * when the vector is zero. Walls and bodies stop the dash early instead of cancelling it.
+     */
+    public boolean useSpell(Champion c, float dx, float dy){
+        if(!c.alive || c.spellCd > 0f) return false;
+        if(!Float.isFinite(dx) || !Float.isFinite(dy)) return false;
+        float len = (float)Math.hypot(dx, dy);
+        if(len < 0.1f){
+            float[] core = MobaMap.corePos(1 - c.team);
+            dx = core[0] - c.x;
+            dy = core[1] - c.y;
+            len = (float)Math.hypot(dx, dy);
+            if(len < 0.1f) return false;
+        }
+        dx /= len;
+        dy /= len;
+        c.recallTime = 0f;
+        float moved = 0f;
+        while(moved < spellDash){
+            float step = Math.min(0.25f, spellDash - moved);
+            float nx = c.x + dx * step, ny = c.y + dy * step;
+            if(blocked(c, nx, ny)) break;
+            c.x = nx;
+            c.y = ny;
+            moved += step;
+        }
+        c.spellCd = spellCooldown;
         return true;
     }
 
@@ -1286,9 +2295,10 @@ public final class MobaMatch{
                 ItemDef it = items[i];
                 if(c.gold < it.cost) continue;
                 //value per gold, with a small role bias
-                float value = (it.hp * 0.5f + it.damage * 6f + it.armor * 5f + it.attackSpeed * 700f) / it.cost;
-                if(c.role == Role.tanque || c.role == Role.suporte) value += it.hp * 0.0004f + it.armor * 0.004f;
+                float value = (it.hp / 100f + it.damage * 1.5f + it.armor * 8f + it.attackSpeed * 200f) / it.cost;
+                if(c.role == Role.tanque || c.role == Role.suporte) value += it.hp * 0.000004f + it.armor * 0.004f;
                 if(c.role == Role.atirador || c.role == Role.mago) value += it.damage * 0.002f + it.attackSpeed * 0.2f;
+                if(c.role == Role.lutador && c.items.size() % 2 == 0) value += it.hp * 0.00001f;
                 if(value > bestScore){
                     bestScore = value;
                     best = i;
@@ -1306,16 +2316,15 @@ public final class MobaMatch{
             Entity e = entities.get(i);
             if(!hostile(c, e) || !targetable(e)) continue;
             //jungle monsters are only hunted on purpose (the jungler), never picked as a lane target
-            if(e instanceof Monster) continue;
+            if(e instanceof Monster || e instanceof Camp) continue;
             float d = dist(c, e);
             //engage from the champion's real weapon range (the old 7-tile cap predates MobaRanges)
-            if(d > c.range + e.radius + 2f) continue;
+            if(d > c.range + e.radius + 0.25f) continue;
             float score = d;
             if(e instanceof Champion) score -= 2.5f;
             else if(e instanceof Minion) score -= 0.5f;
             else if(e instanceof Reinforcement) score -= 0.8f;
             else if(e instanceof Structure) score += 1.5f;
-            else if(e instanceof Camp) score += 6f;
             if(score < bestScore){
                 bestScore = score;
                 best = e;
@@ -1325,7 +2334,6 @@ public final class MobaMatch{
     }
 
     private void thinkChampion(Champion c, float dt){
-        c.cooldown = Math.max(0f, c.cooldown - dt);
         if(c.avoidTime > 0f) c.avoidTime = Math.max(0f, c.avoidTime - dt);
         for(int i = 0; i < abilitySlots; i++) c.abilityCd[i] = Math.max(0f, c.abilityCd[i] - dt);
         if(c.speedBuffTime > 0f){
@@ -1335,6 +2343,16 @@ public final class MobaMatch{
         if(c.shieldTime > 0f){
             c.shieldTime -= dt;
             if(c.shieldTime <= 0f) c.shield = 0f;
+        }
+        c.regenCd = Math.max(0f, c.regenCd - dt);
+        c.spellCd = Math.max(0f, c.spellCd - dt);
+        if(c.alive && c.regenTime > 0f){
+            c.regenTime -= dt;
+            c.hp = Math.min(c.maxHp, c.hp + c.maxHp * regenFraction / regenDuration * dt);
+        }
+        if(c.alive && c.recallTime > 0f){
+            c.recallTime -= dt;
+            if(c.recallTime <= 0f) finishRecall(c);
         }
 
         if(!c.alive){
@@ -1354,8 +2372,9 @@ public final class MobaMatch{
                 c.x = f[0];
                 c.y = f[1];
                 c.p = c.team == 0 ? baseClearance : map.lane((int)c.lane).length - baseClearance;
-                c.lateral = c.preferredLateral = (c.slot - 2) * 0.5f;
+                c.lateral = c.preferredLateral = MobaBot.shoulder(c);
                 c.retreating = false;
+                c.bot.rotating = false;
                 c.aiming = false;
                 c.avoidDir = 0;
                 c.avoidTime = 0f;
@@ -1366,14 +2385,19 @@ public final class MobaMatch{
             }
             return;
         }
-        if(!botsEnabled) return;
+        if(!botsEnabled && !c.human) return;
 
         c.gold += goldPerSecond * dt;
         boolean fountain = atFountain(c);
         if(fountain){
+            c.bot.fountainSeconds += dt;
             c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.12f * dt);
         }else if(time - c.lastDamageTime > 6f){
             c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.012f * dt);
+        }
+        if(c.human){
+            c.control.update(this, c, dt);
+            return;
         }
         if(c.skillPoints > 0) autoSpend(c);
         if(fountain) shop(c);
@@ -1381,13 +2405,22 @@ public final class MobaMatch{
         if(c.retreating){
             c.aiming = false;
             if(fountain){
-                if(c.hp >= c.maxHp * 0.85f && !canBuySomething(c)) leaveFountain(c);
+                if(c.hp >= c.maxHp * 0.85f && !canBuySomething(c)){
+                    if(c.role == Role.suporte && c.bot.rotation(this, c, true) != null) c.retreating = false;
+                    else leaveFountain(c);
+                }
             }else{
                 moveToBase(c, dt);
             }
             return;
         }
-        if(c.hp < c.maxHp * 0.22f){
+        boolean towerRisk = c.hp < c.maxHp * 0.55f && c.bot.exposed(this, c);
+        if(c.hp < c.maxHp * 0.22f || towerRisk){
+            c.bot.retreats++;
+            c.bot.homeDelay = 0f;
+            c.bot.rotating = false;
+            if(towerRisk) c.bot.towerRetreats++;
+            c.bot.focus(null);
             c.retreating = true;
             c.aiming = false;
             c.campTarget = null;
@@ -1399,7 +2432,25 @@ public final class MobaMatch{
             return;
         }
 
-        Entity target = pickChampionTarget(c);
+        if(c.role == Role.suporte){
+            Entity prey = c.bot.rotation(this, c, fountain);
+            if(prey != null){
+                thinkHunt(c, prey, dt);
+                return;
+            }
+            if(c.bot.rotating){
+                c.bot.rotating = false;
+                c.bot.homeDelay = 0f;
+                c.retreating = true;
+                c.bot.focus(null);
+                return;
+            }
+        }
+        if(fountain) leaveFountain(c);
+        Entity target = c.bot.priority(this, c, dt);
+        if(target == null) target = c.bot.assistHunt(this, c);
+        if(target == null) target = pickChampionTarget(c);
+        c.bot.focus(target);
         float d = target == null ? Float.MAX_VALUE : edgeDist(c, target);
         useAbilities(c, target, target == null ? Float.MAX_VALUE : dist(c, target));
         if(target != null){
@@ -1409,9 +2460,12 @@ public final class MobaMatch{
         }else{
             c.aiming = false;
         }
-        if(target != null && d <= c.range + 0.25f){
+        if(target != null && d <= c.engageRange + 0.25f){
             attack(c, target);
         }else{
+            //walk into range of the shortest main weapon (arkyid sap, toxopid shotgun);
+            //longer weapons already fire from farther away through attack()
+            if(target != null) attack(c, target);
             advance(c, dt);
         }
     }
@@ -1441,6 +2495,7 @@ public final class MobaMatch{
         c.campTarget = null;
         c.monsterTarget = null;
         if(!c.jungling){
+            c.lane = MobaBot.objectiveLane(this, c.team, compositionLane[c.slot]);
             float L = map.lane((int)c.lane).length;
             c.lateral = c.preferredLateral;
             c.p = freeLaneProgress(c, (int)c.lane, c.team == 0 ? baseClearance : L - baseClearance, c.team == 0 ? 1 : -1, c.lateral);
@@ -1449,10 +2504,22 @@ public final class MobaMatch{
     }
 
     private void moveToBase(Champion c, float dt){
+        if(c.bot.readyAtBase(c, dt)){
+            leaveFountain(c);
+            return;
+        }
         float[] f = MobaMap.fountainSlot(c.team, c.slot);
+        // Approach the fountain around the core instead of pushing into its centre.
+        float x = c.team == 0 ? c.x : MobaMap.size - c.x;
+        float y = c.team == 0 ? c.y : MobaMap.size - c.y;
+        if(x >= 11f && y >= 11f && x < 26f && y < 26f){
+            float wx = x > y ? 18f : 8f, wy = x > y ? 8f : 18f;
+            f[0] = c.team == 0 ? wx : MobaMap.size - wx;
+            f[1] = c.team == 0 ? wy : MobaMap.size - wy;
+        }
         float dx = f[0] - c.x, dy = f[1] - c.y;
         float d = (float)Math.hypot(dx, dy);
-        float step = c.speed * 1.3f * dt;
+        float step = c.effSpeed() * 1.3f * dt;
         if(d <= step + 0.2f){
             c.x = f[0];
             c.y = f[1];
@@ -1479,7 +2546,7 @@ public final class MobaMatch{
 
     private void advance(Champion c, float dt){
         int dir = c.team == 0 ? 1 : -1;
-        float step = c.speed * (1f + c.speedBuff) * dt;
+        float step = c.effSpeed() * (1f + c.speedBuff) * dt;
         float np = c.p + dir * step;
         float limit = blockerLimit(c, c.team, (int)c.lane, c.p, dir);
         np = dir > 0 ? Math.max(c.p, Math.min(np, limit)) : Math.min(c.p, Math.max(np, limit));
@@ -1498,20 +2565,13 @@ public final class MobaMatch{
         return false;
     }
 
-    private Camp nextCamp(Champion c){
-        int[] order = c.team == 0 ? new int[]{0, 1, 2, 3} : new int[]{2, 3, 0, 1};
-        for(int idx : order){
-            for(Camp camp : camps) if(camp.spotIndex == idx && camp.alive) return camp;
-        }
-        return null;
-    }
-
     private Monster nextMonster(Champion c){
         Monster best = null;
         float bestD = Float.MAX_VALUE;
         for(Monster monster : monsters){
             if(!monster.alive) continue;
-            float d = dist(c, monster);
+            // Prefer an already wounded objective over a slightly closer fresh one.
+            float d = dist(c, monster) - 30f * (1f - monster.hp / monster.maxHp);
             if(d < bestD){
                 bestD = d;
                 best = monster;
@@ -1525,10 +2585,11 @@ public final class MobaMatch{
         if(c.monsterTarget != null && !c.monsterTarget.alive) c.monsterTarget = null;
         if(c.monsterTarget == null && c.campTarget == null){
             //a T5 monster hands the team a lane reinforcement: hunt one once strong enough, else clear camps
-            if(anyMonsterAlive() && (c.level >= 9 || !anyCampAlive())){
+            c.campTarget = c.bot.camp(this, c);
+            if(anyMonsterAlive() && (c.level >= 9 || c.campTarget == null)){
+                c.campTarget = null;
                 c.monsterTarget = nextMonster(c);
-            }else{
-                c.campTarget = nextCamp(c);
+                c.bot.hunts++;
             }
         }
         if(c.monsterTarget != null){
@@ -1550,12 +2611,14 @@ public final class MobaMatch{
 
     /** Walks to a neutral prey (a jungle camp or a monster), fights nearby champions and attacks it. */
     private void thinkHunt(Champion c, Entity prey, float dt){
-        Entity target = pickChampionTarget(c);
+        Entity target = c.bot.priority(this, c, dt);
+        if(target != null && edgeDist(c, target) > c.range + 0.25f) target = null;
+        c.bot.focus(target == null ? prey : target);
         float d = dist(c, prey);
         if(c.hp < c.maxHp * 0.85f){
             //keep the shields up while fighting the prey
             castAbility(c, 2, null);
-            castAbility(c, 1, null);
+            if(c.shield <= 0f) castAbility(c, 1, null);
         }
         if(target != null){
             c.aiming = true;
@@ -1571,8 +2634,8 @@ public final class MobaMatch{
             c.aimX = prey.x;
             c.aimY = prey.y;
         }
-        if(d - prey.radius > c.range * 0.9f){
-            float step = c.speed * (1f + c.speedBuff) * dt;
+        if(d > Math.min(c.engageRange * 0.9f + prey.radius, c.engageRange + 1.4f)){
+            float step = c.effSpeed() * (1f + c.speedBuff) * dt;
             if(d > 0.0001f){
                 freeMove(c, (prey.x - c.x) / d * step, (prey.y - c.y) / d * step);
             }
@@ -1583,12 +2646,14 @@ public final class MobaMatch{
     }
 
     private void thinkMinion(Minion m, float dt){
-        m.cooldown = Math.max(0f, m.cooldown - dt);
+        if(MobaSiege.advance(this, m, (int)m.lane, dt)) return;
         Entity target = null;
         float best = Float.MAX_VALUE;
-        for(int i = 0; i < minions.size(); i++){
-            Minion o = minions.get(i);
-            if(!o.alive || o.team == m.team || o.lane != m.lane) continue;
+        List<Minion> enemies = laneIndex.enemies(m.team, (int)m.lane);
+        for(int i = 0; i < enemies.size(); i++){
+            Minion o = enemies.get(i);
+            if(!o.alive) continue;
+            if(Math.abs(m.x - o.x) > m.range + o.radius || Math.abs(m.y - o.y) > m.range + o.radius) continue;
             float d = dist(m, o);
             if(d <= m.range + o.radius && d < best){
                 best = d;
@@ -1637,7 +2702,7 @@ public final class MobaMatch{
             //marching closes the file back to the lane centre so it can pass structures
             m.preferredLateral = 0f;
         }
-        if(target != null && edgeDist(m, target) <= m.range + 0.25f){
+        if(target != null && edgeDist(m, target) <= m.engageRange + 0.25f){
             attack(m, target);
             float delta = m.preferredLateral - m.lateral;
             if(Math.abs(delta) > 0.05f){
@@ -1652,13 +2717,13 @@ public final class MobaMatch{
             return;
         }
         int dir = m.team == 0 ? 1 : -1;
-        float np = m.p + dir * m.speed * dt;
+        float np = m.p + dir * m.effSpeed() * dt;
         float limit = blockerLimit(m, m.team, (int)m.lane, m.p, dir);
         np = dir > 0 ? Math.max(m.p, Math.min(np, limit)) : Math.min(m.p, Math.max(np, limit));
         np = Math.max(0f, Math.min(map.lane((int)m.lane).length, np));
         if(np != m.p){
             laneMove(m, np, dt, true);
-        }else if(target instanceof Structure s && edgeDist(m, s) > m.range + 0.25f){
+        }else if(target instanceof Structure s && edgeDist(m, s) > m.engageRange + 0.25f){
             //held at the structure's limit on a detour line: close in on its line to get in range
             closeInOnStructure(m, s, dt);
         }
@@ -1681,13 +2746,11 @@ public final class MobaMatch{
     }
 
     private void thinkTower(Structure s, float dt){
-        s.cooldown = Math.max(0f, s.cooldown - dt);
-        if(s.cooldown > 0f) return;
         Entity target = null;
         float best = Float.MAX_VALUE;
         for(int i = 0; i < minions.size(); i++){
             Minion m = minions.get(i);
-            if(!m.alive || m.team == s.team || m.lane != s.lane) continue;
+            if(!m.alive || m.team == s.team || (!m.flanking && m.lane != s.lane)) continue;
             float d = dist(s, m);
             if(d <= s.range && d < best){
                 best = d;
@@ -1731,11 +2794,9 @@ public final class MobaMatch{
                 camp.alive = true;
                 camp.hp = camp.maxHp;
                 camp.aggro = false;
-                camp.cooldown = 0f;
             }
             return;
         }
-        camp.cooldown = Math.max(0f, camp.cooldown - dt);
         if(!camp.aggro){
             if(camp.hp < camp.maxHp) camp.hp = Math.min(camp.maxHp, camp.hp + camp.maxHp * 0.05f * dt);
             return;
@@ -1777,12 +2838,14 @@ public final class MobaMatch{
 
     /** A captured T5 monster walking down its lane: fights lane units, champions and structures. */
     private void thinkReinforcement(Reinforcement r, float dt){
-        r.cooldown = Math.max(0f, r.cooldown - dt);
+        int lane = (int)r.lane;
+        if(MobaSiege.advance(this, r, lane, dt)) return;
         Entity target = null;
         float best = Float.MAX_VALUE;
-        for(int i = 0; i < minions.size(); i++){
-            Minion o = minions.get(i);
-            if(!o.alive || o.team == r.team || o.lane != r.lane) continue;
+        List<Minion> enemies = laneIndex.enemies(r.team, lane);
+        for(int i = 0; i < enemies.size(); i++){
+            Minion o = enemies.get(i);
+            if(!o.alive) continue;
             float d = dist(r, o);
             if(d <= r.range + o.radius && d < best){
                 best = d;
@@ -1802,7 +2865,7 @@ public final class MobaMatch{
             Champion c = champions.get(i);
             if(!c.alive || c.team == r.team) continue;
             float d = dist(r, c);
-            if(d <= 6.5f && d - 1.0f < best){
+            if(d <= r.range + c.radius && d - 1.0f < best){
                 best = d - 1.0f;
                 target = c;
             }
@@ -1827,18 +2890,18 @@ public final class MobaMatch{
         }else{
             r.aiming = false;
         }
-        if(target != null && edgeDist(r, target) <= r.range + 0.25f){
+        if(target != null && edgeDist(r, target) <= r.engageRange + 0.25f){
             attack(r, target);
             return;
         }
         int dir = r.team == 0 ? 1 : -1;
-        float np = r.p + dir * r.speed * dt;
-        float limit = blockerLimit(r, r.team, r.lane, r.p, dir);
+        float np = r.p + dir * r.effSpeed() * dt;
+        float limit = blockerLimit(r, r.team, lane, r.p, dir);
         np = dir > 0 ? Math.max(r.p, Math.min(np, limit)) : Math.min(r.p, Math.max(np, limit));
-        np = Math.max(0f, Math.min(map.lane(r.lane).length, np));
+        np = Math.max(0f, Math.min(map.lane(lane).length, np));
         if(np != r.p){
             laneMove(r, np, dt, true);
-        }else if(target instanceof Structure s && edgeDist(r, s) > r.range + 0.25f){
+        }else if(target instanceof Structure s && edgeDist(r, s) > r.engageRange + 0.25f){
             closeInOnStructure(r, s, dt);
         }
     }
@@ -1850,13 +2913,11 @@ public final class MobaMatch{
                 monster.alive = true;
                 monster.hp = monster.maxHp;
                 monster.aggro = false;
-                monster.cooldown = 0f;
                 monster.capturedBy = -1;
                 monster.lastDamageTime = -999f;
             }
             return;
         }
-        monster.cooldown = Math.max(0f, monster.cooldown - dt);
         if(!monster.aggro){
             if(monster.hp < monster.maxHp) monster.hp = Math.min(monster.maxHp, monster.hp + monster.maxHp * 0.05f * dt);
             return;
@@ -1883,6 +2944,7 @@ public final class MobaMatch{
                 }
             }
             if(!near && time - monster.lastDamageTime > 4f){
+                for(Champion c : champions) if(c.monsterTarget == monster) c.bot.resets++;
                 monster.aggro = false;
                 monster.hp = monster.maxHp;
             }

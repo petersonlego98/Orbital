@@ -1,4 +1,4 @@
-import {founderAccount, verifyFounderTest, founderProduct as product} from '../_shared/founder.mjs';
+import {founderAccount, FounderAccountMismatch, InvalidFounderReceipt, verifyFounderTest, founderProduct as product} from '../_shared/founder.mjs';
 
 const reply = (status, data = {}) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 
@@ -28,12 +28,15 @@ export async function handleFounder(req, {authenticate, testers, publisher, data
         if(token === undefined){
             const {data, error} = await db.rpc('has_founder_test', {owner_id: subject});
             // A stored grant alone is not proof that the Play account still owns the item.
-            if(error || data !== false) return reply(409);
+            if(error || typeof data !== 'boolean') return reply(503);
+            if(data) return reply(409);
             return reply(200, {product, account, owned: false});
         }
         const owned = await verifyFounderTest({subject, product, token, accessToken, db});
         return reply(200, {product, account, owned});
-    }catch{
+    }catch(error){
+        if(error instanceof FounderAccountMismatch) return reply(409, {code: 'ACCOUNT_MISMATCH'});
+        if(error instanceof InvalidFounderReceipt) return reply(422);
         return reply(503);
     }
 }

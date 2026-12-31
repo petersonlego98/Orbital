@@ -21,8 +21,6 @@ public class Binding{
     pickupCargo = KeyBind.add("pickupCargo", KeyCode.leftBracket),
     dropCargo = KeyBind.add("dropCargo", KeyCode.rightBracket),
 
-    clearBuilding = KeyBind.add("clear_building", KeyCode.q),
-    pauseBuilding = KeyBind.add("pause_building", KeyCode.e),
     rotate = KeyBind.add("rotate", new Axis(KeyCode.scroll)),
     rotatePlaced = KeyBind.add("rotateplaced", KeyCode.r),
     diagonalPlacement = KeyBind.add("diagonal_placement", KeyCode.controlLeft),

@@ -26,6 +26,11 @@ public record EventRecord(long seq, long tick, int playerId, int typeId, byte[] 
         return payload.clone();
     }
 
+    /** Internal raw payload without the defensive copy; callers must never mutate it. */
+    byte[] rawPayload(){
+        return payload;
+    }
+
     /** @return true when this event was produced by the server, not by a player. */
     public boolean fromServer(){
         return playerId == SERVER_SOURCE;

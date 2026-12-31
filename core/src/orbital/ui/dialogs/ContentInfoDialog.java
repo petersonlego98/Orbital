@@ -84,6 +84,7 @@ public class ContentInfoDialog extends BaseDialog{
             StatValues.drillGain = null;
             StatValues.statGain = null;
             StatValues.statScale = null;
+            StatValues.statGainPercent = null;
             StatValues.drillScale = 1f;
             StatValues.bulletScale = 1f;
             StatValues.bulletNextScale = 1f;
@@ -184,12 +185,10 @@ public class ContentInfoDialog extends BaseDialog{
                             //"2" and "0" on narrow cards, so keep each label on one line
                             flatLabel(child);
                         }
-                        if(StatValues.statGain != null){
-                            float gain = StatValues.statGain.get(stat);
-                            if(Math.abs(gain) > 0f){
-                                reading.add((gain > 0f ? "+" : "") + Strings.autoFixed(gain, 2)).right().padLeft(6f)
-                                    .color(gain > 0f ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
-                            }
+                        String gainText = gainText(stat);
+                        if(!gainText.isEmpty()){
+                            reading.add(gainText).right().padLeft(6f)
+                                .color(gainText.startsWith("+") ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
                         }
                         inset.row();
                         inset.add(reading).left().colspan(Math.max(1, inset.getColumns())).row();
@@ -210,11 +209,11 @@ public class ContentInfoDialog extends BaseDialog{
                             if(cat == StatCat.crafting) inset.row();
                         }
                     }
-                    if(!inlineGain && StatValues.statGain != null){
-                        float gain = StatValues.statGain.get(stat);
-                        if(Math.abs(gain) > 0f){
-                            inset.add((gain > 0f ? "+" : "") + Strings.autoFixed(gain, 2)).right().padLeft(6f)
-                                .color(gain > 0f ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
+                    if(!inlineGain){
+                        String gain = gainText(stat);
+                        if(!gain.isEmpty()){
+                            inset.add(gain).right().padLeft(6f)
+                                .color(gain.startsWith("+") ? Color.valueOf("8dff9bff") : Color.valueOf("ff8d8dff"));
                         }
                     }
                 }).fillX().padLeft(10);
@@ -244,6 +243,22 @@ public class ContentInfoDialog extends BaseDialog{
 
         content.displayExtra(table);
         DesktopLayout.scaleLabels(table, DesktopLayout.scale());
+    }
+
+    /**
+     * @return the green reading for this stat's next level: a percentage when the evolution
+     * preview provides one, otherwise the absolute gain; empty when the stat does not change.
+     */
+    private static String gainText(Stat stat){
+        if(StatValues.statGainPercent != null){
+            float percent = StatValues.statGainPercent.get(stat);
+            if(Math.abs(percent) < 0.0001f) return "";
+            return (percent > 0f ? "+" : "") + Strings.autoFixed(percent, 1) + "%";
+        }
+        if(StatValues.statGain == null) return "";
+        float gain = StatValues.statGain.get(stat);
+        if(Math.abs(gain) <= 0f) return "";
+        return (gain > 0f ? "+" : "") + Strings.autoFixed(gain, 2);
     }
 
     /** Scales the first number in a displayed stat label by the block's level factor. */

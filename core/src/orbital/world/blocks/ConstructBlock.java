@@ -203,9 +203,6 @@ public class ConstructBlock extends Block{
         public void tapped(){
             //if the target is constructable, begin constructing
             if(current.isPlaceable() && player.isBuilder()){
-                if(control.input.buildWasAutoPaused && !control.input.isBuilding){
-                    control.input.isBuilding = true;
-                }
                 player.unit().addBuild(new BuildPlan(tile.x, tile.y, rotation, current, lastConfig), false);
             }
         }

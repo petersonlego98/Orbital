@@ -165,6 +165,26 @@ public class GameService{
             }
         });
 
+        //Battle Royale ranking: only kills credited to the player's own team count
+        Events.on(UnitBulletDestroyEvent.class, e -> {
+            if(orbital.game.BattleRoyaleMode.active() && e.unit != null && e.bullet != null
+                && e.unit.team != Vars.player.team()
+                && e.bullet.owner instanceof Teamc owner && owner.team() == Vars.player.team()){
+                SStat.battleRoyaleUnitsDestroyed.add();
+            }
+        });
+
+        //first sector explored on an atlas world completes that world's achievement
+        Events.on(WorldLoadEvent.class, e -> {
+            if(state.rules.sector == null) return;
+            for(int level = 1; level <= 100; level++){
+                if(orbital.content.ExpeditionAtlas.at(level) == state.rules.sector.planet){
+                    Achievement.forAtlasLevel(level).complete();
+                    break;
+                }
+            }
+        });
+
         Events.on(UnitDestroyEvent.class, e -> {
             if(campaign()){
                 if(e.unit.team != Vars.player.team()){

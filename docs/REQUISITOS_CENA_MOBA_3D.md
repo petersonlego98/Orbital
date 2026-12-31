@@ -1,5 +1,7 @@
 # Requisitos — cena 3D do modo MOBA (tema do jogo, formação, colisão, animação, tiros, torres e Núcleo)
 
+> Em PowerShell, defina `$env:ORBITAL_ADB_DEVICE` com o endereço e a porta do aparelho de teste.
+
 **Tipo:** levantamento de requisitos visuais e de formação
 **Status:** R1 a R6 **implementados e validados em testes em 23/12/2026**; decisões do Péterson registradas na §5 e o que foi feito (com divergências) na §7. Falta a validação visual no aparelho.
 **Data:** 22 de dezembro de 2026 (requisitos) / 23 de dezembro de 2026 (implementação)
@@ -195,7 +197,7 @@ Para as paredes, usar o sprite `stone-wall` do atlas (ou gerar `models/stone-wal
 
 - **Motor:** testes em `MobaMatchTest` para R2 (fila), R3 (colisao) e cobertura de R5 (tiro por unidade); `partidaCompletaComBotsTermina` (semente 42) continua passando; `MobaRuntimeTest` e `orbital.graphics.g3d.*` sem regressao.
 - **Render (partes puras):** helpers de orientacao/escala/offset de tiro testaveis sem OpenGL.
-- **Visual:** compilar `:android:assembleDebug`, instalar no aparelho `192.168.4.8:5556` (`adb -s 192.168.4.8:5556 install -r android/build/outputs/apk/debug/android-debug.apk`) — e no aparelho USB quando conectado, conforme `docs/ARTEFATOS_ANDROID.md` — abrir o modo MOBA e conferir R1 a R6 na tela.
+- **Visual:** compilar `:android:assembleDebug`, instalar no aparelho `$env:ORBITAL_ADB_DEVICE` (`adb -s $env:ORBITAL_ADB_DEVICE install -r android/build/outputs/apk/debug/android-debug.apk`) — e no aparelho USB quando conectado, conforme `docs/ARTEFATOS_ANDROID.md` — abrir o modo MOBA e conferir R1 a R6 na tela.
 - **Registro:** atualizar `docs/RELATORIO_MODO_MOBA.md` §6 a cada requisito concluido, dizendo o que foi feito e o que foi medido.
 
 ---
@@ -269,4 +271,4 @@ Respostas do Péterson: "1 sim, 2 core-fundation, 3 tinta, 4 bloqueio rigido poi
 - `MobaRuntimeTest`: 3 testes, 0 falhas.
 - `orbital.graphics.g3d.*` (demais): 25 testes, 0 falhas.
 - Suite completa (`:tests:test`): ver `docs/RELATORIO_MODO_MOBA.md` §4.
-- **Nao validado:** a cena na tela (os testes rodam sem contexto OpenGL). O APK debug foi compilado e instalado em `192.168.4.8:5556` para o Péterson conferir R1 a R6 visualmente.
+- **Nao validado:** a cena na tela (os testes rodam sem contexto OpenGL). O APK debug foi compilado e instalado em `$env:ORBITAL_ADB_DEVICE` para o Péterson conferir R1 a R6 visualmente.

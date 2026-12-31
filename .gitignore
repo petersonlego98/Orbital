@@ -26,6 +26,7 @@ ios/libs/
 /*/build-stability-p9/
 /*/build-stability-p9*/
 /*/build-founder-p10/
+/*/build-founder-main-check/
 /*/build-founder-play/
 /server/build/
 ios/libs/
@@ -225,4 +226,8 @@ __pycache__/
 /*/build-founder-auth/
 /*/build-founder-play-auth/
 /android/build-founder-play-203/
+/android/build-founder-play-204/
 /supabase/.temp/
+
+# Ferramentas locais de apoio (pylibs do SSH, scripts de deploy)
+/.tools/

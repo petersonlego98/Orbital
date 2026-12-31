@@ -30,8 +30,8 @@ modelo3d,core/assets/models/detail-rock.png,1,Orbital contributors,GPL-3.0-or-la
 modelo3d,core/assets/models/disperse.o3d,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
 modelo3d,core/assets/models/disperse.png,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
 modelo3d,core/assets/models/drone.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
-modelo3d,core/assets/models/flare-brood.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/flare-brood.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/flare-brood.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py),OK
+modelo3d,core/assets/models/flare-brood.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite da variante stellar-brood (tools/batalha_tripo.py),OK
 modelo3d,core/assets/models/floor-arkyic-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
 modelo3d,core/assets/models/floor-beryllic-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
 modelo3d,core/assets/models/floor-carbon-stone.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
@@ -62,7 +62,7 @@ modelo3d,core/assets/models/foreshadow.png,1,Anuken/Mindustry e colaboradores,GP
 modelo3d,core/assets/models/fx.png,1,Orbital contributors,GPL-3.0-or-later,"Textura procedural original de tools/texturas_batalha.py, sem fontes externas",OK
 modelo3d,core/assets/models/malign.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
 modelo3d,core/assets/models/malign.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
-modelo3d,core/assets/models/oct-brood.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/oct-brood.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py),OK
 modelo3d,core/assets/models/oct-brood.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
 modelo3d,core/assets/models/oct.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
 modelo3d,core/assets/models/oct.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
@@ -72,24 +72,24 @@ modelo3d,core/assets/models/portal.png,1,"Orbital (gerado com Tripo 3D, plano pa
 modelo3d,core/assets/models/rock-low.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
 modelo3d,core/assets/models/rock.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
 modelo3d,core/assets/models/ruin.o3d,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Malha gerada no Tripo 3D pelo desenvolvedor no plano pago (uso comercial e posse do conteudo gerado); reduzida por tools/tripo_para_sprite.py e convertida por tools/modelos_para_jogo.py,OK
-modelo3d,core/assets/models/scathe-preview.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/scathe-preview.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/scathe-preview.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/scathe-preview.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
 modelo3d,core/assets/models/segment.o3d,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
 modelo3d,core/assets/models/segment.png,1,Orbital; sprite de Anuken/Mindustry,GPL-3.0-or-later,"Extrusao 3D do sprite da unidade do jogo (out/torres3d, tools/modelos_para_jogo.py)",OK
 modelo3d,core/assets/models/shard.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
-modelo3d,core/assets/models/spectre.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/spectre.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/spectre.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/spectre.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
 modelo3d,core/assets/models/sphere.o3d,1,Orbital contributors,GPL-3.0-or-later,"Geometria procedural gerada por tools/modelos_para_jogo.py (Blender), sem fontes externas",OK
 modelo3d,core/assets/models/swarmer.o3d,1,Orbital (Tripo 3D) e Anuken/Mindustry (sprite),GPL-3.0-or-later,Malha gerada no Tripo 3D (plano pago) com textura trocada pelo sprite da unidade do jogo (GPL); tools/tripo_para_sprite.py e tools/modelos_para_jogo.py,OK
 modelo3d,core/assets/models/swarmer.png,1,Anuken/Mindustry e colaboradores,GPL-3.0-or-later,Sprite de unidade do jogo projetado como textura (tools/modelos_para_jogo.py),OK
-modelo3d,core/assets/models/toxopid-foot.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-foot.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-joint-base.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-joint-base.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-leg-base.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-leg-base.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-leg.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/toxopid-leg.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/toxopid-foot.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-foot.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-joint-base.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-joint-base.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-leg-base.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-leg-base.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-leg.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha extrudada do sprite (tools/arachnus.py),OK
+modelo3d,core/assets/models/toxopid-leg.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite (tools/arachnus.py),OK
 modelo3d,core/assets/models/unit-anthicus-leg-base.o3d,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Peca de unidade terrestre: sprite 2D extrudido por tools/unidades_terrestres_3d.py (pipeline de tools/sprites_para_3d.py + tools/modelos_para_jogo.py),OK
 modelo3d,core/assets/models/unit-anthicus-leg-base.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Textura da peca de unidade terrestre: o proprio sprite 2D com a borda estendida (tools/unidades_terrestres_3d.py),OK
 modelo3d,core/assets/models/unit-anthicus-leg.o3d,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Peca de unidade terrestre: sprite 2D extrudido por tools/unidades_terrestres_3d.py (pipeline de tools/sprites_para_3d.py + tools/modelos_para_jogo.py),OK
@@ -414,8 +414,8 @@ modelo3d,core/assets/models/unit3d-vela.o3d,1,"Orbital (gerado com Tripo 3D, pla
 modelo3d,core/assets/models/unit3d-vela.png,1,"Orbital (gerado com Tripo 3D, plano pago)",GPL-3.0-or-later,Textura da unidade melhorada: paleta dos sprites 2D restaurada por tools/melhorar_unidades_tripo.py sobre a textura do Tripo 3D,OK
 modelo3d,core/assets/models/units3d.json,1,Orbital,GPL-3.0-or-later,Catalogo das unidades terrestres 3D gerado por tools/gerar_catalogo_unidades.py a partir de core/src/orbital/content/UnitTypes.java,OK
 modelo3d,core/assets/models/voyage.png,1,Orbital; sprites de Anuken/Mindustry,GPL-3.0-or-later,Gerado por tools/modelos_viagem.py a partir da paleta e dos sprites de blocos e pisos do jogo,OK
-modelo3d,core/assets/models/zenith-brood.o3d,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
-modelo3d,core/assets/models/zenith-brood.png,1,-,REVISAR,Modelo sem regra em tools/asset_license_rules.json,REVISAR
+modelo3d,core/assets/models/zenith-brood.o3d,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py),OK
+modelo3d,core/assets/models/zenith-brood.png,1,"Orbital, Anuken/Mindustry e colaboradores",GPL-3.0-or-later,Textura do sprite da variante stellar-brood (tools/batalha_tripo.py),OK
 musica,core/assets/music/boss1.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 musica,core/assets/music/boss2.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
 musica,core/assets/music/broodmother.ogg,1,Orbital (gerada com Google Lyria 3),GPL-3.0-or-later,Faixa propria do Orbital gerada com Google Lyria 3 (Gemini); prompts em docs/LYRIA_LOOPS.md e docs/LYRIA_ALL_MUSIC_PROMPTS.md,OK
@@ -605,7 +605,7 @@ som,core/assets/sounds/shoot/shootForeshadow.ogg,1,Anuken/Mindustry,GPL-3.0-or-l
 som,core/assets/sounds/shoot/shootFuse.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/shoot/shootHorizon.wav,1,Orbital contributors,MIT,Original procedural synthesis in tools/generate_original_mit_sounds.py,OK
 som,core/assets/sounds/shoot/shootLancer.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
-som,core/assets/sounds/shoot/shootLaser.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
+som,core/assets/sounds/shoot/shootLaser.ogg,1,Jesus Lastra,GPL-3.0-or-later,Mindustry contributor (jalastram),OK
 som,core/assets/sounds/shoot/shootLocus.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/shoot/shootMalign.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/shoot/shootMeltdown.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
@@ -631,7 +631,7 @@ som,core/assets/sounds/shoot/shootScathe.ogg,1,Anuken/Mindustry,GPL-3.0-or-later
 som,core/assets/sounds/shoot/shootScatter.wav,1,Orbital contributors,MIT,Original procedural synthesis in tools/generate_original_mit_sounds.py,OK
 som,core/assets/sounds/shoot/shootScepter.wav,1,Orbital contributors,MIT,Original procedural synthesis in tools/generate_original_mit_sounds.py,OK
 som,core/assets/sounds/shoot/shootScepterSecondary.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
-som,core/assets/sounds/shoot/shootSegment.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
+som,core/assets/sounds/shoot/shootSegment.ogg,1,Jesus Lastra,GPL-3.0-or-later,Mindustry contributor (jalastram),OK
 som,core/assets/sounds/shoot/shootSmite.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/shoot/shootSpectre.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK
 som,core/assets/sounds/shoot/shootStell.ogg,1,Anuken/Mindustry,GPL-3.0-or-later,Mindustry/Orbital (Anuken e colaboradores),OK

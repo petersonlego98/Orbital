@@ -1703,6 +1703,7 @@ public class UnitType extends UnlockableContent implements Senseable{
         if(engines.size > 0) drawEngines(unit);
         Draw.z(z);
         if(drawBody) drawBody(unit);
+        if(drawBody && !isPayload) orbital.graphics.FounderLivery.paint(unit);
         if(drawCell && !(unit instanceof Crawlc)) drawCell(unit);
         Draw.scl(scl); //TODO this is a hack for neoplasm turrets
         drawWeapons(unit);

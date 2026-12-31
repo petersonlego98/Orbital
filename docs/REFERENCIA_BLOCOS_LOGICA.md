@@ -4,7 +4,7 @@ Este documento descreve **todo o sistema de lógica** do Orbital: os blocos que 
 ser construídos (processadores, memórias, displays, etc.) e os **blocos de instrução**
 usados dentro deles, com sintaxe, parâmetros e função.
 
-> **Escopo:** lógica de jogo (herdada do Mindustry e mantida no fork). Não cobre
+> **Escopo:** lógica de jogo. Não cobre
 > detalhes internos de renderização, rede ou serialização além do necessário.
 >
 > **Fontes principais:**

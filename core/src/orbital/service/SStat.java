@@ -8,6 +8,8 @@ public enum SStat{
     pvpsWon,
     /** Wins in real online matches (PvP or 8-human Battle Royale), not local showcase games. */
     onlineWins,
+    /** Enemy units the player destroyed in Battle Royale matches; shown on its Play Games ranking. */
+    battleRoyaleUnitsDestroyed,
     timesLaunched,
     blocksDestroyed,
     itemsLaunched,

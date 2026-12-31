@@ -39,6 +39,7 @@ final class FounderArt extends Element{
         Fill.poly(sx + 3*u, cy, 4, 2*u);
         Fill.poly(badge, cy, 4, 3*u);
         Lines.stroke(stroke);
+        orbital.graphics.FounderLivery.insignia(x + 54*u, y + 7*u, 4f*u);
         Draw.reset();
     }
 }

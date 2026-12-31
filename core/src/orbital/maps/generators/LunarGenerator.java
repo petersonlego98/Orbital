@@ -12,14 +12,39 @@ public class LunarGenerator extends QuatiaPlanetGenerator{
 
     @Override public void generate(Tiles tiles, Sector sector, WorldParams params){
         new QuatiaSectorGenerator(8001 + sector.id, sector).generate(tiles, params);
+        paintLunar(tiles, sector);
+    }
+
+    /** Same floors, liquids and signature ores as a landing, without placing a core: for the space scan. */
+    public void generateResources(Tiles tiles, Sector sector, WorldParams params){
+        new QuatiaSectorGenerator(8001 + sector.id, sector).generateResources(tiles, params);
+        paintLunar(tiles, sector);
+    }
+
+    private void paintLunar(Tiles tiles, Sector sector){
         Rand rng = new Rand(4800 + sector.id);
         for(Tile tile : tiles){
             if(tile.build != null) continue;
             Block ore = tile.overlay();
             boolean frost = tile.floor().isLiquid;
+            //cryofluid pools in the deepest frost, away from the landing clearing
+            float n = arc.util.noise.Simplex.noise2d(4800 + sector.id, 4, 0.55, 0.037, tile.x, tile.y);
+            boolean centre = Mathf.dst(tile.x, tile.y, tiles.width / 2f, tiles.height / 2f) < 15f;
+            if(!centre && frost && n < 0.30f){
+                tile.setFloor(Blocks.cryofluid.asFloor());
+                if(tile.block() != Blocks.air) tile.setBlock(Blocks.air);
+                tile.setOverlay(Blocks.air);
+                continue;
+            }
+            if(!centre && !frost && n > 0.82f && ore.itemDrop == null){
+                tile.setFloor(Blocks.stoneVent.asFloor());
+                if(tile.block() != Blocks.air) tile.setBlock(Blocks.air);
+                tile.setOverlay(Blocks.air);
+                continue;
+            }
             tile.setFloor((frost ? Blocks.ice : Blocks.stone).asFloor());
             if(tile.block() != Blocks.air) tile.setBlock(Blocks.air);
-            tile.setOverlay(ore.itemDrop == null ? Blocks.air : ore);
+            tile.setOverlay(AtlasGenerator.signatureOre(ore, tile.x, tile.y, 8001 + sector.id, WorldBiome.frost));
         }
         for(int i = 0; i < 55; i++){
             int x = rng.random(7, tiles.width - 8), y = rng.random(7, tiles.height - 8);

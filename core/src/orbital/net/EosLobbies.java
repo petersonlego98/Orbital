@@ -53,6 +53,15 @@ public final class EosLobbies{
         return EosBridge.isAvailable() && !EosBridge.nativeGetLocalPuid().isEmpty();
     }
 
+    public static boolean createMoba(Cons<String> ready, Cons<String> error){
+        if(!available() || !EosBridge.nativeCreateMobaLobby()){
+            fail(error, "Não foi possível criar a sala MOBA. Confira a conexão EOS.");
+            return false;
+        }
+        await(ready, error);
+        return true;
+    }
+
     /**
      * Creates a lobby that others can join by ID.
      *

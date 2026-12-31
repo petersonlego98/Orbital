@@ -714,8 +714,8 @@ public final class BattleRoyaleMode{
     }
 
     /**
-     * The first finished battle royale of the day pays a guaranteed income, win or lose
-     * (Dark Nebula's Blue Star rule); later matches that day pay nothing extra.
+     * The first finished battle royale of the day pays a guaranteed income, win or lose.
+     * Later matches that day pay nothing extra.
      */
     private static void claimDailyReward(){
         String today = java.time.LocalDate.now().toString();

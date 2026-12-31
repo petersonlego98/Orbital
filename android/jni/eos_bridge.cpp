@@ -30,6 +30,8 @@ JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeCloseConnection(
     JNIEnv*, jclass, jstring, jstring) {}
 JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeCreateLobby(
     JNIEnv*, jclass, jint) { return JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeCreateMobaLobby(JNIEnv*, jclass) { return JNI_FALSE; }
+JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeSetMobaPeers(JNIEnv*, jclass, jobjectArray) {}
 JNIEXPORT jboolean JNICALL Java_orbital_net_EosBridge_nativeJoinLobby(
     JNIEnv*, jclass, jstring) { return JNI_FALSE; }
 JNIEXPORT void JNICALL Java_orbital_net_EosBridge_nativeLeaveLobby(JNIEnv*, jclass) {}
@@ -95,6 +97,7 @@ namespace {
     bool g_hosting = false;
     std::string g_remoteHost;
     std::unordered_set<std::string> g_allowedPeers;
+    std::unordered_set<std::string> g_mobaPeers;
 
     //Closed/interrupted P2P connections waiting for Java (nativePollClosedPeer).
     constexpr int kPeerEventInterrupted = 100;
@@ -161,6 +164,7 @@ namespace {
 
     bool shouldAccept(const std::string& remote, const char* socket) {
         if (remote.empty()) return false;
+        if (std::strcmp(socket, "OrbitalMoba") == 0) return g_mobaPeers.count(remote) > 0;
         if (std::strcmp(socket, kGameSocket) == 0) {
             return g_hosting || (!g_remoteHost.empty() && remote == g_remoteHost);
         }
@@ -284,6 +288,7 @@ namespace {
     const char kLobbyCodeAlphabet[] = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     const int kLobbyCodeLength = 6;
     uint32_t g_createMaxPlayers = 0;
+    bool g_createMoba = false;
     int g_createRetries = 0;
 
     std::string newLobbyCode() {
@@ -305,8 +310,8 @@ namespace {
         opts.PermissionLevel = EOS_ELobbyPermissionLevel::EOS_LPL_PUBLICADVERTISED;
         opts.bPresenceEnabled = EOS_FALSE;
         opts.bAllowInvites = EOS_TRUE;
-        opts.BucketId = "orbital";
-        opts.bDisableHostMigration = EOS_TRUE;
+        opts.BucketId = g_createMoba ? "orbital-moba" : "orbital";
+        opts.bDisableHostMigration = g_createMoba ? EOS_FALSE : EOS_TRUE;
         opts.bEnableRTCRoom = EOS_FALSE;
         opts.bEnableJoinById = EOS_TRUE;
         opts.LobbyId = code.c_str();
@@ -482,6 +487,7 @@ Java_orbital_net_EosBridge_nativeShutdown(JNIEnv*, jclass) {
     g_lobby = nullptr;
     g_localPuid = nullptr;
     g_lobbyStatus.store(0);
+    g_mobaPeers.clear();
     g_lobbyId.clear();
     g_lobbyError.clear();
     g_loginStatus.store(0);
@@ -565,17 +571,26 @@ Java_orbital_net_EosBridge_nativeSetRemoteHost(JNIEnv* env, jclass, jstring jPui
     g_remoteHost = jstrToStd(env, jPuid);
 }
 
-JNIEXPORT void JNICALL
-Java_orbital_net_EosBridge_nativeSetAllowedPeers(JNIEnv* env, jclass, jobjectArray jPuids) {
-    g_allowedPeers.clear();
+static void replacePeers(JNIEnv* env, jobjectArray jPuids, std::unordered_set<std::string>& peers) {
+    peers.clear();
     if (!jPuids) return;
     jsize count = env->GetArrayLength(jPuids);
     for (jsize i = 0; i < count; ++i) {
         jstring s = static_cast<jstring>(env->GetObjectArrayElement(jPuids, i));
         std::string puid = jstrToStd(env, s);
         if (s) env->DeleteLocalRef(s);
-        if (!puid.empty()) g_allowedPeers.insert(puid);
+        if (!puid.empty()) peers.insert(puid);
     }
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeSetAllowedPeers(JNIEnv* env, jclass, jobjectArray jPuids) {
+    replacePeers(env, jPuids, g_allowedPeers);
+}
+
+JNIEXPORT void JNICALL
+Java_orbital_net_EosBridge_nativeSetMobaPeers(JNIEnv* env, jclass, jobjectArray jPuids) {
+    replacePeers(env, jPuids, g_mobaPeers);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -682,8 +697,7 @@ Java_orbital_net_EosBridge_nativeCloseConnection(
     EOS_P2P_CloseConnection(g_p2p, &closeOpts);
 }
 
-JNIEXPORT jboolean JNICALL
-Java_orbital_net_EosBridge_nativeCreateLobby(JNIEnv*, jclass, jint jMaxPlayers) {
+static jboolean startLobbyCreation(jint jMaxPlayers, bool moba) {
     if (!g_lobby || !EOS_ProductUserId_IsValid(g_localPuid)) return JNI_FALSE;
 
     uint32_t maxPlayers = static_cast<uint32_t>(jMaxPlayers);
@@ -696,9 +710,20 @@ Java_orbital_net_EosBridge_nativeCreateLobby(JNIEnv*, jclass, jint jMaxPlayers) 
     g_lobbyError.clear();
 
     g_createMaxPlayers = maxPlayers;
+    g_createMoba = moba;
     g_createRetries = 3;
     requestCreateLobby();
     return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeCreateLobby(JNIEnv*, jclass, jint jMaxPlayers) {
+    return startLobbyCreation(jMaxPlayers, false);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_orbital_net_EosBridge_nativeCreateMobaLobby(JNIEnv*, jclass) {
+    return startLobbyCreation(10, true);
 }
 
 JNIEXPORT jboolean JNICALL

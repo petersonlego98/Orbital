@@ -13,7 +13,7 @@
  *   - The payload is a sibling "payload/" directory (an unmodified jpackage
  *     app-image). No compression, no self-extraction, no external download.
  *
- * Built with MinGW g++/windres by installer/build.sh.
+ * See docs/BUILD_EXECUTAVEL.md for the Windows build instructions.
  */
 
 #ifndef UNICODE
@@ -233,7 +233,7 @@ bool writeUninstallKey(const fs::path& target, const std::wstring& registryKey){
 
     bool ok = true;
     ok &= setString(L"DisplayName", L"Orbital");
-    ok &= setString(L"DisplayVersion", L"1.1");
+    ok &= setString(L"DisplayVersion", L"3.0.5");
     ok &= setString(L"Publisher", L"Orbital contributors");
     ok &= setString(L"InstallLocation", target.wstring());
     ok &= setString(L"DisplayIcon", (target / kGameExe).wstring());
@@ -591,7 +591,7 @@ HWND createMainWindow(HINSTANCE instance){
     HWND cancel = CreateWindowExW(0, L"BUTTON", L"Cancelar",
                                   WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                   378, 110, 90, 28, hwnd,
-                                  reinterpret_cast<HMENU>(IDC_CANCEL), instance, nullptr);
+                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CANCEL)), instance, nullptr);
     SendMessageW(cancel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     return hwnd;
 }

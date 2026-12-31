@@ -23,6 +23,69 @@ import static orbital.Vars.*;
  * na tela não atira, e a barra do HUD mostra o loadout completo da unidade.
  */
 public class BattleRoyaleHudTest{
+    @Test
+    void desktopLayoutTouchSticksReleaseIndependently(){
+        var sticks = new orbital.input.BattleRoyaleSticks();
+        AnalogStick left = sticks.widget(false), right = sticks.widget(true);
+        var movement = touchListener(left);
+        var aim = touchListener(right);
+        InputEvent event = new InputEvent();
+        float c = left.size() / 2f;
+        movement.touchDown(event, c, c, 0, KeyCode.mouseLeft);
+        aim.touchDown(event, c, c, 1, KeyCode.mouseLeft);
+        movement.touchDragged(event, c + 30f, c, 0);
+        aim.touchDragged(event, c, c + 2f, 1);
+        assertFalse(sticks.aiming);
+        aim.touchDragged(event, c, c - 30f, 1);
+        assertTrue(sticks.aiming);
+        assertTrue(sticks.aim.y < 0f);
+        aim.touchUp(event, c, c - 30f, 1, KeyCode.mouseLeft);
+        assertFalse(sticks.aiming);
+        assertTrue(sticks.move.x > 0f);
+        movement.touchUp(event, c, c, 0, KeyCode.mouseLeft);
+        assertTrue(sticks.move.isZero());
+    }
+
+    @Test
+    void pilotKeepsControlOfHybridNovaWeapon(){
+        Unit nova = UnitTypes.nova.spawn(Team.sharded, 160f, 160f);
+        Player pilot = Player.create();
+        pilot.team(nova.team);
+        pilot.unit(nova);
+        try{
+            WeaponMount mount = nova.mounts[0];
+            assertTrue(mount.weapon.bullet.heals());
+            assertTrue(mount.weapon.bullet.damage > 0f);
+            nova.aim(240f, 160f);
+            nova.controlWeapons(true);
+            mount.weapon.update(nova, mount);
+            assertTrue(mount.shoot);
+            assertEquals(240f, mount.aimX, 0.01f);
+            nova.health /= 2f;
+            nova.controlWeapons(false);
+            mount.weapon.update(nova, mount);
+            assertFalse(mount.shoot);
+            assertNull(mount.target);
+        }finally{
+            pilot.clearUnit();
+            nova.remove();
+        }
+    }
+
+    @Test
+    void aimIgnoresSmallDriftAndStopsOnRelease(){
+        var input = new orbital.input.MobileInput();
+        input.aimVector.set(0.09f, 0.09f);
+        input.syncAim();
+        assertFalse(input.aimActive);
+        input.aimVector.set(-0.5f, 0.5f);
+        input.syncAim();
+        assertTrue(input.aimActive);
+        input.aimVector.setZero();
+        input.syncAim();
+        assertFalse(input.aimActive);
+    }
+
 
     @BeforeAll
     static void setup(){

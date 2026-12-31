@@ -1,7 +1,7 @@
 param([switch]$CreateUploadKey)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
-$source = "$root/android/build-founder-play-203/outputs/bundle/release/android-release.aab"
+$source = "$root/android/build-founder-play-207/outputs/bundle/release/android-release.aab"
 $folder = "$HOME/.android/Orbital-FounderTest"
 $vault = "$folder/upload.dpapi"
 $key = "$folder/upload.p12"
@@ -33,7 +33,7 @@ try{
             if(!$reader.ReadToEnd().Contains('com.orbital.peterson.foundertest')){throw 'Unexpected package'}
         }finally{ $reader.Dispose() }
     }finally{ $zip.Dispose() }
-    $out = "$root/deploy/android/Orbital-Fundador-Testes-203.aab"
+    $out = "$root/deploy/android/Orbital-Fundador-Testes-207.aab"
     if(Test-Path $out){ throw 'Archive the previous signed bundle first' }
     New-Item -ItemType Directory -Path "$root/deploy/android" -Force | Out-Null
     jarsigner -keystore $key -storepass:env ORBITAL_FOUNDER_PASS -sigalg SHA256withRSA -digestalg SHA-256 -signedjar $out $source $alias

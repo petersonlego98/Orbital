@@ -20,6 +20,8 @@ import orbital.gen.*;
 import orbital.ui.*;
 import orbital.ui.dialogs.BattleRoyalePreSetupDialog;
 import orbital.ui.dialogs.MobaDialog;
+import orbital.ui.dialogs.VilaDialog;
+import orbital.ui.dialogs.FounderDialog;
 
 import static orbital.Vars.*;
 
@@ -82,11 +84,20 @@ public class MenuFragment{
         if(mobile){
             parent.fill(c -> {
                 c.bottom().left().marginBottom(16f).marginLeft(16f);
+                if(orbital.Vars.debugBuild){
+                    c.button(Icon.units, Styles.emptyi, 30f, () -> checkPlay(() -> new MobaDialog().open()))
+                        .size(56f).left().name("moba-debug").row();
+                    c.button(Icon.terrain, Styles.emptyi, 30f, () -> checkPlay(() -> new VilaDialog().open()))
+                        .size(56f).left().name("vila-debug").tooltip("Vila Orbital").row();
+                }
                 c.button(Icon.terminal, Styles.emptyi, 30f, ui.consolefrag::toggleMobile)
-                    .visible(() -> !ui.consolefrag.shown() && Core.settings.getBool("console")).size(56f).row();
+                    .visible(() -> !ui.consolefrag.shown() && Core.settings.getBool("console")).size(56f).left().row();
 
-                c.button(Icon.info, Styles.emptyi, 30f, ui.about::show)
-                    .size(56f).visible(() -> !ui.consolefrag.shown()).name("info");
+                c.table(row -> {
+                    row.button(Icon.info, Styles.emptyi, 30f, ui.about::show).size(56f).name("info");
+                    row.button(Icon.star, Styles.emptyi, 30f, () -> new FounderDialog().show())
+                        .size(56f).name("founder-preview").tooltip("@founder.preview");
+                }).visible(() -> !ui.consolefrag.shown());
             });
         }else if(becontrol.active()){
             parent.fill(c -> c.bottom().right().button("@be.check", Icon.refresh, () -> {
@@ -117,6 +128,14 @@ public class MenuFragment{
             }else{
                 Draw.color();
                 Draw.rect(menuLogo(), center, top - logoHeight / 2f, logoWidth, logoHeight);
+            }
+            float badge = Math.min(Scl.scl(19f), logoHeight * .2f);
+            if(center + logoWidth * .5f + badge * 6f < Core.graphics.getWidth() - Core.scene.marginRight){
+                orbital.graphics.FounderLivery.insignia(center + logoWidth * .5f + badge * 3.6f,
+                    top - logoHeight / 2f, badge);
+            }else if(top - logoHeight - badge * 2.5f > Core.graphics.getHeight() * .65f){
+                orbital.graphics.FounderLivery.insignia(center + badge * .65f,
+                    top - logoHeight - badge * 1.25f, badge);
             }
         }).touchable = Touchable.disabled;
         if(orbital.ui.dialogs.LumenPreview.enabled){
@@ -246,8 +265,11 @@ public class MenuFragment{
                         new MenuButton("@mode.testfeatures.name", Icon.terrain, () -> checkPlay(TestNewFeaturesMode::start)),
                         new MenuButton("@mode.battleRoyale.name", Icon.units,
                             () -> checkPlay(() -> new BattleRoyalePreSetupDialog().show())).name(MenuTutorial.battleName),
-                        new MenuButton("@mode.moba.name", Icon.units,
-                            () -> checkPlay(() -> new MobaDialog().open())),
+                        //MOBA is still in development: debug builds only, hidden from release
+                        orbital.Vars.debugBuild ? new MenuButton("@mode.moba.name", Icon.units,
+                            () -> checkPlay(() -> new MobaDialog().open())) : null,
+                        orbital.Vars.debugBuild ? new MenuButton("Vila Orbital", Icon.terrain,
+                            () -> checkPlay(() -> new VilaDialog().open())) : null,
                         new MenuButton("@joingame", Icon.add, () -> checkPlay(ui.join::show)),
                         new MenuButton("@customgame", Icon.terrain, () -> checkPlay(ui.custom::show)),
                         new MenuButton("@loadgame", Icon.download, () -> checkPlay(ui.load::show))
@@ -256,6 +278,7 @@ public class MenuFragment{
                         new MenuButton("@database", Icon.book, ui.database::show),
                         new MenuButton("@petronio.button", Icon.terrain, ui.petronio::show),
                         new MenuButton("@minerals.button", Icon.terrain, ui.minerals::show),
+                        new MenuButton("@founder.preview", Icon.star, () -> new FounderDialog().show()),
                         new MenuButton("@about.button", Icon.info, ui.about::show)
                     ),
                     steam ? new MenuButton("@workshop", Icon.steam, platform::openWorkshop) : null,

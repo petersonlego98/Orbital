@@ -442,6 +442,108 @@
   "models": {
     "_nota": "Cada arquivo de core/assets/models precisa de uma regra; aceita padroes com *. Arquivo sem regra fica REVISAR e falha o --check.",
     "files": {
+      "flare-brood.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py)",
+        "status": "OK"
+      },
+      "flare-brood.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite da variante stellar-brood (tools/batalha_tripo.py)",
+        "status": "OK"
+      },
+      "oct-brood.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py)",
+        "status": "OK"
+      },
+      "zenith-brood.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha Tripo 3D adaptada ao sprite da variante stellar-brood (tools/batalha_tripo.py)",
+        "status": "OK"
+      },
+      "zenith-brood.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite da variante stellar-brood (tools/batalha_tripo.py)",
+        "status": "OK"
+      },
+      "scathe-preview.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "scathe-preview.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "spectre.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "spectre.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-foot.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-foot.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-joint-base.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-joint-base.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-leg.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-leg.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-leg-base.o3d": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Malha extrudada do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
+      "toxopid-leg-base.png": {
+        "author": "Orbital, Anuken/Mindustry e colaboradores",
+        "license": "GPL-3.0-or-later",
+        "source": "Textura do sprite (tools/arachnus.py)",
+        "status": "OK"
+      },
       "portal.o3d": {
         "author": "Orbital (gerado com Tripo 3D, plano pago)",
         "license": "GPL-3.0-or-later",

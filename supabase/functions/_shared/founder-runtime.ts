@@ -18,7 +18,10 @@ export async function identity(req: Request, audience: string){
 }
 
 export async function publisher(){
-    const credentials = JSON.parse(required('FOUNDER_TEST_SERVICE_ACCOUNT'));
+    return publisherFor(JSON.parse(required('FOUNDER_TEST_SERVICE_ACCOUNT')));
+}
+
+export async function publisherFor(credentials: {private_key: string, client_email: string}){
     const url = 'https://oauth2.googleapis.com/token';
     const key = await importPKCS8(credentials.private_key, 'RS256');
     const assertion = await new SignJWT({scope: 'https://www.googleapis.com/auth/androidpublisher'})

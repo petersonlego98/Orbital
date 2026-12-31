@@ -21,7 +21,7 @@ Hoje, porém, Orbital usa apenas uma fração pequena desse sistema:
 
 O maior ativo não é uma tela ou um bloco isolado, e sim o **modelo de setor**: uma ficha persistente de estado + um save completo do mapa, com regras próprias. Esse modelo permite escalar de uma colônia para dezenas de colônias sem carregar todos os mapas ao mesmo tempo.
 
-O maior risco é que o sistema foi desenhado para a campanha do Mindustry. Ele é fortemente acoplado a lançamento entre setores, bases inimigas, árvore de pesquisa e “launch pads”. Para Orbital, a recomendação é manter o modelo e adaptar as regras, não copiar a campanha antiga.
+O maior risco é que o sistema foi desenhado para a campanha anterior. Ele é fortemente acoplado a lançamento entre setores, bases inimigas, árvore de pesquisa e “launch pads”. Para Orbital, a recomendação é manter o modelo e adaptar as regras, não copiar a campanha antiga.
 
 **Recomendação em três fases:**
 
@@ -310,7 +310,7 @@ para os minérios raros e lendários.
 - remapeamento de saves antigos;
 - conquistas e estatísticas presas à campanha antiga;
 - launch pads e aceleradores como estão;
-- textos e conteúdo específicos do Mindustry.
+- textos e conteúdo específicos da campanha anterior.
 
 ---
 
@@ -438,7 +438,7 @@ para os minérios raros e lendários.
 
 **O que já existe:** setores que exigem desbloqueio, objetivos, escudos e avisos de novo setor.
 
-**O que falta:** a progressão atual é a árvore de pesquisa do Mindustry, que não conversa com a visão de Orbital.
+**O que falta:** a progressão atual é a árvore de pesquisa antiga, que não conversa com a visão de Orbital.
 
 **Como aproveitar:**
 
@@ -482,7 +482,7 @@ para os minérios raros e lendários.
 | Item | Por quê |
 |---|---|
 | Campanhas de Serpulo e Erekir | Conteúdo legado, mapas e progressão que não fazem parte da visão de Orbital |
-| Árvore de pesquisa do Mindustry | Não conversa com colônias, naves e expedições |
+| Árvore de pesquisa antiga | Não conversa com colônias, naves e expedições |
 | Presets antigos | úteis como referência, mas não como conteúdo do produto |
 | Submissões da comunidade | Links externos sem função no jogo |
 | Remapeamento de saves antigos | Complexidade para um problema que Orbital não terá se começar limpo |
@@ -490,7 +490,7 @@ para os minérios raros e lendários.
 | Dano de setor completo | Pode ser simplificado para uma consequência de ataque mais legível |
 | Relógio fixo em Gier | Precisa ser generalizado, não estendido |
 | Conquistas/Steam antigas | Presas à campanha antiga |
-| Textos e conteúdo do Mindustry | Identidade e localização precisam ser próprias |
+| Textos e conteúdo da campanha anterior | Identidade e localização precisam ser próprias |
 
 ---
 
@@ -589,7 +589,7 @@ foi ocultado e o diálogo de **Estatísticas** não oferece mais o botão **Aban
 
 ## 11. Conclusão
 
-O sistema de setores já é uma fundação forte para Orbital. Ele resolve persistência, mapa, progressão, economia resumida, expedições e parte do combate. O caminho mais seguro não é criar um sistema novo, e sim **reaproveitar o modelo de setor** e adaptar as camadas que hoje pertencem à campanha do Mindustry.
+O sistema de setores já é uma fundação forte para Orbital. Ele resolve persistência, mapa, progressão, economia resumida, expedições e parte do combate. O caminho mais seguro não é criar um sistema novo, e sim **reaproveitar o modelo de setor** e adaptar as camadas que hoje pertencem à campanha anterior.
 
 A ordem recomendada é:
 

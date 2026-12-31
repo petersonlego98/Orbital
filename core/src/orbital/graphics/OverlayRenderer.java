@@ -162,6 +162,7 @@ public class OverlayRenderer{
         input.drawUnitSelection();
 
         if(player.dead()) return; //dead players don't draw
+        if(BattleRoyaleMode.active()) BattleRoyaleSight.draw(input);
 
         buildFade = Mathf.lerpDelta(buildFade, input.isPlacing() || input.isUsingSchematic() ? 1f : 0f, 0.06f);
 

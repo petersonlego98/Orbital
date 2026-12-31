@@ -8,6 +8,7 @@ try{
     Copy-Item android/src/orbital $probe -Recurse -Force
     Copy-Item tests/adb/FounderCheckpoint.java,tests/adb/StabilityWorld.java,tests/adb/ReviewCheckpoint.java $probe -Force
     Copy-Item tests/adb/founder/billing/*.java $probe -Force
+    & "$PSScriptRoot/Write-ProbeConfig.ps1" "$probe"
     # Fixed negative case in the debug probe only. No custom URLs or credentials from intents.
     $billing = "$probe/FounderBilling.java"
     $source = Get-Content $billing -Raw

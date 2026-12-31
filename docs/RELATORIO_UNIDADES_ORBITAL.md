@@ -11,7 +11,7 @@
 
 ## 1. Resumo executivo
 
-O Orbital herdou do Mindustry um catálogo de **62 definições de unidade**. Elas foram desenhadas para três domínios: **terra, água e ar**. A ficção do Orbital, porém, é espacial. Manter os três domínios exigiria mapas com água, caminhos terrestres, esteiras, pernas mecânicas e regras de afogamento que não conversam com a fantasia de colônias e naves.
+O catálogo do Orbital reúne **62 definições de unidade**. Elas foram desenhadas para três domínios: **terra, água e ar**. A ficção do Orbital, porém, é espacial. Manter os três domínios exigiria mapas com água, caminhos terrestres, esteiras, pernas mecânicas e regras de afogamento que não conversam com a fantasia de colônias e naves.
 
 A situação atual já aponta para o caminho oposto:
 
@@ -499,7 +499,7 @@ O catálogo abaixo propõe **12 módulos centrais**, **6 secundários** e **2 op
 - **Cada arma como um módulo.** Armas devem ocupar encaixes de arma; módulos são habilidades e comportamentos.
 - **Cada unidade como um módulo.** 38 módulos seria buraco de UI e de balanceamento.
 - **Aumentos puros de número.** “+10% de dano” não é uma escolha; é uma armadilha de progressão.
-- **A árvore de pesquisa antiga.** A progressão deve ser de blueprints e marcos, não de nós do Mindustry.
+- **A árvore de pesquisa antiga.** A progressão deve ser de blueprints e marcos, em lugar dos nós da árvore antiga.
 
 ### 8.7 Exemplos de build
 

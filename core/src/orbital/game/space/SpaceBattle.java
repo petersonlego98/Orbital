@@ -88,7 +88,9 @@ public class SpaceBattle{
         }
     }
 
+    private int nextEnemyId;
     public static class Ship{
+        public int enemyId;
         public final Kind kind;
         /** Visual variant only. Both fighters use the same drone physics. */
         public boolean zenith;
@@ -128,6 +130,7 @@ public class SpaceBattle{
         public final Color color = new Color();
         public float damage, life, size;
         public boolean enemy, missile;
+        @Nullable RemoteOct shooter;
         /** Set by the renderer once its muzzle flash was drawn. */
         public boolean shown;
         @Nullable Ship target;
@@ -158,6 +161,10 @@ public class SpaceBattle{
     public static class RemoteOct extends Ship{
         public RemoteOct(){ super(Kind.oct); }
         public long playerId;
+        public final Vec3 sight = new Vec3();
+        public boolean firing;
+        public int focusLeg = -1, hits;
+        @Nullable Ship focus;
         public float shield = maxShield, fuel = maxFuel, sinceHit;
         public final Seq<Turret> turrets = loadout();
         public final Vec3 input = new Vec3();
@@ -209,6 +216,12 @@ public class SpaceBattle{
     public final Vec3 input = new Vec3();
     /** Enemy every gun prefers while it is in range. */
     public @Nullable Ship focus;
+    /** World point on the sight ray, active only while the local trigger is held. */
+    public final Vec3 sight = new Vec3();
+    public boolean firing;
+    /** Seconds remaining on the local hit confirmation. */
+    static final float hitDuration = 0.22f;
+    public float hitTime;
     public int focusLeg = -1;
     /** Receives sound cues and where they happened. */
     public Cons2<Cue, Vec3> cues = (cue, pos) -> {};
@@ -216,6 +229,10 @@ public class SpaceBattle{
     private final Rand rand;
     private final Vec3 tmp = new Vec3(), tmp2 = new Vec3(), aim = new Vec3();
     private float waveTimer = 2f;
+
+    void syncCountdown(float seconds){
+        if(Float.isFinite(seconds) && seconds >= 0f) waveTimer = Math.min(seconds, waveDelay);
+    }
 
     public SpaceBattle(long seed){
         rand = new Rand(seed);
@@ -305,6 +322,7 @@ public class SpaceBattle{
 
     private void step(float delta){
         boolean calm = !storm();
+        hitTime = Math.max(0f, hitTime - delta);
         time += delta;
         if(calm && storm() && state == State.fighting) cues.get(Cue.storm, player.pos);
         if(state != State.lost){
@@ -371,6 +389,7 @@ public class SpaceBattle{
             ship.missileCooldown = 4f;
             ship.yaw = 180f;
             if(ship.arachnus != null) ship.arachnus.pose(ship);
+            ship.enemyId = ++nextEnemyId;
             enemies.add(ship);
             cues.get(Cue.arrive, ship.pos);
         }
@@ -442,16 +461,27 @@ public class SpaceBattle{
             return;
         }
 
-        Ship target = target(from, gun);
+        RemoteOct remote = player instanceof RemoteOct oct ? oct : null;
+        boolean manual = remote == null ? firing : remote.firing;
+        Ship focus = remote == null ? this.focus : remote.focus;
+        Vec3 sight = remote == null ? this.sight : remote.sight;
+        Ship target = manual ? focus : target(from, gun, remote);
+        if(manual && target != null && (target.dead() || distanceTo(target, from, remote) > gun.range * sensors())) target = null;
+        int leg = -1;
+        Vec3 destination = sight;
         if(target == null){
-            turret.yaw = Angles.moveToward(turret.yaw, player.yaw, 120f * delta);
-            return;
+            if(!manual){
+                turret.yaw = Angles.moveToward(turret.yaw, player.yaw, 120f * delta);
+                return;
+            }
+            aim.set(sight).sub(from).limit(gun.range * sensors()).add(from);
+            destination = aim;
+        }else{
+            leg = targetLeg(target, from, remote);
+            destination = leg < 0 ? target.pos : target.arachnus.legs[leg].foot;
+            aim.set(destination);
+            if(gun.speed > 0f) aim.add(target.vel, from.dst(destination) / gun.speed);
         }
-        //lead the target; the railgun is instantaneous
-        int leg = targetLeg(target, from);
-        Vec3 destination = leg < 0 ? target.pos : target.arachnus.legs[leg].foot;
-        aim.set(destination);
-        if(gun.speed > 0f) aim.add(target.vel, from.dst(destination) / gun.speed);
         float wanted = heading(aim.x - from.x, aim.z - from.z);
         turret.yaw = Angles.moveToward(turret.yaw, wanted, 260f * delta);
         if(turret.cooldown > 0f || Angles.angleDist(turret.yaw, wanted) > 12f) return;
@@ -461,29 +491,32 @@ public class SpaceBattle{
             case foreshadow -> {
                 beam(from, destination, gun.color, 0.45f, 0.4f);
                 explode(destination, 3.5f, gun.color);
-                damage(target, leg, gun.damage);
+                if(target != null) damage(target, leg, gun.damage, remote);
                 cues.get(Cue.shootForeshadow, from);
             }
             case swarmer -> {
                 Shot shot = shoot(from, aim, gun.speed, gun.damage, gun.color, 0.55f, gun.range * 1.5f);
                 shot.missile = true;
+                shot.shooter = remote;
                 shot.target = target;
                 shot.leg = leg;
                 cues.get(Cue.shootSwarmer, from);
             }
             case disperse -> {
                 aim.add(rand.range(1.2f), rand.range(1.2f), rand.range(1.2f));
-                shoot(from, aim, gun.speed, gun.damage, gun.color, 0.3f, gun.range * 1.2f);
+                shoot(from, aim, gun.speed, gun.damage, gun.color, 0.3f, gun.range * 1.2f).shooter = remote;
                 cues.get(Cue.shootDisperse, from);
             }
             default -> {
-                shoot(from, aim, gun.speed, gun.damage, gun.color, 0.45f, gun.range * 1.2f);
+                shoot(from, aim, gun.speed, gun.damage, gun.color, 0.45f, gun.range * 1.2f).shooter = remote;
                 cues.get(Cue.shootMalign, from);
             }
         }
     }
 
-    private int targetLeg(Ship ship, Vec3 from){
+    private int targetLeg(Ship ship, Vec3 from, RemoteOct remote){
+        Ship focus = remote == null ? this.focus : remote.focus;
+        int focusLeg = remote == null ? this.focusLeg : remote.focusLeg;
         if(ship.arachnus == null) return -1;
         if(ship == focus){
             if(focusLeg < 0) return -1;
@@ -496,21 +529,22 @@ public class SpaceBattle{
         return leg;
     }
 
-    private float distanceTo(Ship ship, Vec3 from){
-        int leg = targetLeg(ship, from);
+    private float distanceTo(Ship ship, Vec3 from, RemoteOct remote){
+        int leg = targetLeg(ship, from, remote);
         Vec3 destination = leg >= 0 ? ship.arachnus.legs[leg].foot : ship.pos;
         if(blocked(from, destination)) return Float.MAX_VALUE;
         return from.dst(destination) - (leg < 0 && ship.arachnus != null ? ship.radius() : 0f);
     }
 
     /** The focused enemy if in range; otherwise the toughest one for the railgun and the nearest for the rest. */
-    private @Nullable Ship target(Vec3 from, Gun gun){
+    private @Nullable Ship target(Vec3 from, Gun gun, RemoteOct remote){
+        Ship focus = remote == null ? this.focus : remote.focus;
         float range = gun.range * sensors();
-        if(focus != null && !focus.dead() && distanceTo(focus, from) < range) return focus;
+        if(focus != null && !focus.dead() && distanceTo(focus, from, remote) < range) return focus;
         Ship result = null;
         float best = Float.MAX_VALUE;
         for(Ship enemy : enemies){
-            float dst = distanceTo(enemy, from);
+            float dst = distanceTo(enemy, from, remote);
             if(enemy.dead() || dst > range) continue;
             float score = gun == Gun.foreshadow ? -enemy.health : dst;
             if(score < best){
@@ -618,7 +652,7 @@ public class SpaceBattle{
                 for(Ship enemy : enemies){
                     int leg = enemy.arachnus == null ? -1 : enemy.arachnus.hit(shot.pos, shot.size);
                     if(!enemy.dead() && (leg >= 0 || shot.pos.dst(enemy.pos) < enemy.radius() + shot.size)){
-                        damage(enemy, leg, shot.damage);
+                        damage(enemy, leg, shot.damage, shot.shooter);
                         explode(shot.pos, shot.missile ? 2.6f : 1.1f, shot.color);
                         cues.get(Cue.impact, shot.pos);
                         shot.life = 0f;
@@ -661,9 +695,19 @@ public class SpaceBattle{
     }
 
     void damage(Ship ship, int index, float amount){
+        damage(ship, index, amount, null);
+    }
+
+    private void confirmHit(RemoteOct shooter){
+        if(shooter == null) hitTime = hitDuration;
+        else shooter.hits++;
+    }
+
+    private void damage(Ship ship, int index, float amount, RemoteOct shooter){
         if(index >= 0){
             Arachnus.Leg leg = ship.arachnus.legs[index];
             if(!leg.alive()) return;
+            confirmHit(shooter);
             leg.health = Math.max(0, leg.health - amount);
             if(!leg.alive()){
                 explode(leg.foot, ship.size() * 0.2f, enemyColor);
@@ -672,6 +716,7 @@ public class SpaceBattle{
             }
             return;
         }
+        confirmHit(shooter);
         ship.health -= amount;
         ship.flash = 1f;
     }

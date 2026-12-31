@@ -32,6 +32,12 @@ public final class EventTypeIds{
     public static final int BULLET_CREATE = 23;
     public static final int UNIT_COMMAND = 24;
     public static final int UNIT_STANCE = 25;
+    /** Position/rotation sample of a unit: id, x*100, y*100, rotation (zigzag). */
+    public static final int UNIT_POSITION = 26;
+    /** Health of a unit after damage/heal: id, health*100 (zigzag). */
+    public static final int UNIT_HEALTH = 27;
+    /** Generic unit attribute: id, key (string), value (zigzag). */
+    public static final int UNIT_ATTRIBUTE = 28;
 
     //items and economy
     public static final int ITEM_WITHDRAW = 30;
@@ -69,6 +75,9 @@ public final class EventTypeIds{
             case BULLET_CREATE -> "bullet.create";
             case UNIT_COMMAND -> "unit.command";
             case UNIT_STANCE -> "unit.stance";
+            case UNIT_POSITION -> "unit.position";
+            case UNIT_HEALTH -> "unit.health";
+            case UNIT_ATTRIBUTE -> "unit.attribute";
             case ITEM_WITHDRAW -> "item.withdraw";
             case ITEM_DEPOSIT -> "item.deposit";
             case CORE_ITEMS -> "core.items";

@@ -7,7 +7,9 @@ import java.util.List;
 
 /** Compact binary protocol for the multiplayer lobby and battle. Every encoded datagram is checked against the safe UDP MTU. */
 public final class MpPackets{
-    private static final int magic = 0x4F4D5031; //OMP1
+    // The gateway validates the stable advert header separately from gameplay packets.
+    private static final int advertMagic = 0x4F4D5031; //OMP1
+    private static final int magic = 0x4F4D5032; //OMP2 (per-player aiming and hit confirmations)
 
     public enum Type{
         JOIN_REQUEST(1), JOIN_ACCEPT(2), JOIN_REJECT(3), PLAYER_JOINED(4), PLAYER_LEFT(5),
@@ -52,6 +54,7 @@ public final class MpPackets{
     }
 
     public static class PlayerState{
+        public int hits;
         public long id;
         public float x, y, z, vx, vy, vz, yaw, roll, health, shield, fuel;
         public int color;
@@ -59,6 +62,7 @@ public final class MpPackets{
     }
 
     public static class EnemyState{
+        public int enemyId;
         public byte kind;
         public int arachnusIndex;
         public float aimX, aimY, aimZ;
@@ -76,7 +80,8 @@ public final class MpPackets{
         public int snapshotId;
         public int part, parts = 1;
         public int state;
-        public int wave, kills;
+        public int wave, kills, cleared = -1;
+        public float countdown = -1f;
         public float time;
         public final List<PlayerState> players = new ArrayList<>();
         public final List<EnemyState> enemies = new ArrayList<>();
@@ -96,7 +101,9 @@ public final class MpPackets{
 
         //input
         public float moveX, moveY, moveZ;
-        public boolean boost;
+        public boolean boost, firing;
+        public float sightX, sightY, sightZ;
+        public int focusId, focusLeg = -1;
 
         //roster entry
         public PlayerInfo player;
@@ -151,6 +158,12 @@ public final class MpPackets{
                 out.writeFloat(message.moveY);
                 out.writeFloat(message.moveZ);
                 out.writeBoolean(message.boost);
+                out.writeBoolean(message.firing);
+                out.writeInt(message.focusId);
+                out.writeInt(message.focusLeg);
+                out.writeFloat(message.sightX);
+                out.writeFloat(message.sightY);
+                out.writeFloat(message.sightZ);
             }
             case SNAPSHOT -> writeSnapshot(out, message.snapshot);
             default -> throw new IOException("Unsupported message type " + message.type);
@@ -203,6 +216,13 @@ public final class MpPackets{
                 message.moveY = in.readFloat();
                 message.moveZ = in.readFloat();
                 message.boost = in.readBoolean();
+                message.firing = in.readBoolean();
+                message.focusId = in.readInt();
+                message.focusLeg = in.readInt();
+                message.sightX = in.readFloat();
+                message.sightY = in.readFloat();
+                message.sightZ = in.readFloat();
+                if(!(Math.abs(message.sightX) <= 100000f && Math.abs(message.sightY) <= 100000f && Math.abs(message.sightZ) <= 100000f)) throw new IOException("Invalid sight");
             }
             case SNAPSHOT -> message.snapshot = readSnapshot(in);
             default -> throw new IOException("Unsupported message type " + type);
@@ -217,10 +237,10 @@ public final class MpPackets{
     /** Splits a snapshot into safe-MTU parts. Small snapshots produce one part. */
     public static List<byte[]> encodeSnapshotParts(Snapshot full) throws IOException{
         List<byte[]> parts = new ArrayList<>();
-        //Seven of each entity fit together (57 + 45 + 37 bytes per triple).
-        List<List<PlayerState>> playerChunks = chunk(full.players, 7);
-        List<List<EnemyState>> enemyChunks = chunk(full.enemies, 7);
-        List<List<ShotState>> shotChunks = chunk(full.shots, 7);
+        //Six triples leave room for boss leg data and per-player feedback.
+        List<List<PlayerState>> playerChunks = chunk(full.players, 6);
+        List<List<EnemyState>> enemyChunks = chunk(full.enemies, 6);
+        List<List<ShotState>> shotChunks = chunk(full.shots, 6);
         int partCount = Math.max(1, Math.max(playerChunks.size(), Math.max(enemyChunks.size(), shotChunks.size())));
         for(int i = 0; i < partCount; i++){
             Snapshot part = new Snapshot();
@@ -231,6 +251,8 @@ public final class MpPackets{
             part.wave = full.wave;
             part.kills = full.kills;
             part.time = full.time;
+            part.countdown = full.countdown;
+            part.cleared = full.cleared;
             if(i < playerChunks.size()) part.players.addAll(playerChunks.get(i));
             if(i < enemyChunks.size()) part.enemies.addAll(enemyChunks.get(i));
             if(i < shotChunks.size()) part.shots.addAll(shotChunks.get(i));
@@ -268,6 +290,8 @@ public final class MpPackets{
             part.wave = full.wave;
             part.kills = full.kills;
             part.time = full.time;
+            part.countdown = full.countdown;
+            part.cleared = full.cleared;
             if(i < pc.size()) part.players.addAll(pc.get(i));
             if(i < ec.size()) part.enemies.addAll(ec.get(i));
             if(i < sc.size()) part.shots.addAll(sc.get(i));
@@ -294,6 +318,7 @@ public final class MpPackets{
             out.writeFloat(p.x); out.writeFloat(p.y); out.writeFloat(p.z);
             out.writeFloat(p.vx); out.writeFloat(p.vy); out.writeFloat(p.vz);
             out.writeFloat(p.yaw); out.writeFloat(p.roll);
+            out.writeInt(p.hits);
             out.writeFloat(p.health); out.writeFloat(p.shield); out.writeFloat(p.fuel);
             out.writeInt(p.color);
             byte flags = (byte)((p.dead ? 1 : 0) | (p.host ? 2 : 0));
@@ -301,6 +326,7 @@ public final class MpPackets{
         }
         out.writeShort(s.enemies.size());
         for(EnemyState e : s.enemies){
+            out.writeInt(e.enemyId);
             out.writeByte(e.kind);
             out.writeFloat(e.x); out.writeFloat(e.y); out.writeFloat(e.z);
             out.writeFloat(e.vx); out.writeFloat(e.vy); out.writeFloat(e.vz);
@@ -320,6 +346,9 @@ public final class MpPackets{
             out.writeInt(sh.color);
             out.writeByte((byte)((sh.enemy ? 1 : 0) | (sh.missile ? 2 : 0)));
         }
+        // Optional trailer so older OMP2 clients still read the entity lists.
+        out.writeFloat(s.countdown);
+        out.writeInt(s.cleared);
     }
 
     private static Snapshot readSnapshot(DataInputStream in) throws IOException{
@@ -339,6 +368,7 @@ public final class MpPackets{
             p.x = in.readFloat(); p.y = in.readFloat(); p.z = in.readFloat();
             p.vx = in.readFloat(); p.vy = in.readFloat(); p.vz = in.readFloat();
             p.yaw = in.readFloat(); p.roll = in.readFloat();
+            p.hits = in.readInt();
             p.health = in.readFloat(); p.shield = in.readFloat(); p.fuel = in.readFloat();
             p.color = in.readInt();
             int flags = in.readUnsignedByte();
@@ -350,6 +380,7 @@ public final class MpPackets{
         if(ec > 4096) throw new IOException("Too many enemies in snapshot");
         for(int i = 0; i < ec; i++){
             EnemyState e = new EnemyState();
+            e.enemyId = in.readInt();
             e.kind = in.readByte();
             e.x = in.readFloat(); e.y = in.readFloat(); e.z = in.readFloat();
             e.vx = in.readFloat(); e.vy = in.readFloat(); e.vz = in.readFloat();
@@ -375,13 +406,17 @@ public final class MpPackets{
             sh.missile = (flags & 2) != 0;
             s.shots.add(sh);
         }
+        if(in.available() >= 8){
+            s.countdown = in.readFloat();
+            s.cleared = in.readInt();
+        }
         return s;
     }
 
     public static byte[] encodeRosterAdvert(RoomAdvert advert) throws IOException{
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(256);
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(magic);
+        out.writeInt(advertMagic);
         writeString(out, advert.code);
         out.writeLong(advert.hostId);
         writeString(out, advert.hostName);
@@ -409,7 +444,8 @@ public final class MpPackets{
     public static RoomAdvert decodeRosterAdvert(byte[] data) throws IOException{
         if(data == null || data.length < 4) return null;
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
-        if(in.readInt() != magic) return null;
+        int header = in.readInt();
+        if(header != advertMagic && header != magic) return null;
         RoomAdvert advert = new RoomAdvert();
         advert.code = readString(in);
         advert.hostId = in.readLong();

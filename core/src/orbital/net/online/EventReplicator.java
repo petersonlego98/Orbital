@@ -46,9 +46,27 @@ public final class EventReplicator{
     public void flush(){
         if(!AuthoritativeMode.enabled()) return;
 
+        //Position, health and attribute samples for moving/changed units, throttled by the recorder.
+        EventRecorder recorder = OnlineHolder.recorder();
+        if(recorder != null) recorder.sampleUnits();
+
         long from = lastSentSeq + 1;
         long end = store.nextSeq();
         if(end <= from) return;
+
+        //With nobody connected there is no batch to build: just move the cursor forward (the
+        //events are already persisted in the store and a late client recovers from a keyframe).
+        boolean anyone = false;
+        for(NetConnection con : net.getConnections()){
+            if(con.isConnected()){
+                anyone = true;
+                break;
+            }
+        }
+        if(!anyone){
+            lastSentSeq = end - 1;
+            return;
+        }
 
         //Build one frame with all pending events (varint count, then each record body).
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

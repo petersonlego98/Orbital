@@ -11,6 +11,16 @@ public class SpaceBattleTest{
     private static final float frame = 1f / 60f;
 
     @Test
+    void manualShotsFollowSightWithoutLock(){
+        SpaceBattle battle = new SpaceBattle(1);
+        battle.sight.set(battle.player.pos).add(0f, 0f, -35f);
+        battle.firing = true;
+        for(int i = 0; i < 60; i++) battle.update(frame);
+        assertTrue(battle.shots.contains(s -> !s.enemy && s.vel.z < 0f));
+        assertNull(battle.focus);
+    }
+
+    @Test
     void headingLooksAlongTheGivenDirection(){
         for(int angle = 0; angle < 360; angle += 15){
             //the same rotation that draws the models

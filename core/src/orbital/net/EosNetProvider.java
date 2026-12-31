@@ -180,6 +180,7 @@ public class EosNetProvider implements NetProvider{
             EosBridge.tick();
             //lobby create/join answers arrive through the EOS tick
             EosLobbies.poll();
+            MobaEos.poll();
             packetSpamLimit = Administration.Config.packetSpamLimit.num();
 
             drainClosedPeers();
@@ -214,6 +215,7 @@ public class EosNetProvider implements NetProvider{
         readBuffer.flip();
 
         //friend chat and voice ride the P2P transport with their own magics; peel them off before gameplay parsing
+        if(MobaEos.receive(sender, readBuffer)) return;
         if(VoiceChat.tryReceive(sender, readBuffer)) return;
         if(FriendsChat.tryReceive(sender, readBuffer)) return;
 

@@ -22,6 +22,10 @@ public final class FounderReconciliationTest{
         check(state.shouldRequeryAfterCancel(), "cancel first requests inventory");
         state.reset();
         check(!state.active(oldQuery) && !state.readyMessage().isEmpty(), "empty inventory has neutral message");
+        state.reset();
+        check(state.readyMessage().isEmpty(), "restore does not repeat the previous checkout message");
+        state.shouldRequeryAfterCancel();
+        state.reset();
         state.observeReceipt(true);
         check(state.verifyingReceipt() && state.readyMessage().isEmpty(), "receipt after cancel still verified");
         state.reset();
@@ -31,5 +35,6 @@ public final class FounderReconciliationTest{
         state.shouldRequeryAfterCancel();
         state.checkout();
         check(state.readyMessage().isEmpty(), "new checkout clears previous interruption");
+        FounderWatchTest.run();
     }
 }

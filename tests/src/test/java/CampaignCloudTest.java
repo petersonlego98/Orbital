@@ -45,6 +45,22 @@ class CampaignCloudTest{
     }
 
     @Test
+    void founderReceiptIsNotACampaignItemOrUnlock() throws Exception{
+        for(String key : new String[]{CampaignProfile.inventory, CampaignProfile.unlocks}){
+            var before = CampaignProfile.capture(key);
+            var bytes = new java.io.ByteArrayOutputStream();
+            try(var out = new java.io.DataOutputStream(bytes)){
+                out.writeUTF("founder_test");
+                out.writeInt(1);
+            }
+            var packet = new CampaignPacket(key, bytes.toByteArray(), new byte[0], 42);
+            var restored = decode(key, packet.encode());
+            assertThrows(IOException.class, () -> CampaignProfile.restore(restored));
+            assertEquals(before.hash, CampaignProfile.capture(key).hash);
+        }
+    }
+
+    @Test
     void conflictingInventoriesKeepBothCopiesAndRestoreExactlyOne() throws Exception{
         var items = GlobalInventory.items();
         var original = items.copy();

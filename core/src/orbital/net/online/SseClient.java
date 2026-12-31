@@ -29,7 +29,7 @@ public final class SseClient implements AutoCloseable{
     private final BlockingQueue<byte[]> frames = new ArrayBlockingQueue<>(256);
     private Thread readerThread;
 
-    /** @param url an http(s) URL such as {@code https://orbital.workers.dev/events?room=default}. */
+    /** @param url an http(s) URL such as {@code https://events.example.org/events?room=default}. */
     public SseClient(String url) throws IOException{
         URI uri;
         try{

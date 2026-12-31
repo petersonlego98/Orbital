@@ -53,6 +53,8 @@ public class ForceFieldAbility extends Ability{
     /** State. */
     protected float radiusScale, alpha;
     protected boolean wasBroken = true;
+    /** Only mounted projectors keep a history of impacts. */
+    public @Nullable ShieldImpact impact;
 
     private static float realRad;
     private static Unit paramUnit;
@@ -62,7 +64,9 @@ public class ForceFieldAbility extends Ability{
             b.absorb();
             Fx.absorb.at(b);
             paramField.hitSound.at(b.x, b.y, 1f + Mathf.range(0.1f), paramField.hitSoundVolume);
-            paramUnit.shield -= b.type().shieldDamage(b);
+            float damage = b.type().shieldDamage(b);
+            paramUnit.shield -= damage;
+            if(damage > 0f && paramField.impact != null) paramField.impact.hit(paramField, paramUnit, b.x, b.y);
             paramField.alpha = 1f;
         }
     };

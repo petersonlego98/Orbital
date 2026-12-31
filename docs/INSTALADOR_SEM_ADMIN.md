@@ -29,66 +29,26 @@ recursos** com o comando de desinstalação
 
 ---
 
-## 2. Exceção de toolchain (importante)
+## 2. Compilação
 
-A regra fixa do projeto é **compilar sempre com `cl.exe` do MSVC**. Nesta
-máquina não há `cl.exe`, WiX (`candle.exe`/`light.exe`), Inno Setup, NSIS nem
-7-Zip. Foi verificado que `jpackage --type exe --win-per-user-install` falha com
-`Can not find WiX tools (light.exe, candle.exe)`.
-
-**Péterson autorizou explicitamente** o uso de **MinGW-w64 `g++` + `windres`**
-para este instalador. A regra do `cl.exe` continua válida para os demais
-projetos; se o MSVC for instalado, o fonte C++ é portável e pode ser recompilado
-com `cl.exe`.
-
-Versões usadas na validação: `g++ 16.2.0` (MinGW-W64 UCRT), `windres 2.47`.
-
----
+Siga o [guia do executável](BUILD_EXECUTAVEL.md). O instalador usa MSVC x64 com `/MT` e o Windows SDK.
 
 ## 3. Arquivos
 
-```
-installer/
-├── build.sh                       # compila + prepara o payload (bash)
-└── src/
-    ├── main.cpp                   # instala/desinstala, GPL-3.0-or-later
-    ├── app.rc                     # manifesto + VERSIONINFO + ICON
-    └── orbital_setup.manifest     # asInvoker + Common Controls 6
-
-build/installer/                   # saída, ignorada pelo Git
-├── OrbitalSetup.exe               # ~3,4 MB, estático
-├── payload/                       # 375 arquivos / 235,8 MB
-│   ├── Orbital.exe
-│   ├── app/Orbital.jar
-│   ├── runtime/
-│   └── LICENSE, CREDITS.md, NOTICE.txt, THIRD_PARTY_LICENSES/, docs/
-└── default-manifest.o
-```
-
-O executável é linkado estaticamente (`-static -static-libgcc
--static-libstdc++`). As únicas dependências são DLLs do sistema
-(`KERNEL32`, `USER32`, `GDI32`, `SHELL32`, `OLE32`, `ADVAPI32`, `COMCTL32` e o
-UCRT do Windows 10+). Não é necessário instalar MinGW nem Java na máquina de
-destino: o JRE 21 já vem em `payload/runtime/`.
-
----
+O script `installer/build.ps1` chama `installer/compile-msvc.ps1` para compilar `src/main.cpp` e os recursos do instalador. O runtime Java acompanha o jogo em `payload/runtime`.
 
 ## 4. Como gerar e distribuir
 
-Pré-requisito: o app-image oficial deve estar atualizado
-(`docs/BUILD_EXECUTAVEL.md`, `:desktop:dist` + `jpackage`).
+Depois de criar o JAR e o ícone, rode `.\installer\build.ps1` no PowerShell 7. Distribua o ZIP inteiro.
 
-```bash
-bash installer/build.sh
-```
-
-Para distribuir, compacte **juntos** `OrbitalSetup.exe` e a pasta `payload/`:
-
-```
-Orbital-1.1.0-win64-usuario.zip
+```text
+Orbital-3.0.5-win64-usuario.zip
 ├── OrbitalSetup.exe
 └── payload/
-    └── ...
+    ├── Orbital.exe
+    ├── app/Orbital.jar
+    ├── runtime/
+    └── LICENSE, CREDITS.md, NOTICE.txt, THIRD_PARTY_LICENSES/, docs/
 ```
 
 O instalador procura `payload/` ao lado de si mesmo. Se a pasta estiver

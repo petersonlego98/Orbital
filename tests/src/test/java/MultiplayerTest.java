@@ -272,6 +272,8 @@ public class MultiplayerTest{
             SpaceBattle server = new SpaceBattle(hostMatch.seed), view = new SpaceBattle(clientMatch.seed);
             view.input.set(1, 0, 0);
             view.boost = true;
+            view.firing = true;
+            view.sight.set(13f, 4f, -31f);
             deadline = System.currentTimeMillis() + 3000;
             while(System.currentTimeMillis() < deadline && view.fuel >= SpaceBattle.maxFuel){
                 clientMatch.updateClient(view, 0.02f);
@@ -282,6 +284,9 @@ public class MultiplayerTest{
             assertEquals(1, server.remoteOcts.size);
             assertEquals(1, view.remoteOcts.size);
             assertTrue(server.remoteOcts.first().vel.x > 0);
+            assertTrue(server.remoteOcts.first().firing);
+            assertEquals(0f, server.remoteOcts.first().sight.dst(view.sight));
+            assertFalse(server.firing);
             assertTrue(view.fuel < SpaceBattle.maxFuel && view.fuel > 0);
             assertEquals(hostMatch.localColor(), view.remoteOcts.first().color);
             hostMatch.close();

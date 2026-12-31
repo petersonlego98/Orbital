@@ -1,5 +1,19 @@
 # Supabase — fallback do CloudSync
 
+## Pacote Fundador comercial
+
+A [consulta autenticada](functions/founder-status/index.ts) usa POST em `founder-status`. O cliente envia o ID token Google em Authorization Bearer. A função valida assinatura, emissor, audiência e validade antes de consultar o banco ou o Google Play. A verificação JWT do gateway fica desativada para permitir esse token externo. O corpo aceita apenas `{}` ou `{"token":"..."}`. Sem recibo, `RECHECK` pede revalidação de um registro anterior e `EMPTY` indica ausência de registro ativo. Nenhum dos dois concede benefícios.
+
+Desde 29/12/2026, apenas um recibo comercial reconhecido pelo Play como comprado e confirmado, vinculado à conta e com o mesmo hash de token em estado `PURCHASED` na [consulta restrita](migrations/20261229000000_founder_receipt_active.sql), retorna `ENTITLED` com `owned=true` e `product=founder_pack`. A migração e a função foram publicadas no orbital-cloud-sync. A consulta não grava recibos nem confirma pedidos. Todas as respostas mantêm `salesEnabled=false`. A função comercial `founder` segue bloqueada.
+
+A função aceita em `FOUNDER_COMMERCIAL_SERVICE_ACCOUNT` apenas JSON de conta de serviço de `orbital-founder-commercial@orbital-play-games.iam.gserviceaccount.com` no projeto `orbital-play-games`. Em 28/12/2026 às 17h30, o Supabase obteve HTTP 200 nas leituras do catálogo, do produto `founder_pack` de `com.orbital.peterson` e das compras anuladas. A única opção `founder-standard` estava `INACTIVE`. ProductPurchaseV2 recusou o token fictício com 400. A validação de recibo comercial real continua pendente. O HTTP 403 `SALES_DISABLED` no Android confirma o bloqueio da função antes da autenticação.
+
+Em 28/12/2026, a função [founder](functions/founder/index.ts) foi publicada separadamente em `orbital-cloud-sync`. A [migração](migrations/20261228000000_founder_commercial.sql) já foi aplicada diretamente nesse projeto. Não reaplique o arquivo sobre os objetos existentes. A função faz sua própria autenticação Google quando habilitada. Com o bloqueio atual, POST devolve HTTP 403 e `SALES_DISABLED` mesmo com parâmetros enviados pelo cliente. Não há chave para ativação pelo aplicativo.
+
+O identificador de conta comercial é calculado no servidor. Nunca reutilizar o identificador do app de testes, a credencial de testes ou o save como prova de compra. Consulte o [plano da prioridade 10](../docs/PLANO_ORBITAL_90_DIAS.md) antes de alterar a implantação.
+
+Para repetir os testes na raiz com Node 24 e `@electric-sql/pglite` disponível, execute `node --test tests/adb/founder/*.test.mjs`. A variável `PGLITE_URL` aceita uma URL local para o módulo. Os testes usam banco em memória e respostas controladas do Google.
+
 Duas Edge Functions (`bootstrap`, `sync`) implementam o mesmo contrato do Cloudflare Worker,
 para o jogo continuar sincronizando o estado do jogador quando o Worker estiver sem cota.
 

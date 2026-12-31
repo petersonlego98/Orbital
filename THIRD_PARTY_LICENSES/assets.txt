@@ -83,7 +83,7 @@ sons CC0 listados no manifesto após a migração.
 ================================================================================
 3A. MODELOS 3D (core/assets/models) - GPLv3
 ================================================================================
-Os 51 arquivos de core/assets/models sao usados na batalha 3D do Portal, na
+Os arquivos de core/assets/models sao usados na batalha 3D do Portal, na
 previa do universo e na viagem de carga. Origem por grupo (detalhe por arquivo
 no manifest.csv, categoria "modelo3d"):
 
@@ -98,6 +98,11 @@ no manifest.csv, categoria "modelo3d"):
   malha; disperse e segment sao extrusoes 3D dos sprites; cargo, depot, pad,
   voyage.png e floor-*.png saem dos sprites de blocos e pisos
   (tools/modelos_viagem.py).
+- tools/batalha_tripo.py adapta as malhas Tripo 3D de oct-brood,
+  flare-brood e zenith-brood aos sprites stellar-brood do jogo.
+- tools/arachnus.py gera as malhas e texturas de spectre, scathe-preview
+  e das pecas de toxopid (foot, joint-base, leg e leg-base) por extrusao
+  dos sprites do jogo (Anuken/Mindustry e colaboradores, GPLv3).
 - Procedural do Orbital: rock, rock-low, shard e sphere (Blender, em
   tools/modelos_para_jogo.py) e detail-rock, detail-metal e fx
   (tools/texturas_batalha.py), sem fontes externas.

@@ -41,6 +41,9 @@ public final class MpMatch implements AutoCloseable{
     private long lastSnapshotSend, lastInputSend, lastInputChange;
     private float lastMoveX, lastMoveY, lastMoveZ;
     private boolean lastBoost;
+    private final MpAim aim = new MpAim();
+    private final MpEnemySync enemySync = new MpEnemySync();
+    private int sentWave = -1, sentKills = -1;
     private volatile String failure = "";
     private long lastHostPacketAt;
     private boolean closed, started;
@@ -86,9 +89,7 @@ public final class MpMatch implements AutoCloseable{
     public void registerPeer(PlayerInfo info, Message input){
         if(info == null) return;
         players.put(info.id, copy(info));
-        Message stored = new Message(MpPackets.Type.INPUT);
-        stored.moveX = input.moveX; stored.moveY = input.moveY; stored.moveZ = input.moveZ; stored.boost = input.boost;
-        inputs.put(info.id, stored);
+        inputs.put(info.id, input);
         lastSeen.put(info.id, System.currentTimeMillis());
     }
 
@@ -100,9 +101,12 @@ public final class MpMatch implements AutoCloseable{
         battle.localColor = localColor();
         updateRemoteOcts(battle, delta, now);
         int rate = Math.max(5, MpConfig.snapshotRateHz);
-        if(now - lastSnapshotSend >= 1000L / rate){
+        boolean changed = sentWave != battle.wave || sentKills != battle.kills;
+        if(changed || now - lastSnapshotSend >= 1000L / rate){
+            sentWave = battle.wave;
+            sentKills = battle.kills;
             lastSnapshotSend = now;
-            sendSnapshot(battle);
+            sendSnapshot(battle, changed);
         }
     }
 
@@ -116,11 +120,7 @@ public final class MpMatch implements AutoCloseable{
             if(message.type == MpPackets.Type.INPUT && !(Math.abs(message.moveX) <= 1 && Math.abs(message.moveY) <= 1 && Math.abs(message.moveZ) <= 1)) continue;
             lastSeen.put(peer, now);
             if(message.type == MpPackets.Type.INPUT){
-                Message stored = inputs.computeIfAbsent(peer, id -> new Message(MpPackets.Type.INPUT));
-                stored.moveX = message.moveX;
-                stored.moveY = message.moveY;
-                stored.moveZ = message.moveZ;
-                stored.boost = message.boost;
+                inputs.put(peer, message);
             }else if(message.type == MpPackets.Type.PLAYER_LEFT){
                 removePeer(battle, peer, true);
             }
@@ -191,22 +191,26 @@ public final class MpMatch implements AutoCloseable{
             if(input != null && since(lastSeen.getOrDefault(info.id, 0L), now) < 1200){
                 oct.input.set(input.moveX, input.moveY, input.moveZ);
                 oct.boost = input.boost;
+                MpAim.apply(battle, oct, input);
             }else{
                 oct.input.setZero();
-                oct.boost = false;
+                oct.boost = oct.firing = false;
+                oct.focus = null;
             }
         }
         //remove octs whose player is gone
         battle.remoteOcts.removeAll(o -> !players.containsKey(o.playerId));
     }
 
-    private void sendSnapshot(SpaceBattle battle){
+    private void sendSnapshot(SpaceBattle battle, boolean changed){
         Snapshot full = new Snapshot();
         full.snapshotId = ++snapshotId;
         full.state = battle.state.ordinal();
         full.wave = battle.wave;
         full.kills = battle.kills;
         full.time = battle.time;
+        full.cleared = battle.wavesCleared;
+        full.countdown = battle.waveCountdown();
         PlayerInfo hostInfo = players.get(hostId);
         PlayerState hostState = playerState(battle.player, hostId, hostInfo == null ? localColor() : hostInfo.color, true);
         hostState.shield = battle.shield;
@@ -218,6 +222,7 @@ public final class MpMatch implements AutoCloseable{
         }
         for(Ship enemy : battle.enemies){
             EnemyState e = new EnemyState();
+            e.enemyId = enemy.enemyId;
             e.kind = (byte)(enemy.kind == Kind.brood ? 1 : enemy.zenith ? 2 : 0);
             e.x = enemy.pos.x; e.y = enemy.pos.y; e.z = enemy.pos.z;
             e.vx = enemy.vel.x; e.vy = enemy.vel.y; e.vz = enemy.vel.z;
@@ -246,7 +251,7 @@ public final class MpMatch implements AutoCloseable{
             if(info.id == hostId) continue;
             Transport.Endpoint ep = endpointFor(info.id);
             if(ep == null) continue;
-            for(byte[] part : parts) transport.send(ep, Transport.Delivery.UNRELIABLE_SEQUENCED, part);
+            for(byte[] part : parts) transport.send(ep, changed ? Transport.Delivery.RELIABLE : Transport.Delivery.UNRELIABLE_SEQUENCED, part);
         }
     }
 
@@ -262,6 +267,7 @@ public final class MpMatch implements AutoCloseable{
 
     private static PlayerState playerState(RemoteOct oct, int color){
         PlayerState p = new PlayerState();
+        p.hits = oct.hits;
         p.id = oct.playerId; p.color = color;
         p.x = oct.pos.x; p.y = oct.pos.y; p.z = oct.pos.z;
         p.vx = oct.vel.x; p.vy = oct.vel.y; p.vz = oct.vel.z;
@@ -274,6 +280,7 @@ public final class MpMatch implements AutoCloseable{
     public void updateClient(SpaceBattle battle, float delta){
         if(closed) return;
         long now = System.currentTimeMillis();
+        battle.hitTime = Math.max(0f, battle.hitTime - delta);
         pollClientEvents(battle, now);
         queueInput(battle);
         sendDirtyInput(now);
@@ -335,6 +342,8 @@ public final class MpMatch implements AutoCloseable{
         merged.wave = meta.wave;
         merged.kills = meta.kills;
         merged.time = meta.time;
+        merged.countdown = meta.countdown;
+        merged.cleared = meta.cleared;
         for(int i = 0; i < expectedParts; i++){
             Snapshot p = partialSnapshots.get(i);
             merged.players.addAll(p.players);
@@ -352,12 +361,9 @@ public final class MpMatch implements AutoCloseable{
     }
 
     private void sendDirtyInput(long now){
-        SpaceBattle battle; //input data is passed through apply/send fields
         int rate = Math.max(5, MpConfig.inputRateHz);
         long interval = 1000L / rate;
         if(now - lastInputSend < interval) return;
-        //SpaceBattleDialog writes local input into battle.input before calling updateClient; see sendInput below
-        //this method is completed by the overloaded call in SpaceBattleDialog via pendingInput fields
         if(pendingInput != null){
             Message message = pendingInput;
             pendingInput = null;
@@ -374,11 +380,12 @@ public final class MpMatch implements AutoCloseable{
     /** Client copies its local input/boost here; only changes are sent, plus a low-rate keepalive repeat. */
     public void queueInput(SpaceBattle battle){
         float boost = battle.boost ? 1f : 0f;
-        if(battle.input.x != lastMoveX || battle.input.y != lastMoveY || battle.input.z != lastMoveZ || (boost > 0.5f) != lastBoost || System.currentTimeMillis() - lastInputChange > 400){
+        if(aim.changed(battle) || battle.input.x != lastMoveX || battle.input.y != lastMoveY || battle.input.z != lastMoveZ || (boost > 0.5f) != lastBoost || System.currentTimeMillis() - lastInputChange > 400){
             lastMoveX = battle.input.x; lastMoveY = battle.input.y; lastMoveZ = battle.input.z; lastBoost = boost > 0.5f;
             lastInputChange = System.currentTimeMillis();
             Message message = new Message(MpPackets.Type.INPUT);
             message.moveX = lastMoveX; message.moveY = lastMoveY; message.moveZ = lastMoveZ; message.boost = lastBoost;
+            aim.capture(battle, message);
             pendingInput = message;
         }
     }
@@ -410,7 +417,7 @@ public final class MpMatch implements AutoCloseable{
         }
         Snapshot a = older.snapshot;
         Snapshot b = newer.snapshot;
-        Snapshot latest = b;
+        Snapshot latest = snapshots.peekLast().snapshot;
         // A new wave needs at least the intermission, even after a gap in snapshots.
         if(latest.wave < 0 || latest.wave > battle.wave + 1 + Math.max(0f, latest.time - battle.time) / 4f) return;
         battle.state = State.values()[Mathf.clamp(latest.state, 0, State.values().length - 1)];
@@ -418,6 +425,8 @@ public final class MpMatch implements AutoCloseable{
         battle.kills = latest.kills;
         battle.time = latest.time;
         int cleared = latest.enemies.isEmpty() && latest.state == State.fighting.ordinal() ? latest.wave : Math.max(0, latest.wave - 1);
+        battle.syncCountdown(latest.countdown);
+        if(latest.cleared >= 0) cleared = Math.min(latest.cleared, latest.wave);
         battle.wavesCleared = Math.max(battle.wavesCleared, cleared);
 
         //local player
@@ -431,6 +440,7 @@ public final class MpMatch implements AutoCloseable{
             player.yaw = lerpAngle(pa.yaw, pb.yaw, alpha);
             player.roll = Mathf.lerp(pa.roll, pb.roll, alpha);
             player.health = Mathf.lerp(pa.health, pb.health, alpha);
+            aim.confirm(battle, pb.hits);
             battle.shield = Mathf.lerp(pa.shield, pb.shield, alpha);
             battle.fuel = Mathf.lerp(pa.fuel, pb.fuel, alpha);
             battle.localColor = pb.color != 0 ? pb.color : localColor();
@@ -459,44 +469,7 @@ public final class MpMatch implements AutoCloseable{
         }
         battle.remoteOcts.removeAll(o -> !seen.contains(o.playerId));
 
-        //enemies (index-matched interpolation)
-        List<EnemyState> ea = a.enemies, eb = b.enemies;
-        battle.enemies.removeAll(e -> e.health <= 0f);
-        int enemyCount = eb.size();
-        for(int i = 0; i < enemyCount; i++){
-            EnemyState cur = eb.get(i);
-            EnemyState prev = i < ea.size() ? ea.get(i) : cur;
-            Kind kind = cur.kind == 1 || cur.kind == 3 ? Kind.brood : Kind.drone;
-            if(prev.kind != cur.kind || prev.arachnusIndex != cur.arachnusIndex) prev = cur;
-            Ship ship;
-            if(i < battle.enemies.size && battle.enemies.get(i).kind == kind){
-                ship = battle.enemies.get(i);
-            }else{
-                ship = new Ship(kind);
-                if(i < battle.enemies.size) battle.enemies.set(i, ship);
-                else battle.enemies.add(ship);
-            }
-            Vec3 pos = interpolate(prev.x, prev.y, prev.z, cur.x, cur.y, cur.z, alpha);
-            Vec3 vel = interpolateV(prev.vx, prev.vy, prev.vz, cur.vx, cur.vy, cur.vz, alpha);
-            ship.pos.set(pos); ship.vel.set(vel);
-            ship.yaw = lerpAngle(prev.yaw, cur.yaw, alpha);
-            ship.roll = Mathf.lerp(prev.roll, cur.roll, alpha);
-            ship.zenith = cur.kind == 2;
-            ship.health = cur.health; ship.flash = cur.flash; ship.age = cur.age;
-            if(cur.kind == 3){
-                int scale = Arachnus.multiplier(battle.wave, cur.arachnusIndex);
-                if(ship.arachnus == null || ship.arachnus.index != cur.arachnusIndex || ship.arachnus.scale != scale){
-                    ship.arachnus = new Arachnus(scale, cur.arachnusIndex);
-                }
-                Arachnus boss = ship.arachnus;
-                boss.aim.set(cur.aimX, cur.aimY, cur.aimZ);
-                for(int j = 0; j < boss.legs.length; j++) boss.legs[j].health = (cur.legs[j] & 255) * boss.legHealth / 255f;
-                boss.pose(ship);
-            }else{
-                ship.arachnus = null;
-            }
-        }
-        while(battle.enemies.size > enemyCount) battle.enemies.remove(battle.enemies.size - 1);
+        enemySync.apply(battle, latest, a, b, alpha);
 
         //shots: update existing slots to keep renderer "shown" state for continuous streaming
         List<ShotState> sa = a.shots, sb = b.shots;

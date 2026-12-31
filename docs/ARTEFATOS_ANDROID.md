@@ -1,5 +1,7 @@
 # Artefatos Android — pasta fixa
 
+> Em PowerShell, defina `$env:ORBITAL_ADB_DEVICE` com o endereço e a porta do aparelho de teste.
+
 Todos os APK/AAB distribuíveis ficam em **`deploy/android/`** (já está no `.gitignore`).
 Nada de `.apk`/`.aab` na raiz do projeto. As saídas do Gradle em
 `android/build/outputs/` são rascunho regenerável — copie para `deploy/android/`
@@ -25,22 +27,22 @@ de teste avulsos) vão para **`deploy/android/_archive/`** — o que está fora 
 Toda mudança que vai para um APK/AAB é testada em **dois** alvos `adb`, não só em um:
 
 1. **Aparelho por USB** — o dispositivo conectado no cabo.
-2. **Aparelho por Wi-Fi** — `192.168.4.8:5556`.
+2. **Aparelho por Wi-Fi** — `$env:ORBITAL_ADB_DEVICE`.
 
 ```powershell
 adb devices                     # confere o aparelho USB
-adb connect 192.168.4.8:5556    # conecta o aparelho pela rede
+adb connect $env:ORBITAL_ADB_DEVICE    # conecta o aparelho pela rede
 adb devices                     # os dois devem aparecer como "device"
 ```
 
 Com os dois conectados, escolha o alvo com `-d` (o único aparelho USB) ou
-`-s 192.168.4.8:5556` (o aparelho de rede):
+`-s $env:ORBITAL_ADB_DEVICE` (o aparelho de rede):
 
 ```powershell
 adb -d install -r "android\build\outputs\apk\debug\android-debug.apk"
-adb -s 192.168.4.8:5556 install -r "android\build\outputs\apk\debug\android-debug.apk"
+adb -s $env:ORBITAL_ADB_DEVICE install -r "android\build\outputs\apk\debug\android-debug.apk"
 adb -d logcat
-adb -s 192.168.4.8:5556 logcat
+adb -s $env:ORBITAL_ADB_DEVICE logcat
 ```
 
 Só considere o teste concluído quando o comportamento foi conferido nos dois.

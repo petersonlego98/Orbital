@@ -27,8 +27,8 @@ class ModuleTiersTest{
             counts[tier]++;
             total++;
         }
-        assertEquals(59, total, "the live catalogue has 59 module blocks");
-        assertArrayEquals(new int[]{0, 9, 7, 17, 18, 8}, counts);
+        assertEquals(67, total, "the live catalogue has 67 module blocks");
+        assertArrayEquals(new int[]{0, 9, 7, 17, 26, 8}, counts);
     }
 
     @Test

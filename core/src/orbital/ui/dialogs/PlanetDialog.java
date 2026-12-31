@@ -46,6 +46,8 @@ import static orbital.ui.dialogs.PlanetDialog.Mode.*;
 public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     //if true, enables launching anywhere for testing
     public static boolean debugSelect = false, debugSectorAttackEdit, debugShowNumbers = false;
+    /** Debug only: list every system in the expedition menu, locked or not. */
+    public static boolean debugShowSystems = false;
     public static float sectorShowDuration = 60f * 2.4f;
 
     public final FrameBuffer buffer = new FrameBuffer(2, 2, true);
@@ -221,6 +223,8 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     /** Resets selection/zoom/camera state and announces newly unlocked presets before the map is shown. */
     private void prepareShow(){
+        //pads already standing in this sector re-assert their unlocks (older saves, missed events)
+        if(Vars.state.rules.sector != null) LaunchPadProgression.onSectorLoad();
         //view current planet by default
         if(Vars.state.rules.sector != null){
             state.planet = Vars.state.rules.sector.planet;
@@ -245,9 +249,11 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         showed = false;
         listener = s -> {};
 
-        //when the map is opened from the menu and not from inside a sector, show the system itself
+        //when the map is opened from the menu and not from inside a sector, open on Quatia's
+        //starting sector instead of the system view centred on the star
         if(Vars.state.rules.sector == null && Vars.state.isMenu()){
-            viewSystem();
+            state.planet = Planets.qatia;
+            state.systemView = false;
         }else{
             state.systemView = false;
         }
@@ -272,7 +278,9 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
         //Open the map facing the sector the player is actually in, squad sectors included.
         Sector focus = Vars.state.rules.sector != null && Vars.state.rules.sector.planet == state.planet
-            ? Vars.state.rules.sector : state.planet.getLastSector();
+            ? Vars.state.rules.sector
+            : Vars.state.isMenu() && state.planet == Planets.qatia ? Planets.qatia.sectors.get(Planets.qatia.startSector)
+            : state.planet.getLastSector();
         focusSector = state.systemView ? null : focus;
         if(!state.systemView && focus != null) lookAt(focus);
     }
@@ -298,8 +306,12 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
                     bottomRow.button("@planets.system", Icon.planet, this::viewSystem).size(200f, 54f).pad(2).bottom();
                     bottomRow.row();
                     bottomRow.add(new Table(t -> addTech(t))).colspan(2).center();
+                    bottomRow.row();
+                    if(orbital.Vars.debugBuild) bottomRow.button("Exportar ícones", Icon.download, this::exportPlanetIcons).size(200f, 54f).pad(2).bottom();
                 }else if(mode == look){
                     addTech(bottomRow);
+                    bottomRow.row();
+                    if(orbital.Vars.debugBuild) bottomRow.button("Exportar ícones", Icon.download, this::exportPlanetIcons).size(200f, 54f).pad(2).bottom();
                 }
             };
             buildPortraitRows.run();
@@ -326,6 +338,59 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
 
     void addSystem(){
         buttons.button("@planets.system", Icon.planet, this::viewSystem).size(200f, 54f).pad(2).bottom().visible(() -> mode == look && !state.systemView);
+        if(orbital.Vars.debugBuild) buttons.button("Exportar ícones", Icon.download, this::exportPlanetIcons).size(200f, 54f).pad(2).bottom().visible(() -> mode == look);
+    }
+
+    /** Renders every atlas world alone at 512x512 and saves PNGs for the Play Games achievements. */
+    void exportPlanetIcons(){
+        arc.files.Fi dir = Core.settings.getDataDirectory().child("planet-icons");
+        dir.mkdirs();
+        FrameBuffer fb = new FrameBuffer(512, 512, true);
+        PlanetParams params = new PlanetParams();
+        params.drawUi = false;
+        params.drawSkybox = true;
+        params.alwaysDrawAtmosphere = true;
+        params.uiAlpha = 0f;
+        params.viewW = params.viewH = 512;
+        int done = 0;
+        for(int level = 1; level <= 100; level++){
+            Planet body = orbital.content.ExpeditionAtlas.at(level);
+            if(body == null) continue;
+            params.planet = body;
+            params.previewDestination = body;
+            //frame every world at the same apparent size: distance ~4.6 radii, never inside the body
+            float span = body.radius + body.camRadius;
+            params.zoom = 1f + (body.radius * 4.6f - span * 4f) / (span * 2f);
+            //look from the star's side so the lit face is toward the camera, not the night side
+            Vec3 toStar = Tmp.v31.set(body.solarSystem.position).sub(body.position);
+            if(toStar.len() < 0.001f) toStar.set(0.25f, 0.45f, 1f);
+            params.camPos.set(toStar).nor().add(0f, 0.35f, 0f).nor();
+            fb.begin(Color.black);
+            planets.render(params);
+            Pixmap pixmap = new Pixmap(512, 512);
+            java.nio.ByteBuffer pixels = pixmap.getPixels();
+            Gl.readPixels(0, 0, 512, 512, Gl.rgba, Gl.unsignedByte, pixels);
+            fb.end();
+            //GL rows come bottom-up; flip them so the PNG matches the screen
+            byte[] row = new byte[512 * 4];
+            for(int y = 0; y < 256; y++){
+                int top = y * 512 * 4, bottom = (511 - y) * 512 * 4;
+                pixels.position(top); pixels.get(row);
+                byte[] other = new byte[512 * 4];
+                pixels.position(bottom); pixels.get(other);
+                pixels.position(top); pixels.put(other);
+                pixels.position(bottom); pixels.put(row);
+            }
+            pixels.position(0);
+            String slug = java.text.Normalizer.normalize(body.localizedName, java.text.Normalizer.Form.NFD)
+                .replaceAll("[^\\p{ASCII}]", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+            PixmapIO.writePng(dir.child(String.format("%03d-%s.png", level, slug)), pixmap);
+            pixmap.dispose();
+            done++;
+        }
+        fb.dispose();
+        ui.showInfoFade("Ícones exportados: " + done + " em " + dir.absolutePath());
+        Log.info("[planet-icons] exported @ icons to @", done, dir.absolutePath());
     }
 
     void addTech(){
@@ -669,7 +734,7 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
     }
 
     boolean selectable(Planet planet){
-        if(planet.removed || !LaunchPadProgression.visible(planet)) return false;
+        if(planet.removed || (!debugShowSystems && !LaunchPadProgression.visible(planet))) return false;
         if(mode == select){
             if(!selectOtherPlanets) return planet == state.planet;
             //destinations: any discovered world, with or without a captured sector
@@ -713,8 +778,15 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
             t.top().left();
             t.touchable = Touchable.childrenOnly;
             ScrollPane pane = new ScrollPane(null, Styles.noBarPane);
-            //cap the list above the bottom buttons: uncapped, every body ran over the back button
-            t.add(pane).pad(4f).top().left().maxHeight(Core.scene.getHeight() - Scl.scl(150f)).row();
+            //cap the list above the bottom buttons: uncapped, every body ran over the back button.
+            //Portrait stacks up to three button rows plus the sector panel, landscape one row;
+            //recompute on resize so rotating the device keeps the list clear of the buttons.
+            arc.scene.ui.layout.Cell<ScrollPane> paneCell = t.add(pane).pad(4f).top().left();
+            Runnable capList = () -> paneCell.maxHeight(Math.max(Scl.scl(120f),
+                Core.scene.getHeight() - Scl.scl(Core.graphics.isPortrait() ? 300f : 110f)));
+            capList.run();
+            pane.update(capList);
+            paneCell.row();
             Table starsTable = new Table();
             starsTable.top().left();
             pane.setWidget(starsTable);
@@ -1088,7 +1160,15 @@ public class PlanetDialog extends BaseDialog implements PlanetInterfaceRenderer{
         state.otherCamPos = null;
         state.otherCamAlpha = 0f;
         state.camPos.set(0.18f, 1f, 0.24f).nor();
-        state.systemDistance = 34f;
+        //frame the system by its farthest known body: the first system sits centred and
+        //close, wider systems pull the camera back as more of them unlock
+        float farthest = 0f;
+        for(Planet body : content.planets()){
+            if(body.solarSystem == state.planet && body != state.planet && (debugShowSystems || LaunchPadProgression.visible(body))){
+                farthest = Math.max(farthest, body.orbitRadius);
+            }
+        }
+        state.systemDistance = Mathf.clamp(14f + farthest * 1.6f, 18f, 60f);
         zoom = state.zoom = 1f;
 
         updateSelected();

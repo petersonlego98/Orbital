@@ -1,5 +1,9 @@
 # Relatorio — modo MOBA 5v5
 
+> Em PowerShell, defina `$env:ORBITAL_ADB_DEVICE` com o endereço e a porta do aparelho de teste.
+
+O [plano de melhorias do MOBA 5x5](PLANO_MELHORIAS_MOBA_5X5.md) organiza as pendências da seção 6 e os testes de desempenho, jogabilidade e rede.
+
 > **Atualização de 25/12/2026:** o mapa passou de 72×72 para **288×288 tiles** e os
 > alcances/velocidades deixaram de ser fixos por papel — agora vêm das armas reais do
 > jogo 2D (`MobaRanges`). Os números das seções 1–5 são os da primeira versão; o que
@@ -331,7 +335,7 @@ Requisitos visuais pedidos pelo Péterson depois da validacao no aparelho (22/12
   e lotes.
 - Ainda falta:
   - validacao visual dos R1 a R6 no aparelho (o APK debug foi compilado e instalado em
-    `192.168.4.8:5556`; os testes rodam sem contexto OpenGL);
+    `$env:ORBITAL_ADB_DEVICE`; os testes rodam sem contexto OpenGL);
   - controles de jogador para o campeao (mover, atacar, conjurar, comprar): hoje os
     campeoes sao todos bots; `botsEnabled = false` congela os campeoes e os metodos
     `castAbility`, `buyItem`, `spendSkillPoint`, `deployReinforcement` ja estao prontos
@@ -367,6 +371,23 @@ Requisitos visuais pedidos pelo Péterson depois da validacao no aparelho (22/12
 - **Animação:** pose de passada por tipo em `MobaSceneRenderer.animate` (mech, legs,
   tank, crawl, hover), inclinação na curva, respiro parado e poeira nos pés — detalhes
   em [REQUISITOS_CENA_MOBA_3D.md](REQUISITOS_CENA_MOBA_3D.md) (R4).
+- **Fundo do universo:** `MobaSceneRenderer.drawUniverse` desenha o cubemap de estrelas do jogo (`renderer.planets.skybox`, o mesmo das cenas de batalha espacial, viagem e cometa) atrás do setor, a partir da origem com a direção da câmera orbital: o céu gira junto com a cena e o chão cobre o resto. Validado no aparelho `$env:ORBITAL_ADB_DEVICE` em 26/12/2026 (estrelas e nebulosa visíveis ao redor da arena, sem erros no logcat).
+- **HUD de combate do MOBA (26/12/2026):** `MobaDialog.MobaHud` substitui o antigo HUD de
+  tabelas por um HUD desenhado em pixels: minimapa no canto superior esquerdo (terreno
+  gerado de `MobaMap` numa textura, estruturas, campeoes, tropas, acampamentos, monstros e
+  a area da camera; toque/arraste move a camera), lista dos 5 aliados com retrato, nivel,
+  vida e respawn (toque seleciona o campeao seguido), placar azul/vermelho com abates,
+  torres, ouro e tempo no topo, ouro/KDA e botoes de pausa e saida no canto superior
+  direito, joystick virtual e painel de vida/XP do campeao seguido embaixo a esquerda,
+  botao de ataque com mira, 4 habilidades em arco (Q/W/E/R) com tempo de recarga, pips de
+  nivel e toque para conjurar, botoes de recordar/regenerar/feitico, fila dos campeoes
+  inimigos e avisos de abate recentes. Suporta multitoque (joystick e habilidades ao mesmo
+  tempo) e mantem os controles de teclado (WASD/setas, roda, arrastar, Q/E, C, F, Esc). O
+  `MobaSceneRenderer.render` agora desliga o back-face culling ao final (o passe 3D deixava
+  o culling ligado e escondia os retangulos 2D do HUD). Validado no aparelho
+  `$env:ORBITAL_ADB_DEVICE` em 26/12/2026: minimapa, placar, lista, joystick, botoes, pausa
+  ("PAUSADO"), selecao de campeao pela lista, toque no minimapa, arraste no joystick,
+  recarga das habilidades e saida funcionando, sem erros no logcat.
 - **Testes:** `MobaRenderMathTest` ganhou os testes de pose/curva; `MobaMatchTest`,
   `MobaLaneGeometryTest` e `MobaRuntimeTest` seguem cobrindo regras e geometria com o
   mapa novo.

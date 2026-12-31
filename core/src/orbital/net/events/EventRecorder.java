@@ -4,6 +4,7 @@ import arc.*;
 import arc.struct.*;
 import arc.util.*;
 import orbital.game.EventType.*;
+import orbital.gen.*;
 
 import java.io.*;
 
@@ -15,6 +16,11 @@ import java.io.*;
  * <p>Payloads are intentionally tiny. Entities and tiles are identified by their integer id/pos;
  * anything the client already knows is not repeated. This is the whole point of the format: the
  * wire carries "what happened", not "what the world looks like now".</p>
+ *
+ * <p>Besides the discrete hooks, {@link #sampleUnits()} emits position, health and attribute
+ * changes at a fixed interval (see {@code orbital.positionInterval}, default 100 ms). The
+ * replicator calls it before flushing, so moving units reach the clients even though the
+ * authoritative mode does not send full entity snapshots anymore.</p>
  */
 public final class EventRecorder{
     private final EventStore store;
@@ -22,8 +28,31 @@ public final class EventRecorder{
     /** True while the recorder is installed; guarded so a second install cannot duplicate events. */
     private static boolean installed;
 
+    /** Sampling interval in milliseconds; {@code -Dorbital.positionInterval=...}. */
+    private static final long positionIntervalMs = parseInterval(System.getProperty("orbital.positionInterval"));
+    /** Below these deltas an entity is considered unchanged and costs no event. */
+    private static final float positionEpsilon = 0.5f, rotationEpsilon = 0.01f, elevationEpsilon = 0.02f;
+
+    private final IntMap<UnitSample> samples = new IntMap<>();
+    private long lastSampleTime = -1;
+
     public EventRecorder(EventStore store){
         this.store = store;
+    }
+
+    /** Last sampled state of one unit, used to suppress unchanged samples. */
+    private static final class UnitSample{
+        float x, y, rotation, health, elevation;
+        int team;
+
+        UnitSample(float x, float y, float rotation, float health, int team, float elevation){
+            this.x = x;
+            this.y = y;
+            this.rotation = rotation;
+            this.health = health;
+            this.team = team;
+            this.elevation = elevation;
+        }
     }
 
     /** Registers the listeners once. Call on the server before the world starts. */
@@ -59,10 +88,23 @@ public final class EventRecorder{
         });
 
         Events.on(UnitCreateEvent.class, e -> {
-            if(e.unit != null) record(EventTypeIds.UNIT_CREATE, varint(e.unit.id), varint(e.unit.type.id));
+            if(e.unit == null) return;
+            Unit u = e.unit;
+            //Full spawn state: id, type, team, position and rotation. The client creates the unit
+            //with the server-assigned id, so later position/health events find the same entity.
+            record(EventTypeIds.UNIT_SPAWN, varint(u.id), varint(u.type.id), varint(u.team.id),
+                floatField(u.x), floatField(u.y), floatField(u.rotation));
         });
         Events.on(UnitDestroyEvent.class, e -> {
             if(e.unit != null) record(EventTypeIds.UNIT_DESTROY, varint(e.unit.id));
+        });
+        Events.on(UnitDamageEvent.class, e -> {
+            //Fired after the damage was applied (Damage.java), so health is already the new value.
+            if(e.unit != null) record(EventTypeIds.UNIT_HEALTH, varint(e.unit.id), floatField(e.unit.health));
+        });
+        Events.on(BuildDamageEvent.class, e -> {
+            //Fired after the building took the damage (BuildingComp.damage), same reasoning.
+            if(e.build != null) record(EventTypeIds.BUILD_HEALTH, varint(e.build.pos()), floatField(e.build.health));
         });
         Events.on(BulletCreateEvent.class, e -> {
             if(e.bullet != null) record(EventTypeIds.BULLET_CREATE, varint(e.bullet.id()));
@@ -83,6 +125,63 @@ public final class EventRecorder{
     /** Records one event with the current authoritative tick and a server source id. */
     public long record(int typeId, byte[]... fields){
         return recordFrom(EventRecord.SERVER_SOURCE, typeId, fields);
+    }
+
+    /**
+     * Emits position, health and attribute changes for the live units. Called by the replicator
+     * before each flush, at most once per {@code orbital.positionInterval} milliseconds. Unchanged
+     * units cost nothing; a unit seen for the first time gets a full initial sample.
+     */
+    public void sampleUnits(){
+        if(!installed || positionIntervalMs <= 0) return;
+        long now = System.currentTimeMillis();
+        if(lastSampleTime >= 0 && now - lastSampleTime < positionIntervalMs) return;
+        lastSampleTime = now;
+
+        IntSet seen = new IntSet();
+        for(Unit unit : Groups.unit){
+            if(unit == null) continue;
+            seen.add(unit.id);
+            UnitSample previous = samples.get(unit.id);
+            if(previous == null){
+                //unit that existed before the recorder (a loaded save, for example): full state
+                record(EventTypeIds.UNIT_POSITION, varint(unit.id), floatField(unit.x), floatField(unit.y),
+                    floatField(unit.rotation));
+                record(EventTypeIds.UNIT_HEALTH, varint(unit.id), floatField(unit.health));
+                record(EventTypeIds.UNIT_ATTRIBUTE, varint(unit.id), string("team"), zigzag(unit.team.id));
+                samples.put(unit.id, new UnitSample(unit.x, unit.y, unit.rotation, unit.health,
+                    unit.team.id, unit.elevation));
+                continue;
+            }
+            if(Math.abs(unit.x - previous.x) > positionEpsilon || Math.abs(unit.y - previous.y) > positionEpsilon
+                || Math.abs(unit.rotation - previous.rotation) > rotationEpsilon){
+                record(EventTypeIds.UNIT_POSITION, varint(unit.id), floatField(unit.x), floatField(unit.y),
+                    floatField(unit.rotation));
+                previous.x = unit.x;
+                previous.y = unit.y;
+                previous.rotation = unit.rotation;
+            }
+            if(Math.abs(unit.health - previous.health) > 0.005f){
+                record(EventTypeIds.UNIT_HEALTH, varint(unit.id), floatField(unit.health));
+                previous.health = unit.health;
+            }
+            if(unit.team.id != previous.team){
+                record(EventTypeIds.UNIT_ATTRIBUTE, varint(unit.id), string("team"), zigzag(unit.team.id));
+                previous.team = unit.team.id;
+            }
+            if(Math.abs(unit.elevation - previous.elevation) > elevationEpsilon){
+                record(EventTypeIds.UNIT_ATTRIBUTE, varint(unit.id), string("elevation"),
+                    zigzag(Math.round(unit.elevation * 100f)));
+                previous.elevation = unit.elevation;
+            }
+        }
+
+        //Forget units that no longer exist so a recycled id starts from a full sample again.
+        IntSeq stale = new IntSeq();
+        for(IntMap.Entry<UnitSample> entry : samples.entries()){
+            if(!seen.contains(entry.key)) stale.add(entry.key);
+        }
+        for(int i = 0; i < stale.size; i++) samples.remove(stale.get(i));
     }
 
     /** Records a player-originated event (input, chat command, build order). */
@@ -106,29 +205,51 @@ public final class EventRecorder{
 
     //region compact payload helpers
 
+    /** Unsigned LEB128 varint, written straight into a small array (no stream allocation). */
     public static byte[] varint(long value){
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try{
-            EventCodec.writeVarInt(new DataOutputStream(bytes), value);
-        }catch(IOException impossible){
+        byte[] buf = new byte[10];
+        int n = 0;
+        long v = value;
+        while((v & ~0x7FL) != 0){
+            buf[n++] = (byte)((v & 0x7F) | 0x80);
+            v >>>= 7;
         }
-        return bytes.toByteArray();
+        buf[n++] = (byte)v;
+        return n == buf.length ? buf : java.util.Arrays.copyOf(buf, n);
     }
 
     public static byte[] bool(boolean value){
         return new byte[]{(byte)(value ? 1 : 0)};
     }
 
+    /** Signed value with zigzag encoding; small magnitudes cost one byte. */
+    public static byte[] zigzag(long value){
+        return varint((value << 1) ^ (value >> 63));
+    }
+
+    /** Float quantized to hundredths (0.01 resolution) as a zigzag varint. */
+    public static byte[] floatField(float value){
+        return zigzag(Math.round(value * 100f));
+    }
+
+    private static long parseInterval(String value){
+        if(value == null) return 100L;
+        try{
+            long parsed = Long.parseLong(value);
+            return parsed >= 0 ? parsed : 100L;
+        }catch(NumberFormatException invalid){
+            return 100L;
+        }
+    }
+
     public static byte[] string(String value){
         if(value == null) return new byte[0];
         byte[] utf8 = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try{
-            EventCodec.writeVarInt(new DataOutputStream(bytes), utf8.length);
-            bytes.write(utf8);
-        }catch(IOException impossible){
-        }
-        return bytes.toByteArray();
+        byte[] len = varint(utf8.length);
+        byte[] out = new byte[len.length + utf8.length];
+        System.arraycopy(len, 0, out, 0, len.length);
+        System.arraycopy(utf8, 0, out, len.length, utf8.length);
+        return out;
     }
 
     /** Concatenates already-encoded fields into one payload. */

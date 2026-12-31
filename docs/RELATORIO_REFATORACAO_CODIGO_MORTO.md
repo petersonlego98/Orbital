@@ -7,7 +7,7 @@ do backend Vulkan e 43 arquivos modificados. Achados de maior impacto verificado
 manualmente antes da publicação. **Nenhum arquivo foi editado** — este relatório é
 proposta, não changelog.
 
-O código herdado do Mindustry (pacote renomeado `mindustry → orbital`) **não** foi
+O código anterior à reorganização dos pacotes **não** foi
 candidato a poda: é upstream em uso, e mexer nele confunde diff próprio com diff herdado.
 
 ---

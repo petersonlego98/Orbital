@@ -29,7 +29,7 @@ public final class WsClient implements AutoCloseable{
     private volatile boolean connected;
     private final SecureRandom random = new SecureRandom();
 
-    /** @param url a ws:// or wss:// URL, e.g. {@code wss://orbital.example.workers.dev/ws}. */
+    /** @param url a ws:// or wss:// URL, e.g. {@code wss://events.example.org/ws}. */
     public WsClient(String url) throws IOException{
         URI uri;
         try{

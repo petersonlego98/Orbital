@@ -240,7 +240,7 @@ public final class MobaMap{
      */
     public static float[] fountainSlot(int team, int slot){
         float[][] spots = {
-            {4.2f, 4.2f}, {4.2f, 7.2f}, {4.2f, 10.2f}, {7.2f, 4.2f}, {10.2f, 4.2f}
+            {4.2f, 4.2f}, {4.2f, 8.2f}, {4.2f, 12.2f}, {8.2f, 4.2f}, {12.2f, 4.2f}
         };
         float[] s = spots[Math.floorMod(slot, spots.length)];
         return team == 0 ? new float[]{s[0], s[1]} : new float[]{size - s[0], size - s[1]};

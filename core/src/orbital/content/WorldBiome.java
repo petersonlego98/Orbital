@@ -22,6 +22,15 @@ public enum WorldBiome{
     public final String label;
     public final Color dark, mid, light;
     public final Block base, ridge, basin;
+    /** Signature ores of this biome: what a landing here is rich in, beyond the basics found everywhere. */
+    public Block[] ores;
+    /** Liquid that pools in this biome's deep basins, and its steam vent floor (null: none). */
+    public Block liquid, vent;
+    /** Weather that visits this biome's sectors, and the sector environment flags. */
+    public orbital.type.Weather weather;
+    public int env;
+    /** Peak daylight brightness of this biome, 0..1: dusk worlds never get fully bright. */
+    public float daylight = 1f;
 
     WorldBiome(String label, String dark, String mid, String light, Block base, Block ridge, Block basin){
         this.label = label;
@@ -31,5 +40,47 @@ public enum WorldBiome{
         this.base = base;
         this.ridge = ridge;
         this.basin = basin;
+    }
+
+    static{
+        iron.ores = new Block[]{oreTitanium, oreTungsten, oreScrap, orePetronio};
+        frost.ores = new Block[]{oreDormantCyst, oreTitanium, oreMetaglass, orePetronio};
+        magma.ores = new Block[]{orePyratite, oreOxide, oreThorium, orePetronio};
+        ocean.ores = new Block[]{oreMetaglass, orePlastanium, oreSporePod, orePetronio};
+        prism.ores = new Block[]{oreCrystalThorium, orePhaseFabric, oreSurgeAlloy, orePetronio};
+        sandsea.ores = new Block[]{oreScrap, oreSilicon, oreMetaglass, orePetronio};
+        forest.ores = new Block[]{oreSporePod, orePlastanium, oreCoal, orePetronio};
+        ash.ores = new Block[]{oreCoal, oreScrap, oreCarbide, orePetronio};
+        storm.ores = new Block[]{oreSurgeAlloy, orePhaseFabric, oreOxide, orePetronio};
+        jade.ores = new Block[]{oreBeryllium, oreTungsten, oreCarbide, orePetronio};
+        scarlet.ores = new Block[]{oreBlastCompound, orePyratite, oreDormantCyst, orePetronio};
+        iron.daylight = 0.85f; frost.daylight = 1f; magma.daylight = 0.7f; ocean.daylight = 1f;
+        prism.daylight = 0.9f; sandsea.daylight = 1f; forest.daylight = 0.95f; ash.daylight = 0.65f;
+        storm.daylight = 0.8f; jade.daylight = 0.85f; scarlet.daylight = 0.9f; dusk.daylight = 0.55f;
+        iron.weather = Weathers.fog; iron.env = orbital.world.meta.Env.terrestrial | orbital.world.meta.Env.groundOil;
+        frost.weather = Weathers.snow; frost.env = orbital.world.meta.Env.terrestrial;
+        magma.weather = Weathers.fog; magma.env = orbital.world.meta.Env.terrestrial;
+        ocean.weather = Weathers.rain; ocean.env = orbital.world.meta.Env.terrestrial | orbital.world.meta.Env.groundWater;
+        prism.weather = Weathers.suspendParticles; prism.env = orbital.world.meta.Env.terrestrial;
+        sandsea.weather = Weathers.sandstorm; sandsea.env = orbital.world.meta.Env.terrestrial | orbital.world.meta.Env.groundOil;
+        forest.weather = Weathers.rain; forest.env = orbital.world.meta.Env.terrestrial | orbital.world.meta.Env.groundWater | orbital.world.meta.Env.groundOil;
+        ash.weather = Weathers.fog; ash.env = orbital.world.meta.Env.terrestrial | orbital.world.meta.Env.groundOil;
+        storm.weather = Weathers.sandstorm; storm.env = orbital.world.meta.Env.terrestrial;
+        jade.weather = Weathers.sporestorm; jade.env = orbital.world.meta.Env.terrestrial;
+        scarlet.weather = Weathers.snow; scarlet.env = orbital.world.meta.Env.terrestrial;
+        dusk.weather = Weathers.fog; dusk.env = orbital.world.meta.Env.terrestrial;
+        iron.liquid = tar; iron.vent = stoneVent;
+        frost.liquid = cryofluid; frost.vent = stoneVent;
+        magma.liquid = slag; magma.vent = basaltVent;
+        ocean.liquid = water;
+        prism.liquid = arkyciteFloor; prism.vent = crystallineVent;
+        sandsea.liquid = tar; sandsea.vent = yellowStoneVent;
+        forest.liquid = water;
+        ash.liquid = tar; ash.vent = carbonVent;
+        storm.liquid = slag; storm.vent = yellowStoneVent;
+        jade.liquid = arkyciteFloor; jade.vent = arkyicVent;
+        scarlet.liquid = cryofluid; scarlet.vent = redStoneVent;
+        dusk.liquid = arkyciteFloor; dusk.vent = arkyicVent;
+        dusk.ores = new Block[]{oreFissileMatter, orePhaseFabric, oreCrystalThorium, orePetronio};
     }
 }

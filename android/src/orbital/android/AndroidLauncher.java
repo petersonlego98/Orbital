@@ -440,6 +440,7 @@ public class AndroidLauncher extends AndroidApplication{
         LauncherWindow.configure(this);
         super.onCreate(savedInstanceState);
         LumenPreview.enabled = BuildConfig.DEBUG;
+        Vars.debugBuild = BuildConfig.DEBUG;
 
         //x86/x64 Android devices (Chromebooks, x86 handhelds, emulators) are desktop-class:
         //use the desktop UI layout that already lives in core/ and keep the touch UI on ARM.
@@ -560,6 +561,11 @@ public class AndroidLauncher extends AndroidApplication{
             (android.os.PowerManager)getSystemService(POWER_SERVICE));
         orbital.graphics.g3d.Fx3D.acceleration = particleRenderer;
         initialize(new ClientLauncher(){
+            @Override
+            public orbital.service.FounderInventory founderInventory(){
+                return AndroidFounderInventory.forApp(AndroidLauncher.this);
+            }
+
             @Override
             protected orbital.graphics.StartupAtlas.Upload atlasStorage(){
                 if(arc.Core.gl30 == null) return orbital.graphics.StartupAtlas.Upload.arc;

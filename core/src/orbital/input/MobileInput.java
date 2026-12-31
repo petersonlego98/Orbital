@@ -101,7 +101,7 @@ public class MobileInput extends InputHandler implements GestureListener{
 
     /** Called by the aim stick widget when a finger lands on it or leaves it. */
     public void syncAim(){
-        aimActive = aimVector.len2() > 0.0001f;
+        aimActive = BattleRoyaleSticks.engaged(aimVector);
     }
 
     /**
@@ -411,11 +411,6 @@ public class MobileInput extends InputHandler implements GestureListener{
     }
 
     @Override
-    public void togglePlacementPause(){
-        isBuilding = !isBuilding;
-    }
-
-    @Override
     public void rotatePlacement(){
         if(block != null && block.rotate) rotation = Mathf.mod(rotation + 1, 4);
         if(!selectPlans.isEmpty()){
@@ -463,11 +458,6 @@ public class MobileInput extends InputHandler implements GestureListener{
             t.bottom().left();
             t.button(Icon.cancel, Styles.cleari, this::cancelPlacement).width(155f/2f).height(50f).margin(12f);
 
-            t.button(Icon.pause, Styles.clearTogglei, this::togglePlacementPause).width(155f/2f).checked(b -> {
-                boolean paused = !isBuilding;
-                b.getStyle().imageUp = !paused ? Icon.pause : Icon.play;
-                return paused;
-            }).height(50f).margin(12f);
         });
 
         group.fill(t -> {
@@ -1286,9 +1276,9 @@ public class MobileInput extends InputHandler implements GestureListener{
         float mouseAngle = unit.angleTo(unit.aimX(), unit.aimY());
         boolean aimCursor = omni && player.shooting && type.hasWeapons() && !boosted && type.faceTarget;
 
-        if(aimCursor){
+        if(aimCursor && !BattleRoyaleMode.active()){
             unit.lookAt(mouseAngle);
-        }else{
+        }else if(!BattleRoyaleMode.active()){
             unit.lookAt(unit.prefRotation());
         }
 
@@ -1400,16 +1390,11 @@ public class MobileInput extends InputHandler implements GestureListener{
             //autofire targeting
             //8x8: the right-hand stick aims and fires the damage weapons. Healing modules
             //self-target allies in Weapon.update and ignore this aim.
-            if(BattleRoyaleMode.active() && aimActive){
-                float distance = Math.max(unit.range(), 80f);
-                player.shooting = !boosted;
-                unit.aim(player.mouseX = unit.x + aimVector.x * distance,
-                    player.mouseY = unit.y + aimVector.y * distance, true);
-                //twin-stick: the hull faces the aim so non-rotating weapons clear their shoot
-                //cone; without this the guns stay pointed along the movement and never fire
-                unit.lookAt(player.mouseX, player.mouseY);
+            Vec2 direction = aimActive ? aimVector : stickAim;
+            if(BattleRoyaleMode.active() && direction != null){
+                BattleRoyaleSticks.fire(unit, direction, boosted);
             }else if(BattleRoyaleMode.active()){
-                //no finger on the aim stick: damage weapons hold fire; healing still self-targets
+                unit.lookAt(unit.prefRotation());
                 player.shooting = false;
             }else if(manualShooting || (TestNewFeaturesMode.active() && TestNewFeaturesMode.testShoot)){
                 player.shooting = !boosted;

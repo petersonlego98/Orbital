@@ -16,6 +16,7 @@ import orbital.annotations.Annotations.*;
 import orbital.content.*;
 import orbital.entities.*;
 import orbital.game.EventType.*;
+import orbital.game.BuildingLevels;
 import orbital.game.ExpeditionClock;
 import orbital.game.GlobalInventory;
 import orbital.game.LaunchPadProgression;
@@ -44,6 +45,8 @@ public class LaunchPad extends Block{
     public @Load(value = "@-pod", fallback = "launchpod") TextureRegion podRegion;
     public @Load(value = "@-preview", fallback = "@") TextureRegion previewRegion;
     public Color lightColor = Color.valueOf("eab678");
+    /** Blue and silver hull for the launched ship; null keeps the default white hull. */
+    public @Nullable Color rocketTint;
     public boolean acceptMultipleItems = false;
 
     public float lightStep = 1f;
@@ -52,6 +55,27 @@ public class LaunchPad extends Block{
     public float liquidPad = 2f;
     public @Nullable Liquid drawLiquid;
     public Color bottomColor = Pal.darkerMetal;
+
+    /** Send-amount multiplier reached at the maximum level. */
+    public static final float sendMaxMultiplier = 189f;
+
+    /** Compounded growth of the send amount per level so the max level reaches the multiplier. */
+    public static final float sendGrowth = (float)Math.pow(sendMaxMultiplier, 1.0 / (BuildingLevels.maxLevel - 1));
+
+    /** @return whether this pad uses the exponential send bonus (the transport copies). */
+    public boolean hasSendBonus(){
+        return this == Blocks.intersectorTerminal || this == Blocks.exportMatrix;
+    }
+
+    /** @return send-amount multiplier at {@code level}; grows exponentially. */
+    public static float sendMultiplier(int level){
+        return (float)Math.pow(sendGrowth, BuildingLevels.clamp(level) - 1);
+    }
+
+    /** @return send amount bonus at {@code level}, in percent. */
+    public static int sendBonus(int level){
+        return Mathf.round((sendMultiplier(level) - 1f) * 100f);
+    }
 
     public LaunchPad(String name){
         super(name);
@@ -70,10 +94,36 @@ public class LaunchPad extends Block{
     }
 
     @Override
+    public void displayExtra(Table table){
+        if(!hasSendBonus()) return;
+
+        int level = StatValues.statLevel;
+        int capacity = Mathf.round(itemCapacity * sendMultiplier(level));
+        int bonus = sendBonus(level);
+
+        table.row();
+        table.table(inset -> {
+            inset.left();
+            inset.add("[lightgray]" + Core.bundle.format("launch.capacity.bonus", capacity, bonus) + "[]").left().fontScale(0.7f);
+            if(StatValues.statGainPercent != null){
+                float percent = StatValues.statGainPercent.get(Stat.itemCapacity);
+                if(percent > 0f){
+                    inset.add("[lime]+" + Strings.autoFixed(percent, 1) + "%").left().padLeft(6f).fontScale(0.7f);
+                }
+            }else if(StatValues.statGain != null){
+                float gain = StatValues.statGain.get(Stat.itemCapacity);
+                if(gain > 0f){
+                    inset.add("[lime]+" + Mathf.round(gain)).left().padLeft(6f).fontScale(0.7f);
+                }
+            }
+        }).fillX().padLeft(10f);
+    }
+
+    @Override
     public void setBars(){
         super.setBars();
 
-        addBar("items", entity -> new Bar(() -> Core.bundle.format("bar.items", entity.items.total()), () -> Pal.items, () -> (float)entity.items.total() / itemCapacity));
+        addBar("items", entity -> new Bar(() -> Core.bundle.format("bar.items", entity.items.total()), () -> Pal.items, () -> (float)entity.items.total() / Math.max(1, ((LaunchPadBuild)entity).sendCapacity())));
         addBar("progress", (LaunchPadBuild build) -> new Bar(() -> Core.bundle.get("bar.launchcooldown"), () -> Pal.ammo, () -> Mathf.clamp(build.launchCounter / launchTime)));
     }
 
@@ -91,15 +141,54 @@ public class LaunchPad extends Block{
         public float launchCounter;
         /** Cargo chosen by the player for the next launch; empty means the pad launches a full buffer. */
         public final ItemSeq cargo = new ItemSeq();
+        /** Whether the pad reloads and sends the chosen cargo again after every launch. */
+        public boolean autoSend;
+        /** Resource and amount reloaded from the core by the automatic send. */
+        public final ItemSeq autoCargo = new ItemSeq();
 
         /** @return whether a cargo was chosen for the next launch. */
         public boolean hasCargo(){
             return cargo.total > 0;
         }
 
+        @Override
+        public int scaledItemCapacity(){
+            float mult = block instanceof LaunchPad pad && pad.hasSendBonus()
+                ? sendMultiplier(level) : BuildingLevels.capacityMultiplier(level);
+            return block == null ? 0 : Mathf.round(block.itemCapacity * mult);
+        }
+
+        /** @return item capacity of this pad after its level bonus. */
+        public int sendCapacity(){
+            return scaledItemCapacity();
+        }
+
+        /** @return the send amount bonus from the pad level, in percent. */
+        public int sendBonus(){
+            return block instanceof LaunchPad pad && pad.hasSendBonus()
+                ? LaunchPad.sendBonus(level) : Mathf.round((BuildingLevels.capacityMultiplier(level) - 1f) * 100f);
+        }
+
         /** @return how many items the pad waits for before launching: the chosen cargo or a full buffer. */
         public int launchThreshold(){
-            return cargo.total > 0 ? Math.min(cargo.total, itemCapacity) : itemCapacity;
+            int capacity = sendCapacity();
+            if(cargo.total > 0) return Math.min(cargo.total, capacity);
+            if(autoSend && autoCargo.total > 0) return Math.min(autoCargo.total, capacity);
+            return capacity;
+        }
+
+        /** Sets the automatic send recipe; an empty recipe turns the automatic send off. */
+        public void setAutoSend(boolean enabled, @Nullable ItemSeq recipe){
+            autoSend = enabled && recipe != null && recipe.total > 0;
+            autoCargo.clear();
+            if(!autoSend) return;
+            int capacity = sendCapacity();
+            recipe.each((item, amount) -> {
+                if(item == null || amount <= 0 || autoCargo.total >= capacity) return;
+                int kept = Math.min(amount, capacity - autoCargo.total);
+                if(kept > 0) autoCargo.add(item, kept);
+            });
+            if(autoCargo.total <= 0) autoSend = false;
         }
 
         /** @return whether the sector has a destination other than itself. */
@@ -111,7 +200,7 @@ public class LaunchPad extends Block{
         /** @return the free cargo room, discounting the cargo already loaded in the buffer. */
         public int cargoRoom(){
             int other = Math.max(0, items.total() - cargo.total);
-            return Math.max(0, itemCapacity - other);
+            return Math.max(0, sendCapacity() - other);
         }
 
         /**
@@ -169,6 +258,13 @@ public class LaunchPad extends Block{
         }
 
         @Override
+        public void placed(){
+            super.placed();
+            //building the pad already opens the expedition destinations for its level
+            LaunchPadProgression.completed(this);
+        }
+
+        @Override
         public void setLevel(int nextLevel){
             super.setLevel(nextLevel);
             if(isAdded()) LaunchPadProgression.completed(this);
@@ -204,7 +300,7 @@ public class LaunchPad extends Block{
 
             if(lightRegion.found()){
                 Draw.color(lightColor);
-                float progress = Math.min((float)items.total() / itemCapacity, launchCounter / launchTime);
+                float progress = Math.min((float)items.total() / Math.max(1, sendCapacity()), launchCounter / launchTime);
 
                 for(int i = 0; i < 4; i++){
                     for(int j = 0; j < lightSteps; j++){
@@ -228,12 +324,17 @@ public class LaunchPad extends Block{
         @Override
         public boolean acceptItem(Building source, Item item){
             //a chosen cargo reserves the buffer until it launches
-            if(cargo.total > 0) return false;
-            return items.total() < itemCapacity && (acceptMultipleItems || items.total() == 0 || items.first() == item);
+            if(cargo.total > 0 || (autoSend && autoCargo.total > 0)) return false;
+            return items.total() < sendCapacity() && (acceptMultipleItems || items.total() == 0 || items.first() == item);
         }
 
         @Override
         public void updateTile(){
+            //automatic send: reload the chosen cargo from the core after each launch
+            if(autoSend && autoCargo.total > 0 && cargo.total <= 0 && items.total() <= 0){
+                applyCargo(autoCargo);
+            }
+
             int threshold = launchThreshold();
 
             //increment launchCounter then launch when the buffer reaches the threshold and base conditions are met
@@ -248,6 +349,7 @@ public class LaunchPad extends Block{
                 entity.set(this);
                 entity.lifetime(190f);
                 entity.team(team);
+                entity.hullTint = rocketTint;
                 entity.add();
                 Fx.launchPod.at(this);
                 items.clear();
@@ -278,10 +380,20 @@ public class LaunchPad extends Block{
                 String name = dest.planet == current.planet ? dest.name() : dest.planet.localizedName + " • " + dest.name();
                 return Core.bundle.format("launch.destination", "[accent]" + name);
             }).pad(4).wrap().width(200f).left();
+            if(block == Blocks.intersectorTerminal || block == Blocks.exportMatrix){
+                table.row();
+                table.label(() -> Core.bundle.format("launch.capacity.bonus", sendCapacity(), sendBonus()))
+                    .color(Color.lightGray).pad(4).wrap().width(200f).left();
+            }
             table.row();
             table.label(() -> cargo.total > 0
                 ? Core.bundle.format("launch.cargo.line", GlobalInventory.format(cargo))
                 : Core.bundle.get("launch.cargo.auto")).color(Color.lightGray).pad(4).wrap().width(200f).left();
+            if(autoSend && autoCargo.total > 0){
+                table.row();
+                table.label(() -> Core.bundle.format("launch.auto.line", GlobalInventory.format(autoCargo)))
+                    .color(Color.lightGray).pad(4).wrap().width(200f).left();
+            }
         }
 
         @Override
@@ -296,57 +408,21 @@ public class LaunchPad extends Block{
                 return;
             }
 
-            if(block == Blocks.launchPad){
-                //the legacy pad is the expedition launcher: it sends the unit and core to Gier
-                //instead of picking an item destination sector
-                table.button("Expedição", Icon.upOpen, Styles.cleart, () -> {
-                    deselect();
-                    ExpeditionClock.launchExpedition(state.rules.sector);
-                }).size(150f, 44f);
-                return;
-            }
-
-            //every transport pad picks sectors on any celestial body: the destination may be on
-            //the same body or on another one, with a base or still waiting to be colonized
-            table.button(Icon.upOpen, Styles.cleari, () -> {
-                ui.planet.showSelect(state.rules.sector, other -> {
-                    if(state.isCampaign() && other != state.rules.sector){
-                        var prev = state.rules.sector.info.destination;
-                        state.rules.sector.info.destination = other;
-                        if(prev != null && prev != other){
-                            prev.info.refreshImportRates(prev.planet);
-                        }
-                        state.rules.sector.saveInfo();
-                    }
-                }, true);
+            //the expedition has its own menu inside the sector; it never opens the star map
+            boolean transport = block == Blocks.intersectorTerminal || block == Blocks.exportMatrix;
+            table.button(transport ? "@launch.send" : "Expedição", Icon.upOpen, Styles.cleart, () -> {
                 deselect();
-            }).size(40f);
-
-            table.button(Icon.edit, Styles.cleari, () -> {
-                deselect();
-                new LaunchCargoDialog(this).show();
-            }).size(40f).disabled(b -> !hasDestination()).tooltip("@launch.cargo.configure");
-
-            if(cargo.total > 0){
-                table.button(Icon.cancel, Styles.cleari, () -> {
-                    applyCargo(new ItemSeq());
-                    deselect();
-                }).size(40f).tooltip("@launch.cargo.clear");
-            }
-
-            if(block != Blocks.advancedLaunchPad) return;
-
-            //both pads are called "Expedição" in the build menu, so the advanced one launches the
-            //expedition as well instead of looking like it does nothing
-            table.button("Expedição", Icon.upOpen, Styles.cleart, () -> {
-                deselect();
-                ExpeditionClock.launchExpedition(state.rules.sector);
-            }).size(150f, 44f).padLeft(4f);
+                if(transport){
+                    new orbital.ui.dialogs.ResourceTransferDialog(this).show();
+                }else{
+                    new orbital.ui.dialogs.ExpeditionMenuDialog(this).show();
+                }
+            }).size(170f, 44f);
         }
 
         @Override
         public byte version(){
-            return 2;
+            return 3;
         }
 
         @Override
@@ -357,6 +433,14 @@ public class LaunchPad extends Block{
             for(ItemStack ignored : cargo) stacks++;
             write.i(stacks);
             cargo.each((item, amount) -> {
+                TypeIO.writeItem(write, item);
+                write.i(amount);
+            });
+            write.bool(autoSend);
+            int autoStacks = 0;
+            for(ItemStack ignored : autoCargo) autoStacks++;
+            write.i(autoStacks);
+            autoCargo.each((item, amount) -> {
                 TypeIO.writeItem(write, item);
                 write.i(amount);
             });
@@ -377,6 +461,17 @@ public class LaunchPad extends Block{
                     if(item != null && amount > 0) cargo.add(item, amount);
                 }
             }
+            if(revision >= 3){
+                autoSend = read.bool();
+                autoCargo.clear();
+                int count = read.i();
+                for(int i = 0; i < count; i++){
+                    Item item = TypeIO.readItem(read);
+                    int amount = read.i();
+                    if(item != null && amount > 0) autoCargo.add(item, amount);
+                }
+                if(autoCargo.total <= 0) autoSend = false;
+            }
         }
     }
 
@@ -386,12 +481,14 @@ public class LaunchPad extends Block{
         @Import float x,y;
         /** Whether this payload carries a cargo chosen by the player, delivered straight to the destination. */
         boolean manual;
+        /** Hull tint of the ship, matching the pad colour; null for the default white hull. */
+        @Nullable Color hullTint;
 
         Seq<ItemStack> stacks = new Seq<>();
 
         @Override
         public void draw(){
-            SectorFlight.draw(x, y, fin(), false, 0.82f, id());
+            SectorFlight.draw(x, y, fin(), false, 0.82f, id(), hullTint);
         }
 
         @Override

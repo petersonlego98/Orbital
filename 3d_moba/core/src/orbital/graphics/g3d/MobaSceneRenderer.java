@@ -97,7 +97,9 @@ public class MobaSceneRenderer{
     private final Color color = new Color(), side = new Color(), top = new Color(), white = new Color(1f, 1f, 1f, 1f);
     private final Color shotColor = new Color(), coreColor = new Color(), tmpColor = new Color();
     private final Color dust = new Color(0.80f, 0.79f, 0.72f, 1f);
-    private final Vec3 dustPos = new Vec3(), fxPos = new Vec3(), camRight = new Vec3(), muzzleTmp = new Vec3();
+    private final Vec3 dustPos = new Vec3(), fxPos = new Vec3(), camRight = new Vec3(), muzzleTmp = new Vec3(), projA = new Vec3();
+    /** Screen geometry of the shots of this frame, drawn by the 2D overlay after the 3D pass. */
+    private final Seq<MobaShots2D.Shot> shots2d = new Seq<>();
     private final Gait gait = new Gait();
     private final ObjectMap<Integer, Anim> anims = new ObjectMap<>();
     private final IntMap<TrackedShot> prevShots = new IntMap<>(), currShots = new IntMap<>();
@@ -186,6 +188,7 @@ public class MobaSceneRenderer{
         Gl.clearColor(0.08f, 0.09f, 0.12f, 1f);
         Gl.clear(Gl.colorBufferBit | Gl.depthBufferBit);
 
+        drawUniverse();
         drawGround(match);
         batch.proj(cam.combined);
         drawMarks(match);
@@ -196,6 +199,9 @@ public class MobaSceneRenderer{
         trackDeaths(match);
         drawShots(match);
 
+        //the skybox and unit passes can leave culling enabled: the 2D overlay draws right after this
+        Gl.cullFace(Gl.back);
+        Gl.disable(Gl.cullFace);
         Gl.disable(Gl.depthTest);
         Gl.enable(Gl.blend);
         Gl.blendFunc(Gl.srcAlpha, Gl.oneMinusSrcAlpha);
@@ -216,6 +222,28 @@ public class MobaSceneRenderer{
             focus.z + Mathf.cosDeg(yaw) * cos * distance
         );
         cam.lookAt(look.set(focus));
+        cam.update();
+    }
+
+    // ---- universe backdrop ----------------------------------------------------------------------
+
+    /**
+     * Draws the game's star cubemap behind the sector, so the arena floats in the universe as in the
+     * space battle and voyage scenes. The sky is infinitely far: it is drawn from the origin with the
+     * orbit camera's direction, so it turns with the scene. No depth write; the ground covers it.
+     */
+    private void drawUniverse(){
+        orbital.core.Renderer renderer = orbital.Vars.renderer;
+        if(renderer == null || renderer.planets == null) return;
+        look.set(cam.position);
+        cam.position.setZero();
+        cam.update();
+        Gl.disable(Gl.depthTest);
+        Gl.depthMask(false);
+        renderer.planets.skybox.render(cam.combined);
+        Gl.depthMask(true);
+        Gl.enable(Gl.depthTest);
+        cam.position.set(look);
         cam.update();
     }
 
@@ -614,6 +642,7 @@ public class MobaSceneRenderer{
 
         //track current projectiles against last frame to detect new shots (shoot SFX/muzzle) and hits (hit VFX/SFX)
         currShots.clear();
+        int shotCount = 0;
         for(int i = 0; i < match.projectiles.size(); i++){
             Projectile p = match.projectiles.get(i);
             MobaShots.Style st = MobaShots.of(p);
@@ -687,8 +716,42 @@ public class MobaSceneRenderer{
             tsEntry.style = st;
             currShots.put(p.id, tsEntry);
 
-            drawProjectile(p, st, dx, dy, height, ts);
+            //screen geometry for the 2D-style shot overlay (real 2D bullet sprite/beam recipe)
+            MobaShots2D.Shot view = shotCount < shots2d.size ? shots2d.get(shotCount) : new MobaShots2D.Shot();
+            if(shotCount == shots2d.size) shots2d.add(view);
+            shotCount++;
+            view.id = p.id;
+            view.tower = "tower".equals(p.kind);
+            view.unit = p.unit;
+            view.tier = p.tier;
+            view.style = st;
+            view.time = p.time;
+            view.total = p.total;
+            view.fin = Mathf.clamp(p.time / Math.max(0.05f, p.total));
+            projA.set(from);
+            cam.project(projA);
+            view.sx = projA.x;
+            view.sy = projA.y;
+            projA.set(head);
+            cam.project(projA);
+            view.x = projA.x;
+            view.y = projA.y;
+            //pixels per 2D world unit at the shot: one tile is 8 units
+            projA.set(head.x + camRight.x * ts, head.y + camRight.y * ts, head.z + camRight.z * ts);
+            cam.project(projA);
+            view.k = Math.max(0.05f, (float)Math.hypot(projA.x - view.x, projA.y - view.y) / 8f);
+            //shot facing on screen, from its travel direction in tile space
+            projA.set(head.x + dx * ts * 0.5f, head.y, head.z + dy * ts * 0.5f);
+            cam.project(projA);
+            view.ang = (float)Math.toDegrees(Math.atan2(projA.y - view.y, projA.x - view.x));
+            //shooter + aim point on screen: continuous/pulse beams stay on this line while firing
+            view.srcId = p.source != null ? p.source.id : -1;
+            projA.set(p.tx * ts, height, p.ty * ts);
+            cam.project(projA);
+            view.ax = projA.x;
+            view.ay = projA.y;
         }
+        shots2d.truncate(shotCount);
 
         //any projectile that vanished before timing out arrived at its target: trigger 2D hit VFX + SFX
         removedShots.clear();
@@ -711,6 +774,14 @@ public class MobaSceneRenderer{
         //draw all active particles (muzzle sparks, smoke trails, explosions, waves, lightning sparks)
         fx.drawParticles();
         fx.end();
+    }
+
+    /**
+     * Draws the shots of the last {@link #render} in the 2D look of the game, in screen pixels.
+     * Call right after {@code render} (and after disabling culling), before the health bars/HUD.
+     */
+    public void drawShotArt(){
+        MobaShots2D.draw(shots2d, animTime);
     }
 
     /**
@@ -764,97 +835,6 @@ public class MobaSceneRenderer{
             rx * lateral + fx * mountFwd + tx * tip,
             height,
             ry * lateral + fy * mountFwd + ty * tip);
-    }
-
-    private void drawProjectile(Projectile p, MobaShots.Style st, float dx, float dy, float height, float ts){
-        float w = st.width * ts;
-        float tailLen = st.length * ts;
-        switch(st.kind){
-            case beam, laser -> {
-                //full beam from muzzle to current head, matching Vela (continuous plasma) / Corvus (heavy laser)
-                fx.beam(from, head, w * 1.65f, shotColor, 0.65f, 0.95f);
-                fx.beam(from, head, w * 0.70f, coreColor, 0.85f, 1.0f);
-                fx.sprite(Fx3D.glow, head, w * 2.4f, shotColor, 0.80f);
-                fx.sprite(Fx3D.star, head, w * 1.5f, coreColor, 0.95f);
-                if(st.lightning){
-                    fx.lightning(from, head, ts * 0.55f, w * 0.35f, shotColor, 0.85f, p.id + (int)(animTime * 18f));
-                }
-            }
-            case rail -> {
-                //crisp high-energy railgun beam (Locus / Foreshadow)
-                fx.beam(from, head, w * 1.45f, shotColor, 0.25f, 0.95f);
-                fx.beam(from, head, w * 0.55f, coreColor, 0.55f, 1.0f);
-                fx.sprite(Fx3D.star, head, w * 2.2f, coreColor, 0.95f);
-                if(st.lightning && Math.sin(animTime * 30f + p.id) > 0f){
-                    fx.lightning(from, head, ts * 0.35f, w * 0.28f, shotColor, 0.85f, p.id + (int)(animTime * 24f));
-                }
-            }
-            case lightning -> {
-                //jagged electric arc from muzzle to target (Pulsar)
-                int seed = p.id * 17 + (int)(animTime * 20f);
-                fx.lightning(from, head, ts * 0.65f, w * 0.75f, shotColor, 0.95f, seed);
-                fx.lightning(from, head, ts * 0.32f, w * 0.32f, coreColor, 1.0f, seed + 5);
-                fx.sprite(Fx3D.glow, head, w * 1.8f, shotColor, 0.85f);
-            }
-            case flame -> {
-                //flickering flame stream (Mace flamethrower)
-                float progress = Mathf.clamp(p.time / Math.max(0.05f, p.total));
-                float r = w * (0.9f + progress * 1.3f);
-                fx.sprite(Fx3D.glow, head, r, shotColor, 0.85f);
-                fx.sprite(Fx3D.smoke, head, r * 0.75f, coreColor, 0.75f);
-                if(Mathf.chance(0.55f)){
-                    Fx3D.Particle fp = fx.add(Fx3D.glow, head, shotColor, 0.22f, r * 0.8f, r * 1.5f);
-                    fp.vel.set(Mathf.range(6f), Mathf.random(4f, 10f), Mathf.range(6f));
-                    fp.alpha = 0.7f;
-                }
-            }
-            case liquid -> {
-                //molten slag glob + splash droplets (Atrax)
-                tail.set(head.x - dx * tailLen * 0.7f, height, head.z - dy * tailLen * 0.7f);
-                fx.beam(tail, head, w * 0.95f, shotColor, 0.2f, 0.95f);
-                fx.sprite(Fx3D.glow, head, w * 1.4f, coreColor, 0.95f);
-                if(Mathf.chance(0.45f)){
-                    Fx3D.Particle lp = fx.add(Fx3D.glow, head, shotColor, 0.25f, w * 0.7f, w * 0.1f);
-                    lp.vel.set(Mathf.range(4f), Mathf.random(-2f, 5f), Mathf.range(4f));
-                    lp.alpha = 0.75f;
-                }
-            }
-            case blast -> {
-                //crawler detonation flash
-                fx.sprite(Fx3D.glow, head, w * 2.2f, shotColor, 0.9f);
-                fx.sprite(Fx3D.star, head, w * 1.6f, coreColor, 0.95f);
-            }
-            case missile, artillery -> {
-                //arcing rocket/shell with 2D smoke trail (Swarmer, Tecta, Cleroi, Merui, Arkyid, Collaris, Toxopid)
-                float frac = Mathf.clamp(p.time / Math.max(0.05f, p.total));
-                float arc = st.kind == Kind.artillery ? Mathf.sin(frac * Mathf.pi) * ts * 1.6f : 0f;
-                tail.set(head.x - dx * tailLen, height + arc * 0.8f, head.z - dy * tailLen);
-                fxPos.set(head.x, height + arc, head.z);
-                fx.beam(tail, fxPos, w * 1.1f, shotColor, 0.12f, 1f);
-                fx.beam(tail, fxPos, w * 0.48f, coreColor, 0.35f, 1f);
-                fx.sprite(Fx3D.glow, fxPos, w * 1.6f, shotColor, 0.9f);
-                fx.sprite(Fx3D.star, fxPos, w * 0.9f, coreColor, 0.95f);
-                if(Mathf.chance(0.6f)){
-                    Fx3D.Particle sm = fx.add(Fx3D.smoke, tail, shotColor, 0.28f, w * 0.6f, w * 1.4f);
-                    sm.solid = 0.7f;
-                    sm.alpha = 0.45f;
-                }
-            }
-            default -> {
-                //two-tone bolt matching 2D BasicBulletType / LaserBoltBulletType
-                tail.set(head.x - dx * tailLen, height, head.z - dy * tailLen);
-                fx.beam(tail, head, w * 1.1f, shotColor, 0.08f, 1f);
-                fx.beam(tail, head, w * 0.48f, coreColor, 0.25f, 1f);
-                fx.sprite(Fx3D.glow, head, w * 1.45f, shotColor, 0.85f);
-                fx.sprite(Fx3D.glow, head, w * 0.70f, coreColor, 0.95f);
-            }
-        }
-        //short muzzle flash right after the shot
-        if(p.time < 0.09f){
-            float f = 1f - p.time / 0.09f;
-            fx.sprite(Fx3D.glow, from, w * (2.0f + 2.6f * p.time), shotColor, 0.85f * f);
-            fx.sprite(Fx3D.star, from, w * (1.4f + 1.8f * p.time), coreColor, 0.90f * f);
-        }
     }
 
     private void spawnMuzzleFx(MobaShots.Style st, Vec3 pos, float dx, float dy, float ts){

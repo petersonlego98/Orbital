@@ -15,6 +15,10 @@ public final class FounderBilling implements BillingClientStateListener{
     private static FounderBilling current;
     private final Activity app;
     private final AlertDialog dialog;
+    private final FounderWatch watch;
+    private final FounderRecovery recovery;
+    private final android.widget.Button switchAccount;
+    private boolean automatic;
     private final BillingClient client;
     private final FounderServer server;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -30,11 +34,17 @@ public final class FounderBilling implements BillingClientStateListener{
         if(!"com.orbital.peterson.foundertest".equals(app.getPackageName()) || app.isFinishing() || app.isDestroyed()) return;
         if(current != null) current.close();
         current = new FounderBilling(app);
-        current.refresh();
+        if(current.needsLogin() && current.recovery.pending()){
+            current.status("SESSION_WAIT", "Aguardando conexão para recuperar o login Google…");
+            current.recovery.run();
+        }else{
+            current.recovery.cancel();
+            current.refresh();
+        }
     }
 
     public static void resume(Activity app){
-        if(current != null && current.app == app && !current.signingIn && !current.sync.verifyingReceipt()){
+        if(current != null && current.app == app && !current.recovery.pending() && !current.signingIn && !current.sync.verifyingReceipt()){
             current.reset();
             current.refresh();
         }
@@ -51,42 +61,83 @@ public final class FounderBilling implements BillingClientStateListener{
             app.runOnUiThread(() -> updated(result, purchases)))
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
             .enableAutoServiceReconnection().build();
+        switchAccount = new android.widget.Button(app);
+        switchAccount.setText("Trocar conta Google");
+        switchAccount.setVisibility(android.view.View.GONE);
+        switchAccount.setOnClickListener(v -> {
+            if(current != this || signingIn || busy || connecting) return;
+            authenticate(false, true);
+        });
         dialog = new AlertDialog.Builder(app).setTitle("Fundador · Google Play · TESTE")
+            .setView(switchAccount)
             .setMessage("Conectando…").setNegativeButton("Fechar", null)
             .setNeutralButton("Restaurar", null).setPositiveButton("Testar compra", null).show();
+        var view = dialog.getWindow().getDecorView();
+        recovery = new FounderRecovery(app, view, () -> authenticate(true));
+        watch = new FounderWatch(new FounderWatch.Timer(){
+            public void post(Runnable task, long delay){ view.postDelayed(task, delay); }
+            public void remove(Runnable task){ view.removeCallbacks(task); }
+        }, this::checkOwnership);
         dialog.setOnDismissListener(d -> close());
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> purchase());
-        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> authenticate());
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> authenticate(false));
+    }
+
+    private void checkOwnership(){
+        if(current != this || !dialog.isShowing() || app.isFinishing() || app.isDestroyed()) return;
+        if(!dialog.getWindow().getDecorView().hasWindowFocus()){
+            watch.schedule();
+            return;
+        }
+        if(busy || connecting || signingIn || needsLogin()) return;
+        Log.i("FounderBilling", "AUTO_REFRESH");
+        refresh(true);
     }
 
     private boolean needsLogin(){
         return idToken == null && !server.configured();
     }
 
-    private void authenticate(){
+    private void authenticate(boolean recover){
+        authenticate(recover, false);
+    }
+
+    private void authenticate(boolean recover, boolean switching){
         if(current != this || signingIn || busy || connecting) return;
-        if(!needsLogin()){
+        recovery.cancel();
+        if(!switching && !needsLogin()){
             refresh();
             return;
         }
+        String previous = switching ? idToken : null;
+        if(switching){
+            recovery.remember(false);
+            idToken = null;
+        }
         reset();
         signingIn = true;
-        status("LOGIN", "Escolha a conta Google cadastrada para o teste.");
-        login.start(app, token -> {
+        status(recover ? "SESSION_RECOVER" : "LOGIN", recover
+            ? "Recuperando o login Google…" : "Escolha a conta Google cadastrada para o teste.");
+        java.util.function.Consumer<String> failed = message -> {
+            if(current != this) return;
+            signingIn = false;
+            if(recover) recovery.remember(false);
+            status("LOGIN_FAILED", message + " Toque em Entrar com Google para repetir.");
+        };
+        java.util.function.Consumer<String> validate = token -> {
             if(current != this) return;
             signingIn = false;
             idToken = token;
             refresh();
-        }, message -> {
-            if(current != this) return;
-            signingIn = false;
-            status("LOGIN_FAILED", message + " Toque em Entrar com Google para repetir.");
-        });
+        };
+        login.start(app, recover, validate, failed, FounderSession.onDismiss(previous, validate, failed));
     }
 
     private void close(){
         if(current != this) return;
         current = null;
+        recovery.cancel();
+        watch.cancel();
         sync.reset();
         login.close();
         idToken = null;
@@ -98,14 +149,23 @@ public final class FounderBilling implements BillingClientStateListener{
     private void status(String code, String message){
         if(current != this) return;
         Log.i("FounderBilling", code);
-        dialog.setMessage(message);
+        boolean checking = watch.onStatus(code, automatic);
+        if(!checking) dialog.setMessage(message);
+        switchAccount.setVisibility(idToken == null || server.configured() ? android.view.View.GONE : android.view.View.VISIBLE);
+        switchAccount.setEnabled(!busy && !connecting && !signingIn);
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(!busy && account != null && details != null);
         var action = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
         action.setText(needsLogin() ? "Entrar com Google" : "Restaurar");
-        action.setEnabled(!busy && !connecting && !signingIn);
+        action.setEnabled(!checking && !busy && !connecting && !signingIn);
     }
 
     private void reset(){
+        reset(false);
+    }
+
+    private void reset(boolean backgroundCheck){
+        watch.cancel();
+        automatic = backgroundCheck;
         sync.reset();
         details = null;
         account = offer = null;
@@ -113,8 +173,12 @@ public final class FounderBilling implements BillingClientStateListener{
     }
 
     private void refresh(){
+        refresh(false);
+    }
+
+    private void refresh(boolean backgroundCheck){
         if(current != this || connecting || busy) return;
-        reset();
+        reset(backgroundCheck);
         if(!client.isReady()){
             connecting = true;
             status("CONNECT", "Conectando ao Google Play…");
@@ -141,7 +205,7 @@ public final class FounderBilling implements BillingClientStateListener{
             connecting = false;
             int code = result.getResponseCode();
             Log.i("FounderBilling", "setup=" + code);
-            if(code == OK) refresh();
+            if(code == OK) refresh(automatic);
             else status("UNAVAILABLE", "Google Play indisponível (" + code + "). Verifique a conta de teste.");
         });
     }
@@ -150,7 +214,7 @@ public final class FounderBilling implements BillingClientStateListener{
         app.runOnUiThread(() -> {
             if(current != this) return;
             connecting = false;
-            reset();
+            reset(automatic);
             status("DISCONNECTED", "Conexão interrompida. Toque em Restaurar.");
         });
     }
@@ -186,7 +250,7 @@ public final class FounderBilling implements BillingClientStateListener{
         if(purchases == null) return false;
         for(Purchase p : purchases){
             if(!p.getProducts().contains(product) || !app.getPackageName().equals(p.getPackageName())) continue;
-            reset();
+            reset(automatic);
             boolean purchased = p.getPurchaseState() == Purchase.PurchaseState.PURCHASED;
             sync.observeReceipt(purchased && !needsLogin());
             if(purchased) verify(p.getPurchaseToken());
@@ -234,6 +298,7 @@ public final class FounderBilling implements BillingClientStateListener{
                 app.runOnUiThread(() -> {
                     if(current != this || !sync.active(request)) return;
                     sync.completed();
+                    if(idToken != null && !server.configured()) recovery.remember(true);
                     busy = false;
                     if(owned) status("VERIFIED", "Pacote de teste confirmado. Sem efeitos na campanha.");
                     else if(token != null || details == null) status("UNAVAILABLE", "Pacote de teste indisponível.");
@@ -247,9 +312,10 @@ public final class FounderBilling implements BillingClientStateListener{
             }catch(Exception e){
                 app.runOnUiThread(() -> {
                     if(current != this || !sync.active(request)) return;
-                    reset();
+                    reset(automatic);
                     if(e instanceof FounderServer.Rejected rejection){
                         if(rejection.code == 401 || rejection.code == 403){
+                            recovery.remember(false);
                             idToken = null;
                             status("AUTH_" + rejection.code, rejection.code == 403
                                 ? "Conta fora da lista de testadores. Entre com outra conta."
@@ -257,7 +323,12 @@ public final class FounderBilling implements BillingClientStateListener{
                             return;
                         }
                     }
-                    status("VERIFY_ERROR", "Falha na validação. Toque em Restaurar para repetir.");
+                    FounderFailure failure = FounderFailure.classify(e);
+                    if(failure == FounderFailure.ACCOUNT_MISMATCH){
+                        recovery.remember(false);
+                        idToken = null;
+                    }
+                    status(failure.name(), failure.message);
                 });
             }
         });

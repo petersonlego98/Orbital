@@ -47,6 +47,9 @@ public final class ModuleTiers{
         set(4,
             "afflict", "disperse", "lustre", "meltdown", "scathe", "titan",
             "force-projector", "overdrive-dome", "regen-projector", "segment", "unit-repair-tower",
+            "force-projector-alpha", "force-projector-impulse", "force-projector-regenerating",
+            "force-projector-omega", "force-projector-blast", "force-projector-mirror",
+            "force-projector-ally", "force-projector-motion",
             "phase-wall-large", "reinforced-surge-wall-large", "surge-wall-large", "tungsten-wall-large",
             "blast-drill", "impact-drill", "large-plasma-bore"
         );

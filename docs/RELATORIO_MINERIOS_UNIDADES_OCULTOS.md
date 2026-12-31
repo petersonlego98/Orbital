@@ -260,11 +260,10 @@ tório, fase, surto, sucata, berílio, tungstênio, carbeto, surto reforçado, e
   `core-shard` (efeitos) — herança de campanha antiga.
 - `command-center`, `constructor`, `deconstructor`, `large-constructor`,
   `small-deconstructor`, `basic-assembler-module`, `mech-assembler`, `ship-assembler`,
-  `tank-assembler` e todos os `legacy-*` — resíduo da estrutura Mindustry original.
+  `tank-assembler` e todos os `legacy-*` — estruturas antigas.
 
 **g) Todo o conjunto "sandbox"**: `power-source`, `power-void`, `item-source`, `item-void`,
-`liquid-source`, `liquid-void`, `payload-source`, `payload-void`, `illuminator` — Tools do
-Mindustry, escondidos porque não combinam com a fantasia de campanha.
+`liquid-source`, `liquid-void`, `payload-source`, `payload-void`, `illuminator` — ferramentas de teste ocultas na campanha.
 
 ### 3.2 Itens (26)
 

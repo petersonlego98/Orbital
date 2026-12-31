@@ -13,7 +13,7 @@
 
 O relatório anterior propôs transformar as unidades terrestres e navais em **módulos** acopláveis às unidades aéreas. Este documento trata de um tipo específico de módulo, muito mais concreto e já existente no jogo: **as torres**.
 
-O Orbital herdou do Mindustry **31 definições de torre**. Hoje elas são conteúdo de base: peças colocadas no chão, ligadas a energia, líquido e munição, pensadas para defender um setor parado. No entanto, a fantasia do jogo é uma **nave com equipamento acoplado ao casco**. A pergunta natural é:
+O Orbital tem **31 definições de torre**. Hoje elas são conteúdo de base: peças colocadas no chão, ligadas a energia, líquido e munição, pensadas para defender um setor parado. No entanto, a fantasia do jogo é uma **nave com equipamento acoplado ao casco**. A pergunta natural é:
 
 > **Por que não colocar uma torre nas costas de uma unidade aérea?**
 

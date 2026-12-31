@@ -51,9 +51,30 @@ public final class EventCodec{
 
     /** Writes one record, length-prefixed and CRC protected. */
     public static void write(DataOutput out, EventRecord event) throws IOException{
-        byte[] body = body(event);
-        writeVarInt(out, body.length);
-        out.write(body);
+        byte[] payload = event.rawPayload();
+        int needed = 64 + payload.length;
+        byte[] buf = BUFFER.get();
+        if(buf.length < needed){
+            buf = new byte[needed];
+            BUFFER.set(buf);
+        }
+        int n = 0;
+        n = putVarInt(buf, n, event.seq());
+        n = putVarInt(buf, n, event.tick());
+        n = putVarInt(buf, n, zigzag(event.playerId()));
+        n = putVarInt(buf, n, event.typeId());
+        n = putVarInt(buf, n, payload.length);
+        System.arraycopy(payload, 0, buf, n, payload.length);
+        n += payload.length;
+
+        CRC32 crc = CRC.get();
+        crc.reset();
+        crc.update(buf, 0, n);
+        writeU32(buf, n, crc.getValue());
+        n += 4;
+
+        writeVarInt(out, n);
+        out.write(buf, 0, n);
     }
 
     /** Reads one record. Returns null at a clean end of stream. */
@@ -66,7 +87,13 @@ public final class EventCodec{
         }
         if(length < 0 || length > Integer.MAX_VALUE) throw new IOException("invalid event length: " + length);
         byte[] body = new byte[(int)length];
-        in.readFully(body);
+        try{
+            in.readFully(body);
+        }catch(EOFException torn){
+            //A process killed mid-flush can leave a torn record at the end of the segment: treat it
+            //as the end of the log instead of refusing to open the store.
+            return null;
+        }
 
         CRC32 crc = new CRC32();
         crc.update(body, 0, body.length - 4);
@@ -86,24 +113,22 @@ public final class EventCodec{
         return new EventRecord(seq, tick, playerId, typeId, payload);
     }
 
-    private static byte[] body(EventRecord event) throws IOException{
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        DataOutput out = new DataOutputStream(bytes);
-        writeVarInt(out, event.seq());
-        writeVarInt(out, event.tick());
-        writeZigZag(out, event.playerId());
-        writeVarInt(out, event.typeId());
-        byte[] payload = event.payload();
-        writeVarInt(out, payload.length);
-        out.write(payload);
+    private static final ThreadLocal<byte[]> BUFFER = ThreadLocal.withInitial(() -> new byte[256]);
+    private static final ThreadLocal<CRC32> CRC = ThreadLocal.withInitial(CRC32::new);
 
-        byte[] content = bytes.toByteArray();
-        CRC32 crc = new CRC32();
-        crc.update(content, 0, content.length);
-        byte[] result = new byte[content.length + 4];
-        System.arraycopy(content, 0, result, 0, content.length);
-        writeU32(result, content.length, crc.getValue());
-        return result;
+    private static long zigzag(long value){
+        return (value << 1) ^ (value >> 63);
+    }
+
+    /** Writes an unsigned LEB128 varint into {@code buf} starting at {@code pos}; returns the new position. */
+    private static int putVarInt(byte[] buf, int pos, long value){
+        long v = value;
+        while((v & ~0x7FL) != 0){
+            buf[pos++] = (byte)((v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
+        buf[pos++] = (byte)v;
+        return pos;
     }
 
     /** Unsigned LEB128. At most 10 bytes for a long. */

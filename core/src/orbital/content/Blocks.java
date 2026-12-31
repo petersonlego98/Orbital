@@ -112,6 +112,9 @@ public class Blocks{
 
     //defense
     mender, mendProjector, overdriveProjector, overdriveDome, forceProjector, targetDummy,
+    //Specialized ship shields
+    forceProjectorAlpha, forceProjectorImpulse, forceProjectorRegenerating, forceProjectorOmega,
+    forceProjectorBlast, forceProjectorMirror, forceProjectorAlly, forceProjectorMotion,
 
     //defense - erekir
     buildTower,
@@ -2134,6 +2137,136 @@ public class Blocks{
             cooldownNormal = 1.5f;
             cooldownLiquid = 1.2f;
             cooldownBrokenBase = 0.35f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        //Ship shields share the projector's recipe and footprint. Each variant defines its
+        //own range, capacity and polygon for projectile collisions and break effects.
+        forceProjectorAlpha = new HadesShieldProjector("force-projector-alpha", HadesShield.alpha){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 92f;
+            shieldHealth = 1400f;
+            cooldownNormal = 1f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 24;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorImpulse = new HadesShieldProjector("force-projector-impulse", HadesShield.impulse){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 86f;
+            shieldHealth = 900f;
+            cooldownNormal = 1.2f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 12;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorRegenerating = new HadesShieldProjector("force-projector-regenerating", HadesShield.regenerating){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 100f;
+            shieldHealth = 900f;
+            cooldownNormal = 1.5f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 24;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorOmega = new HadesShieldProjector("force-projector-omega", HadesShield.omega){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 104f;
+            shieldHealth = 1800f;
+            cooldownNormal = 1.5f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 6;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorBlast = new HadesShieldProjector("force-projector-blast", HadesShield.blast){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 130f;
+            shieldHealth = 1200f;
+            cooldownNormal = 1f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 8;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorMirror = new HadesShieldProjector("force-projector-mirror", HadesShield.mirror){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 98f;
+            shieldHealth = 1100f;
+            cooldownNormal = 1.4f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 4;
+            shieldRotation = 45f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorAlly = new HadesShieldProjector("force-projector-ally", HadesShield.ally){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 150f;
+            shieldHealth = 1500f;
+            cooldownNormal = 1.2f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 24;
+            shieldRotation = 0f;
+
+            itemConsumer = consumeItem(Items.phaseFabric).boost();
+            consumePower(4f);
+        }};
+
+        forceProjectorMotion = new HadesShieldProjector("force-projector-motion", HadesShield.motion){{
+            requirements(Category.effect, with(Items.lead, 100, Items.titanium, 75, Items.silicon, 125));
+            size = 3;
+            phaseRadiusBoost = 80f;
+            radius = 88f;
+            shieldHealth = 1000f;
+            cooldownNormal = 1f;
+            cooldownLiquid = 1.2f;
+            cooldownBrokenBase = 0.35f;
+            sides = 24;
+            shieldRotation = 0f;
 
             itemConsumer = consumeItem(Items.phaseFabric).boost();
             consumePower(4f);
@@ -7107,19 +7240,20 @@ public class Blocks{
             requirements(Category.effect, BuildVisibility.shown, with(Items.copper, 350, Items.silicon, 140, Items.lead, 200, Items.titanium, 150));
             alwaysUnlocked = true;
             size = 3;
-            itemCapacity = 100;
+            itemCapacity = 1000;
             launchTime = 60f * 20;
             hasPower = true;
             acceptMultipleItems = true;
             consumePower(4f);
             lightColor = Color.valueOf("7db4ff");
             bottomColor = Color.valueOf("8fb6d9");
+            rocketTint = Color.valueOf("8fb9ff");
         }};
 
         exportMatrix = new LaunchPad("export-matrix"){{
             requirements(Category.effect, BuildVisibility.notLegacyLaunchPadOnly, with(Items.copper, 550, Items.silicon, 400, Items.lead, 450, Items.titanium, 300, Items.thorium, 100));
             size = 4;
-            itemCapacity = 150;
+            itemCapacity = 1000;
             launchTime = 60f * 40;
             liquidCapacity = 60f;
             hasPower = true;
@@ -7129,6 +7263,7 @@ public class Blocks{
             researchCost = with(Items.copper, 200, Items.silicon, 300, Items.thorium, 150);
             lightColor = Color.valueOf("7db4ff");
             bottomColor = Color.valueOf("8fb6d9");
+            rocketTint = Color.valueOf("8fb9ff");
         }};
 
         landingPad = new LandingPad("landing-pad"){{
@@ -7513,7 +7648,10 @@ public class Blocks{
     private static void hideSupportModules(){
         ObjectSet<String> moduleOnly = ObjectSet.with(
             "mender", "mend-projector", "overdrive-projector", "overdrive-dome",
-            "force-projector", "mass-driver"
+            "force-projector", "mass-driver",
+            "force-projector-alpha", "force-projector-impulse", "force-projector-regenerating",
+            "force-projector-omega", "force-projector-blast", "force-projector-mirror",
+            "force-projector-ally", "force-projector-motion"
         );
         for(Block block : content.blocks()){
             if(block != null && moduleOnly.contains(block.name)){

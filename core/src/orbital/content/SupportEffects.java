@@ -20,12 +20,15 @@ import orbital.world.blocks.defense.*;
  * save/sync compatibility are unchanged.</p>
  */
 public class SupportEffects{
-    public static StatusEffect projectorBoost, domeBoost;
+    public static StatusEffect projectorBoost, domeBoost, impulseBoost;
 
     /** Called from ContentLoader.createBaseContent(), right after Blocks.load(). */
     public static void load(){
         projectorBoost = boost("support-projector-boost", ((OverdriveProjector)Blocks.overdriveProjector).speedBoost);
         domeBoost = boost("support-dome-boost", ((OverdriveProjector)Blocks.overdriveDome).speedBoost);
+        //Impulse field grants +50% speed while the hull is moving with the field up
+        impulseBoost = boost("support-impulse-boost", 1.5f);
+        impulseBoost.color = orbital.type.HadesShield.impulse.color;
     }
 
     /** @return the boost effect matching an overdrive support block, or null. */

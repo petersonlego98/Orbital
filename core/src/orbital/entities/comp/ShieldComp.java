@@ -55,6 +55,13 @@ abstract class ShieldComp implements Healthc, Posc{
     }
 
     protected void rawDamage(float amount){
+        //dorsal shields that absorb part of the hit before the shared pool (motion, ally)
+        amount = orbital.entities.abilities.HadesShieldAbility.absorbDirect(self(), amount);
+        if(amount <= 0f){
+            hitTime = 1f;
+            return;
+        }
+
         boolean hadShields = shield > 0.0001f;
 
         if(Float.isNaN(health)) health = 0f;

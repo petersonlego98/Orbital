@@ -4,6 +4,7 @@ import arc.util.Log;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.ArrayDeque;
 import java.util.function.Consumer;
 
 /**
@@ -21,10 +22,13 @@ import java.util.function.Consumer;
  */
 public final class EventStore implements AutoCloseable{
     private static final String prefix = "events-", suffix = ".log";
+    /** How many of the newest records are kept in memory for cheap tail reads (the replicator). */
+    private static final int RECENT_LIMIT = 65536;
 
     private final Path directory;
     private final long segmentBytes;
     private final Object lock = new Object();
+    private final ArrayDeque<EventRecord> recent = new ArrayDeque<>(1024);
 
     private int segmentIndex = -1;
     private DataOutputStream current;
@@ -47,6 +51,7 @@ public final class EventStore implements AutoCloseable{
     public void open() throws IOException{
         synchronized(lock){
             Files.createDirectories(directory);
+            recent.clear();
 
             int maxIndex = -1;
             try(DirectoryStream<Path> files = Files.newDirectoryStream(directory, prefix + "*" + suffix)){
@@ -65,11 +70,27 @@ public final class EventStore implements AutoCloseable{
             for(int i = 0; i <= maxIndex; i++){
                 Path file = segmentFile(i);
                 if(!Files.exists(file)) continue;
-                try(DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
+                long size = Files.size(file);
+                try(CountingInputStream counter = new CountingInputStream(new BufferedInputStream(Files.newInputStream(file)));
+                    DataInputStream in = new DataInputStream(counter)){
                     EventCodec.readHeader(in);
                     while(true){
+                        long before = counter.count;
                         EventRecord event = EventCodec.read(in);
-                        if(event == null) break;
+                        if(event == null){
+                            //A killed process can leave a torn record at the tail (the buffered
+                            //writer may have flushed only part of a record). Truncate it so the
+                            //next append starts on a record boundary.
+                            if(before < size){
+                                try(java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(
+                                    file, StandardOpenOption.WRITE)){
+                                    channel.truncate(before);
+                                }
+                                Log.warn("[eventstore] truncated @ trailing bytes of @ after a torn record",
+                                    size - before, file.getFileName());
+                            }
+                            break;
+                        }
                         nextSeq = event.seq() + 1;
                         lastTick = event.tick();
                     }
@@ -91,9 +112,11 @@ public final class EventStore implements AutoCloseable{
         EventCodec.write(current, event);
         lastTick = event.tick();
         appended++;
+        recent.addLast(event);
+        if(recent.size() > RECENT_LIMIT) recent.removeFirst();
 
         //Count the bytes without flushing every event: the buffered stream reports the logical size.
-        segmentSize += 16L + event.payload().length;
+        segmentSize += 16L + event.rawPayload().length;
         if(segmentSize >= segmentBytes) rotate();
         return event.seq();
     }
@@ -141,6 +164,18 @@ public final class EventStore implements AutoCloseable{
 
     /** Streams every event with {@code seq >= from} in commit order. */
     public synchronized void forEachFrom(long from, Consumer<EventRecord> consumer) throws IOException{
+        //Fast path: the tail is already in memory. This is the hot path of the replicator, which
+        //asks for everything after its cursor every frame; reading the whole file again would be
+        //O(log size) per frame.
+        if(!recent.isEmpty() && from >= recent.peekFirst().seq()){
+            for(EventRecord event : recent){
+                if(event.seq() >= from) consumer.accept(event);
+            }
+            return;
+        }
+        //Flush buffered appends first: a reader (the replicator reads every frame) must see every
+        //event that was already assigned a seq, otherwise it hits EOF in the middle of a record.
+        if(current != null) current.flush();
         for(int i = 0; i <= segmentIndex; i++){
             Path file = segmentFile(i);
             if(!Files.exists(file)) continue;
@@ -160,6 +195,34 @@ public final class EventStore implements AutoCloseable{
         EventRecord[] result = new EventRecord[1];
         forEachFrom(Math.max(0, nextSeq - 1), event -> result[0] = event);
         return result[0];
+    }
+
+    /**
+     * Exports the events with {@code seq >= fromSeq} to {@code target} as a standalone log
+     * (header + records). Used to persist the result of one match outside the RAM-backed store.
+     *
+     * @return the number of records written (0 leaves only the header; the caller may delete it).
+     */
+    public synchronized int writeTo(long fromSeq, Path target) throws IOException{
+        Path parent = target.getParent();
+        if(parent != null) Files.createDirectories(parent);
+        int[] count = {0};
+        try(DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(target,
+            StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)))){
+            EventCodec.writeHeader(out);
+            forEachFrom(Math.max(0, fromSeq), event -> {
+                try{
+                    EventCodec.write(out, event);
+                    count[0]++;
+                }catch(IOException e){
+                    throw new UncheckedIOException(e);
+                }
+            });
+            out.flush();
+        }catch(UncheckedIOException e){
+            throw e.getCause();
+        }
+        return count[0];
     }
 
     public Path directory(){
@@ -198,6 +261,33 @@ public final class EventStore implements AutoCloseable{
 
     private Path segmentFile(int index){
         return directory.resolve(prefix + String.format("%010d", index) + suffix);
+    }
+
+    /** Counts the logical bytes consumed by the parser, so a torn tail can be located exactly. */
+    private static final class CountingInputStream extends FilterInputStream{
+        long count;
+
+        CountingInputStream(InputStream in){
+            super(in);
+        }
+
+        @Override public int read() throws IOException{
+            int b = super.read();
+            if(b >= 0) count++;
+            return b;
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException{
+            int n = super.read(b, off, len);
+            if(n > 0) count += n;
+            return n;
+        }
+
+        @Override public long skip(long n) throws IOException{
+            long skipped = super.skip(n);
+            count += skipped;
+            return skipped;
+        }
     }
 
     private static int parseIndex(Path file){

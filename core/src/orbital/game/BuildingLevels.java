@@ -10,6 +10,7 @@ import orbital.gen.*;
 import orbital.type.*;
 import orbital.world.*;
 import orbital.world.blocks.ConstructBlock;
+import orbital.world.blocks.campaign.LaunchPad;
 import orbital.world.blocks.defense.*;
 import orbital.world.blocks.defense.turrets.*;
 import orbital.world.blocks.distribution.*;
@@ -176,7 +177,8 @@ public final class BuildingLevels{
             return switch(stat.name){
                 case "health" -> healthMultiplier(level);
                 case "shieldHealth" -> block instanceof ForceProjector || block instanceof ShieldWall ? healthMultiplier(level) : 1f;
-                case "itemCapacity", "liquidCapacity" -> capacityMultiplier(level);
+                case "itemCapacity" -> block instanceof LaunchPad pad && pad.hasSendBonus() ? LaunchPad.sendMultiplier(level) : capacityMultiplier(level);
+                case "liquidCapacity" -> capacityMultiplier(level);
                 case "ammoCapacity" -> block instanceof ItemTurret || block instanceof PayloadAmmoTurret ? capacityMultiplier(level) : 1f;
                 case "damage", "bulletDamage" -> scalesDamage(block) ? damageMultiplier(level) : 1f;
                 case "reload" -> scalesReload(block) ? speedMultiplier(level) : 1f;

@@ -13,7 +13,7 @@ Documentação da arquitetura híbrida **P2P + Backend Serverless** projetada pa
 
 Em vez de manter uma VPS ligada 24/7 simulando partidas na nuvem (modelo caro e difícil de escalar gratuitamente), a arquitetura separa o jogo em **quatro responsabilidades integradas**:
 
-1. **Identidade e Conquistas (Android):** **Google Play Games Services v2** (já integrado em [PlayGamesService.java](file:///d:/Projetos/Orbital/android/src/orbital/android/PlayGamesService.java)).
+1. **Identidade e Conquistas (Android):** **Google Play Games Services v2** (já integrado em [PlayGamesService.java](../android/src/orbital/android/PlayGamesService.java)).
 2. **API Gateway, Validação e Cache:** **Cloudflare** (Workers + CDN/KV).
 3. **Banco de Dados Principal e Chat Social:** **Supabase** (PostgreSQL + Realtime WebSockets), podendo usar o **Cloudflare D1** como apoio/cache ou alternativa.
 4. **Partidas Multiplayer em Tempo Real:** **Epic Online Services (EOS)** com P2P, Lobbies e **Relay gratuito (TURN/STUN)**.
@@ -54,7 +54,7 @@ flowchart LR
 
 ### 2.1 Google Play Games Services v2 (Autenticação e Conquistas)
 * **Função:** Identidade oficial do jogador no Android, desbloqueio de conquistas (`Achievement`) e leaderboards.
-* **Integração existente:** [PlayGamesService.java](file:///d:/Projetos/Orbital/android/src/orbital/android/PlayGamesService.java) e [AndroidLauncher.java](file:///d:/Projetos/Orbital/android/src/orbital/android/AndroidLauncher.java).
+* **Integração existente:** [PlayGamesService.java](../android/src/orbital/android/PlayGamesService.java) e [AndroidLauncher.java](../android/src/orbital/android/AndroidLauncher.java).
 * **No fluxo online:** O ID/token do jogador autenticado no Play Games (ou UUID/Steam no Desktop) é usado para vincular a conta no backend da Cloudflare e na *Connect Interface* do EOS (sem obrigar o jogador a criar conta Epic).
 
 ### 2.2 Cloudflare (Workers + Cache/CDN)
@@ -180,8 +180,8 @@ flowchart TD
 2. **Remote Config estático:** Um JSON pequeno hospedado gratuitamente (ex: GitHub Pages / Raw) define:
    ```json
    {
-     "primaryUrl": "https://orbital-api.workers.dev/api",
-     "fallbackUrl": "https://seu-projeto.supabase.co/functions/v1",
+     "primaryUrl": "https://api.example.org/api",
+     "fallbackUrl": "https://projeto.example.org/functions/v1",
      "forceFallback": false
    }
    ```

@@ -261,6 +261,8 @@ public class DesktopLauncher extends ClientLauncher{
 
     public DesktopLauncher(String[] args){
         this.args = args;
+        //custom/dev builds and an explicit -debug flag unlock debug-only modes; official releases hide them
+        Vars.debugBuild = Version.build == -1 || java.util.Arrays.asList(args).contains("-debug");
         //Battle room deep link / URL from the command line (orbital://battle/CODE, HTTPS App Link or --mp-link=...)
         for(String arg : args){
             if(arg == null) continue;

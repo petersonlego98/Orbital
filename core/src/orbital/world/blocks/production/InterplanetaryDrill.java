@@ -177,6 +177,19 @@ public class InterplanetaryDrill extends PlanetDrill{
          * the drill's level, up to each deposit's fresh reserve; deposits under buildings are
          * never touched. @return items restored plus the fresh reserve of the seeded deposit
          */
+        /** Signature ores of the current body, or null on Quatia (and unknown bodies), where anything may seed. */
+        private orbital.world.Block[] signatureOres(){
+            if(state.rules.sector == null) return null;
+            orbital.type.Planet planet = state.rules.sector.planet;
+            if(planet == Planets.qatia) return null;
+            if(planet instanceof ExpeditionWorld world) return world.biome.ores;
+            if(planet == Planets.lumen) return WorldBiome.frost.ores;
+            if(planet == Planets.gargantua) return WorldBiome.dusk.ores;
+            if(planet == Planets.krios0) return WorldBiome.magma.ores;
+            if(planet == Planets.gier) return WorldBiome.ash.ores;
+            return null;
+        }
+
         public int rechargeNearby(){
             int rad = rechargeRadius;
             int amount = restoration(level);
@@ -208,9 +221,18 @@ public class InterplanetaryDrill extends PlanetDrill{
                 }
 
                 ItemRarity selectedRarity = rarity;
+                //outside Quatia the drill only seeds what this body is made of: the biome's
+                //signature ores (petronio included in every signature)
+                orbital.world.Block[] signature = signatureOres();
                 Seq<OreBlock> ores = content.blocks().select(block ->
                     block instanceof OreBlock && block.itemDrop != null &&
-                    block.itemDrop.hardness > 0 && ItemRarity.of(block.itemDrop) == selectedRarity).map(block -> (OreBlock)block);
+                    block.itemDrop.hardness > 0 && ItemRarity.of(block.itemDrop) == selectedRarity &&
+                    (signature == null || java.util.Arrays.asList(signature).contains(block))).map(block -> (OreBlock)block);
+                if(ores.size == 0 && signature != null){
+                    //no signature ore in the rolled rarity tier: any signature ore will do
+                    ores = content.blocks().select(block ->
+                        block instanceof OreBlock && java.util.Arrays.asList(signature).contains(block)).map(block -> (OreBlock)block);
+                }
                 if(ores.size > 0){
                     OreBlock ore = ores.random();
                     Tile target = openTiles.random();

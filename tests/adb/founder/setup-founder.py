@@ -1,5 +1,7 @@
 """Run in Google Cloud Shell with python3 setup-founder.py. No private keys."""
 import json
+import os
+import re
 import subprocess
 import time
 
@@ -8,7 +10,10 @@ NUMBER = "774194875196"
 TOPIC = "orbital-founder-test"
 SUB = TOPIC + "-push"
 SA = SUB + "@" + PROJECT + ".iam.gserviceaccount.com"
-ENDPOINT = "https://jxbfzjnaotnarjsdsrmv.supabase.co/functions/v1/founder-notifications"
+REF = os.environ["FOUNDER_TEST_PROJECT_REF"]
+if not re.fullmatch("[a-z0-9]{20}", REF):
+    raise ValueError("Invalid FOUNDER_TEST_PROJECT_REF")
+ENDPOINT = f"https://{REF}.supabase.co/functions/v1/founder-notifications"
 PREFIX = "projects/" + PROJECT
 AGENT = "serviceAccount:service-" + NUMBER + "@gcp-sa-pubsub.iam.gserviceaccount.com"
 PLAY = "serviceAccount:google-play-developer-notifications@system.gserviceaccount.com"

@@ -185,7 +185,7 @@ public class HudFragment{
      * tapped-unit bar's Move) or by dragging the map, with no stick.
      */
     public static boolean analogStickShown(){
-        return mobile && BattleRoyaleMode.active() && ui.hudfrag != null && ui.hudfrag.shown() && state.isGame()
+        return (mobile || android) && BattleRoyaleMode.active() && ui.hudfrag != null && ui.hudfrag.shown() && state.isGame()
             && !state.isEditor() && !player.dead();
     }
 
@@ -1012,8 +1012,7 @@ public class HudFragment{
         classicLayer.fill(t -> {
             t.name = "aimstick";
             t.bottom().right();
-            t.visible(() -> mobile && shown() && BattleRoyaleMode.active() && !state.isMenu()
-                && !state.isEditor() && !player.dead());
+            t.visible(HudFragment::analogStickShown);
             t.touchable = Touchable.childrenOnly;
             t.add(buildAimStick()).size(120f).pad(18f);
         });
@@ -1402,8 +1401,8 @@ public class HudFragment{
                     .name("compact-menu").tooltip("@menu");
                 if(researchUnderMenu){
                     column.row();
-                    column.table(this::addResearchButton).left()
-                        .visible(() -> !orbital.input.TestFeaturesMoveControl.moduleBarOpen());
+                    //research stays put even while the unit module bar is open
+                    column.table(this::addResearchButton).left();
                 }
             }).top().left();
         }).left().row();
@@ -3187,6 +3186,7 @@ public class HudFragment{
     private boolean hasTurretBar(Unit unit){
         if(!unit.type.turretSlots.isEmpty()) return true;
         if(unit.supportMounts != null && unit.supportMounts.length > 0) return true;
+        if(unit.type.hasNativeSupport(SupportModuleCategory.force)) return true;
 
         for(WeaponMount mount : unit.mounts){
             if(mount.weapon.isTurretMount()) return true;
@@ -3265,6 +3265,7 @@ public class HudFragment{
      * Created once per HUD build; the handler side only reads the vector it writes.
      */
     private Table buildAnalogStick(){
+        if(android && control.input instanceof DesktopInput desktop) return desktop.royaleSticks.widget(false);
         if(!(control.input instanceof MobileInput mobile)){
             //no mobile handler (desktop, headless): the stick would have nowhere to write
             return new Table();
@@ -3277,6 +3278,7 @@ public class HudFragment{
 
     /** Right-hand stick of the 8x8 twin-stick layout: aims and fires while held. */
     private Table buildAimStick(){
+        if(android && control.input instanceof DesktopInput desktop) return desktop.royaleSticks.widget(true);
         if(!(control.input instanceof MobileInput mobile)){
             return new Table();
         }
@@ -3316,7 +3318,7 @@ public class HudFragment{
             return;
         }
         //the extra bottom padding is the air between the bars and the modules below
-        bars.add(supplyCell(unit)).width(supplyWidth).left().padBottom(cellPad + 8f).row();
+        bars.add(new HudSupplyCell(unit)).width(supplyWidth).left().padBottom(cellPad + 8f).row();
 
         //module numbering: the same order the number keys use, so key 1 is the first cell.
         //One cell per group of identical modules: two Duo mounted are one module with two
@@ -3531,84 +3533,6 @@ public class HudFragment{
             Drawf.target(px, py, pr, Pal.remove);
             if(name != null) Drawf.text(name, px, py + pr + 10f, Pal.remove, 0.9f);
         });
-    }
-
-    /**
-     * The hull's supply cell in the dorsal bar: three stacked bars - ammo, liquid and energy -
-     * each labelled with the pool it shows, coloured by that pool's chosen resource (the neutral
-     * grey when nothing feeds it) and carrying its numbers in a label of its own beside it.
-     *
-     * <p>The pool name is the bar's own label, so the bars are tall enough for the outline font
-     * that Bar draws; the amount cannot go in there as well - "Municao: Explosivo 80 / 40" needs
-     * more width than the dorsal bar should take - so it lives in a small label to the right. The
-     * full reading stays in the tooltip. Values are read live from the pools, which the loadout
-     * dialog rebuilds on every mount, removal and resource change.
-     */
-    private Table supplyCell(Unit unit){
-        ModuleSupply supply = unit.moduleSupply();
-
-        Table cell = new Table();
-        cell.background(TechUI.cell);
-
-        //one row per pool, with air between the bars and a larger gap under the last one, so
-        //the cell reads as three separate meters and not as a single dark block
-        poolRow(cell, poolName("ammo"), supply::ammoColor, supply::ammoFraction,
-            () -> hudFraction(supply.ammo, supply.ammoCapacity),
-            Core.bundle.format("module.supply.ammo", hudAmmoName(supply.item), (int)supply.ammo, (int)supply.ammoCapacity), 5f);
-
-        poolRow(cell, poolName("liquid"), supply::liquidColor, supply::liquidFraction,
-            () -> hudFraction(supply.liquidAmount, supply.liquidCapacity),
-            Core.bundle.format("module.supply.liquid", hudAmmoName(supply.liquid), (int)supply.liquidAmount, (int)supply.liquidCapacity), 3f);
-
-        poolRow(cell, poolName("energy"), supply::energyColor, supply::energyFraction,
-            () -> hudFraction(supply.energy, supply.energyCapacity),
-            Core.bundle.format("module.supply.energy", (int)supply.energy, (int)supply.energyCapacity), 3f);
-
-        return cell;
-    }
-
-    /**
-     * One row of the supply cell: the labelled bar on the left and its numbers on the right.
-     *
-     * @param name localized pool name drawn inside the bar
-     * @param top padding of the row, which separates it from the one above
-     * @param tip tooltip text with the resource and the full reading of the pool
-     */
-    private void poolRow(Table cell, Prov<CharSequence> name, Prov<Color> color, Floatp fraction,
-        Prov<CharSequence> value, String tip, float top){
-        //the tooltip carries the resource and the full reading: the bar has room only for the
-        //pool name, and the numbers beside it only for the amount
-        Label title = cell.label(name).style(Styles.outlineLabel).left().padLeft(8f).padTop(top).get();
-        title.setFontScale(0.6f);
-        title.setColor(Color.lightGray);
-        cell.add(new TechUI.Meter(fraction, color)).growX().height(8f).padTop(top).padLeft(6f).tooltip(tip);
-        cell.add(hudValue(value, color)).left().padLeft(4f).padRight(6f).padTop(top).row();
-    }
-
-    /** @return the localized short name of a pool, the one written on its bar. */
-    private static Prov<CharSequence> poolName(String pool){
-        return () -> Core.bundle.get("module.supply." + pool + ".short");
-    }
-
-    /**
-     * @return the small label that carries one bar's numbers. Its colour is the pool's own, so
-     * the reading belongs to the bar beside it.
-     */
-    private static Label hudValue(Prov<CharSequence> text, Prov<Color> color){
-        Label label = new Label(text);
-        label.setFontScale(0.75f);
-        label.update(() -> label.setColor(color.get()));
-        return label;
-    }
-
-    /** @return the short label of a HUD pool bar: only the numbers, never the resource name. */
-    private static String hudFraction(float value, float capacity){
-        return (int)value + "/" + (int)capacity;
-    }
-
-    /** @return the localized name of an ammo resource, or the "none" placeholder. */
-    private static String hudAmmoName(@Nullable UnlockableContent resource){
-        return resource == null ? Core.bundle.get("module.supply.none") : resource.localizedName;
     }
 
     /** Tooltip of a weapon cell: name, module kind, firing state and the number key. */

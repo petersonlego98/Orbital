@@ -90,10 +90,10 @@ public class NatMapperTest{
 
     @Test
     void signalingRootDerivesWorkerRootFromCloudApiUrl(){
-        assertEquals("https://orbital-online.petersonlego98.workers.dev",
-            MpConfig.signalingRoot("https://orbital-online.petersonlego98.workers.dev/api"));
-        assertEquals("https://orbital-online.petersonlego98.workers.dev",
-            MpConfig.signalingRoot(" https://orbital-online.petersonlego98.workers.dev/api/ "));
+        assertEquals("https://signal.example.org",
+            MpConfig.signalingRoot("https://signal.example.org/api"));
+        assertEquals("https://signal.example.org",
+            MpConfig.signalingRoot(" https://signal.example.org/api/ "));
         assertEquals("https://example.test", MpConfig.signalingRoot("https://example.test/"));
         assertEquals("", MpConfig.signalingRoot(null));
     }

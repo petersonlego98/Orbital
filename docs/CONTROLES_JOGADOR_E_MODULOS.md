@@ -1,5 +1,9 @@
 # Controles do jogador e módulos dorsais — análise, implementação e manual
 
+## Módulos e encaixes na versão 3.0.5
+
+Nos layouts ARM e x86, toque ou clique em qualquer ponto do cartão para selecionar o encaixe. Os botões internos executam as ações indicadas. Durante o combate, confira a carga do escudo junto aos indicadores de líquido e munição. A animação mostra quando o escudo está ativo e o impacto tem um efeito diferente para cada tipo.
+
 **Tipo:** relatório de implementação
 **Data:** 11 de novembro de 2026 · **revisão 12 de novembro de 2026:** §3.11 registra o
 dimensionamento atual do menu de módulos/encaixes no Android e revoga três medidas do §3.8.
@@ -617,10 +621,7 @@ O desenho do traço entre disparos (`draw`) passa a usar o ponto mirado no modo 
 parada → **Mover** outra vez para despachar. A dica no topo mostra
 `Distância X · Ys · paradas N/15` enquanto se escolhe a próxima parada.
 
-**[DECISÃO]** Mecânica copiada, apresentação própria: a rota é planejada antes da partida, o
-curso fica **travado** depois do despacho e cada parada é consumida na ordem. Nenhum nome,
-ícone ou texto do jogo de referência entrou no código — a interface usa apenas palavras já
-presentes no Orbital (`Mover`, `paradas`) e os sprites e o HUD permanecem os mesmos.
+**[DECISÃO]** Planeje as paradas antes de confirmar **Mover**. Depois do despacho, a rota fica travada e a nave visita as paradas na ordem escolhida.
 
 **[FATO]** São alvos válidos **módulos caídos, unidades aliadas, construções, minérios e líquidos**:
 `destinationFor` devolve o centro do alvo ou `null` para terreno vazio. No toque com **MOVER**

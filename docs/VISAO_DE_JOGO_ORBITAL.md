@@ -15,7 +15,7 @@ Orbital combina duas escalas de jogo:
 - **Estratégica:** mapa estelar, planetas, produção e expansão.
 - **Tática:** expedições em estrelas vermelhas, com combate pilotado e naves de apoio.
 
-A referência de mapa estelar é o gênero de estratégia espacial. A identidade do jogo vem da produção construída no estilo Mindustry e da presença direta do jogador no combate.
+A referência de mapa estelar é o gênero de estratégia espacial. A identidade do jogo vem da produção automatizada nas colônias e da presença direta do jogador no combate.
 
 ---
 
@@ -26,7 +26,7 @@ O jogador é comandante de uma pequena presença espacial que cresce até se tor
 A experiência deve alternar entre:
 
 1. **Planejar:** escolher um planeta, uma produção ou uma expedição.
-2. **Construir:** organizar a produção local usando as possibilidades de construção do Mindustry.
+2. **Construir:** organizar a produção local com extratores, transportadores e fábricas.
 3. **Preparar:** escolher armas, recursos e naves de apoio.
 4. **Agir:** pilotar a nave principal e coordenar a equipe durante a expedição.
 5. **Retornar:** levar os recursos recuperados ao inventário global e usá-los para expandir ou personalizar.
@@ -49,7 +49,7 @@ As naves de apoio não são apenas decoração. O jogador pode enviá-las para m
 
 ### 3.4 Produção é uma atividade jogável
 
-Cada planeta abre um mapa local de produção. O jogador constrói e organiza a extração, o processamento, o transporte e o armazenamento, seguindo a experiência de construção do Mindustry.
+Cada planeta abre um mapa local de produção. O jogador constrói e organiza a extração, o processamento, o transporte e o armazenamento.
 
 ### 3.5 Tempo real, sem turnos nas expedições
 
@@ -82,7 +82,7 @@ Quatia é a primeira colônia jogável do protótipo. Ao selecioná-la, o jogado
 
 Ao abrir um planeta, o jogador entra em um mapa de construção no qual pode organizar sua produção de recursos. O planeta é uma colônia jogável, não apenas um ícone no mapa.
 
-A proposta aproveita a experiência de Mindustry: construir estruturas, organizar fluxos, manter a produção funcionando e adaptar a base às condições locais.
+O jogador constrói estruturas, organiza o fluxo de recursos e adapta a base às condições de cada planeta para manter a produção ativa.
 
 Diferenças entre planetas — recursos, perigos e oportunidades — devem dar razões para expandir. Os tipos exatos de planeta e a distribuição de recursos ainda não foram definidos.
 
@@ -196,7 +196,7 @@ Orbital usa a familiaridade do mapa espacial e da expansão entre planetas, mas 
 - as armas, os efeitos e a interação entre tropas fazem parte da preparação e do combate;
 - o prazo real mantém as estrelas vermelhas como oportunidades limitadas, mesmo quando o jogo está fechado.
 
-A intenção é competir com uma experiência diferente, não reproduzir nomes, história, arte ou apresentação específica de outros jogos do gênero.
+O mapa estelar conecta a produção das colônias às decisões do jogador em combate.
 
 ---
 
@@ -210,7 +210,7 @@ A intenção é competir com uma experiência diferente, não reproduzir nomes, 
 - O setor inicial é pacífico e tem depósitos de cobre, chumbo, carvão e areia.
 - O jogador recebe materiais iniciais e acesso às estruturas necessárias para começar a extrair, transportar e gerar energia.
 - A cadeia de demonstração usa o conteúdo existente: carvão e areia alimentam a fundição de silício, que precisa de energia.
-- O mapa e a partida continuam usando a construção e a simulação local do Mindustry.
+- O mapa e a partida continuam usando a construção e a simulação local.
 
 ### Fase 2 — expedição de Gier e inventário global
 
@@ -240,9 +240,9 @@ O próximo ciclo deve estender o uso do inventário global a custos para prepara
 
 | Decisão | Estado |
 |---|---|
-| O produto deve ser um concorrente, não uma cópia de outros jogos do gênero | Confirmado |
+| O jogo deve ter identidade visual e narrativa próprias | Confirmado |
 | O mapa tem uma visão espacial com planetas que podem ser abertos | Confirmado |
-| Cada planeta abre um mapa de produção inspirado na construção do Mindustry | Confirmado |
+| Cada planeta abre um mapa de produção com espaço para construir a colônia | Confirmado |
 | Estrelas vermelhas são expedições temporárias | Confirmado |
 | O jogador controla diretamente a nave principal contra naves inimigas | Confirmado |
 | Naves menores podem minerar asteroides e transportar recursos | Confirmado |
@@ -282,4 +282,4 @@ O próximo ciclo deve estender o uso do inventário global a custos para prepara
 
 A inspiração está na leitura de um mapa espacial e na fantasia de explorar estrelas. A identidade de Orbital deve vir de sua combinação própria: **colônias construídas, expedições pilotadas e naves de apoio com função econômica**.
 
-Usar termos, personagens, símbolos, nomes ou arte do jogo de referência não faz parte desta visão. A licença GPLv3 do projeto é mantida; a identidade visual e narrativa de Orbital deve ser própria.
+Orbital mantém a licença GPLv3. Os créditos e as licenças dos recursos estão em [CREDITS.md](../CREDITS.md).

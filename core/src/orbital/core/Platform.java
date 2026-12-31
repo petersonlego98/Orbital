@@ -17,6 +17,10 @@ import java.net.*;
 
 public interface Platform{
 
+    default orbital.service.FounderInventory founderInventory(){
+        return null;
+    }
+
     /** Dynamically creates a class loader for a jar file. This loader must be child-first. */
     default ClassLoader loadJar(Fi jar, ClassLoader parent) throws Exception{
         return new URLClassLoader(new URL[]{jar.file().toURI().toURL()}, parent){
